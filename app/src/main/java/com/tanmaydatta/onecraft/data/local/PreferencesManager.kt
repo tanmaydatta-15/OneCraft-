@@ -170,6 +170,7 @@ class PreferencesManager(private val context: Context) {
         val DOCS_SCAN_CROP_MODE = stringPreferencesKey("docs_scan_crop_mode")
         val DOCS_LANGUAGE = stringPreferencesKey("docs_language")
         val DOCS_DEFAULT_READER_DISMISSED = booleanPreferencesKey("docs_default_reader_dismissed")
+        val BROWSER_DOWNLOAD_GUIDE_SEEN = booleanPreferencesKey("browser_download_guide_seen")
     }
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
@@ -308,7 +309,8 @@ class PreferencesManager(private val context: Context) {
 
             scanCropMode = parseEnum(prefs[Keys.DOCS_SCAN_CROP_MODE], ScanCropModePref.ASK_EVERY_TIME),
             docsLanguage = parseEnum(prefs[Keys.DOCS_LANGUAGE], DocsLanguagePref.SYSTEM_DEFAULT),
-            defaultReaderDismissed = prefs[Keys.DOCS_DEFAULT_READER_DISMISSED] ?: false
+            defaultReaderDismissed = prefs[Keys.DOCS_DEFAULT_READER_DISMISSED] ?: false,
+            browserDownloadGuideSeen = prefs[Keys.BROWSER_DOWNLOAD_GUIDE_SEEN] ?: false
         )
     }
 
@@ -453,6 +455,7 @@ class PreferencesManager(private val context: Context) {
     suspend fun setScanCropMode(mode: ScanCropModePref) = edit { it[Keys.DOCS_SCAN_CROP_MODE] = mode.name }
     suspend fun setDocsLanguage(lang: DocsLanguagePref) = edit { it[Keys.DOCS_LANGUAGE] = lang.name }
     suspend fun setDefaultReaderDismissed(dismissed: Boolean) = edit { it[Keys.DOCS_DEFAULT_READER_DISMISSED] = dismissed }
+    suspend fun setBrowserDownloadGuideSeen(seen: Boolean) = edit { it[Keys.BROWSER_DOWNLOAD_GUIDE_SEEN] = seen }
 
     suspend fun resetAllSettings() {
         context.oneCraftDataStore.edit { it.clear() }

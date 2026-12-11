@@ -177,7 +177,11 @@ data class OneCraftAppUiState(
     val quickPreviewMime: String? = null,
     val isAppLockUnlocked: Boolean = false,
     val posterDialogTrack: MediaTrack? = null,
-    val hiddenWikiTrackIds: Set<String> = emptySet()
+    val hiddenWikiTrackIds: Set<String> = emptySet(),
+    val showBrowserDownloaderScreen: Boolean = false,
+    val browserDownloaderInitialUrl: String = "https://m.youtube.com",
+    val showDownloadWalkthroughDialog: Boolean = false,
+    val inlineDownloadSheetUrl: String? = null
 )
 
 class OneCraftViewModel(application: Application) : AndroidViewModel(application) {
@@ -709,6 +713,45 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             preset = preset,
             customCommandFlags = customCommandFlags
         )
+    }
+
+    fun openBrowserDownloader(initialUrl: String = "https://m.youtube.com") {
+        val cleaned = initialUrl.trim().ifBlank { "https://m.youtube.com" }
+        _uiState.update {
+            it.copy(
+                downloadSheetUrl = null,
+                showBrowserDownloaderScreen = true,
+                browserDownloaderInitialUrl = cleaned
+            )
+        }
+    }
+
+    fun closeBrowserDownloader() {
+        _uiState.update { it.copy(showBrowserDownloaderScreen = false) }
+    }
+
+    fun markBrowserGuideSeen() {
+        viewModelScope.launch {
+            preferences.setBrowserDownloadGuideSeen(true)
+        }
+    }
+
+    fun openDownloadWalkthrough(show: Boolean) {
+        _uiState.update { it.copy(showDownloadWalkthroughDialog = show) }
+    }
+
+    fun openInlineDownloadSheet(rawUrl: String?) {
+        val cleaned = rawUrl?.trim().orEmpty()
+        if (rawUrl != null && cleaned.isBlank()) {
+            showStatus("Enter a video URL first")
+            return
+        }
+        _uiState.update {
+            it.copy(
+                downloadSheetUrl = if (rawUrl != null) null else it.downloadSheetUrl,
+                inlineDownloadSheetUrl = if (rawUrl != null) cleaned else null
+            )
+        }
     }
 
     fun openWhatsNew(show: Boolean) {

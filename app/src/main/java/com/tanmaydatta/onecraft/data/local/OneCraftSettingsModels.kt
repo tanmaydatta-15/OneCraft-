@@ -326,7 +326,10 @@ data class OneCraftSettings(
     // Docs / One Read Settings
     val scanCropMode: ScanCropModePref = ScanCropModePref.ASK_EVERY_TIME,
     val docsLanguage: DocsLanguagePref = DocsLanguagePref.SYSTEM_DEFAULT,
-    val defaultReaderDismissed: Boolean = false
+    val defaultReaderDismissed: Boolean = false,
+
+    // In-App Browser Downloader Onboarding
+    val browserDownloadGuideSeen: Boolean = false
 ) {
     fun toEqualizerState(): com.tanmaydatta.onecraft.playback.EqualizerState =
         com.tanmaydatta.onecraft.playback.EqualizerState(

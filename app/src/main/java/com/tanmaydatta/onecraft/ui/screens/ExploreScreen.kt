@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Transform
@@ -114,6 +115,7 @@ fun ExploreScreen(
     onOpenVideoCompressor: () -> Unit,
     onOpenAudioExtractor: () -> Unit,
     onOpenDownloader: () -> Unit,
+    onOpenBrowserDownloader: () -> Unit = {},
     onOpenCodecDiagnostics: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -145,6 +147,15 @@ fun ExploreScreen(
     val mediaEngineCards = remember {
         listOf(
             ExploreGradientCardModel(
+                id = "browser",
+                title = "Web Browser",
+                subtitle = "Play & sniff video • Rename & save",
+                icon = Icons.Rounded.Public,
+                startColor = Color(0xFFF24E42),
+                endColor = Color(0xFF991B1B),
+                testTag = "explore_card_browser"
+            ),
+            ExploreGradientCardModel(
                 id = "download",
                 title = "URL Fast Fetch",
                 subtitle = "NewPipe + yt-dlp • MP4 / MKV / Audio",
@@ -161,6 +172,15 @@ fun ExploreScreen(
                 startColor = Color(0xFF06B6D4),
                 endColor = Color(0xFF164E63),
                 testTag = "explore_card_codecs"
+            ),
+            ExploreGradientCardModel(
+                id = "eq",
+                title = "10-Band EQ",
+                subtitle = "Bass Boost • Virtualizer • Presets",
+                icon = Icons.Rounded.GraphicEq,
+                startColor = Color(0xFF8B5CF6),
+                endColor = Color(0xFF4C1D95),
+                testTag = "explore_card_eq"
             )
         )
     }
@@ -276,29 +296,38 @@ fun ExploreScreen(
         }
 
         item(key = "explore_media_grid", contentType = "gradient_grid") {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                mediaEngineCards.forEach { card ->
-                    OneCraftGradientTile(
-                        title = card.title,
-                        subtitle = card.subtitle,
-                        icon = card.icon,
-                        startColor = card.startColor,
-                        endColor = card.endColor,
-                        onClick = {
-                            when (card.id) {
-                                "download" -> onOpenDownloader()
-                                "codecs" -> onOpenCodecDiagnostics()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(card.testTag)
-                    )
+                mediaEngineCards.chunked(2).forEach { rowCards ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowCards.forEach { card ->
+                            OneCraftGradientTile(
+                                title = card.title,
+                                subtitle = card.subtitle,
+                                icon = card.icon,
+                                startColor = card.startColor,
+                                endColor = card.endColor,
+                                onClick = {
+                                    when (card.id) {
+                                        "browser" -> onOpenBrowserDownloader()
+                                        "download" -> onOpenDownloader()
+                                        "codecs" -> onOpenCodecDiagnostics()
+                                        "eq" -> onOpenEqualizer()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(card.testTag)
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -86,6 +86,10 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -140,12 +144,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanmaydatta.onecraft.docs.PdfAcroFormFieldUi
 import com.tanmaydatta.onecraft.docs.PdfDocumentInfo
 import com.tanmaydatta.onecraft.docs.PdfInkStroke
 import com.tanmaydatta.onecraft.docs.PdfOverlayItem
+import com.tanmaydatta.onecraft.docs.PdfRedactionBox
 import com.tanmaydatta.onecraft.docs.PdfTextBlockBox
 import com.tanmaydatta.onecraft.docs.PdfTextEditReplacement
 import com.tanmaydatta.onecraft.docs.PdfToolsEngine
+import com.tanmaydatta.onecraft.docs.SavedSignatureRecord
+import com.tanmaydatta.onecraft.docs.SavedSignatureStore
+import com.tanmaydatta.onecraft.docs.StirlingPdfEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,13 +202,15 @@ private enum class PdfSubMode(val title: String) {
     ADD_TEXT("Add text"),
     ADD_IMAGE("Add image"),
     ANNOTATE("Annotate"),
-    FILL_SIGN("Fill & Sign")
+    FILL_SIGN("Fill & Sign"),
+    REDACT("Redact PDF")
 }
 
 private sealed class PdfUndoOp {
     data class AddStroke(val stroke: PdfInkStroke) : PdfUndoOp()
     data class AddOverlay(val overlay: PdfOverlayItem) : PdfUndoOp()
     data class AddTextEdit(val edit: PdfTextEditReplacement) : PdfUndoOp()
+    data class AddRedaction(val box: PdfRedactionBox) : PdfUndoOp()
 }
 
 @Composable
@@ -302,6 +313,25 @@ fun PdfCraftScreen(
     var busyMessage by remember { mutableStateOf<String?>(null) }
     var consumedInitialAction by remember(initialUri, initialPdfAction) { mutableStateOf(false) }
 
+    // Stirling PDF Offline Suite State
+    val redactionBoxes = remember { mutableStateListOf<PdfRedactionBox>() }
+    var activeRedactDrag by remember { mutableStateOf<Pair<Pair<Float, Float>, Pair<Float, Float>>?>(null) }
+    var showStirlingToolkitSheet by remember { mutableStateOf(false) }
+    var showPatternRedactDialog by remember { mutableStateOf(false) }
+    var showSanitizeDialog by remember { mutableStateOf(false) }
+    var showBatesWatermarkDialog by remember { mutableStateOf(false) }
+    var showCropScaleDialog by remember { mutableStateOf(false) }
+    var showQrStampDialog by remember { mutableStateOf(false) }
+    var showCompressLevelDialog by remember { mutableStateOf(false) }
+    var showUnlockPdfDialog by remember { mutableStateOf(false) }
+    var showOddEvenMergeDialog by remember { mutableStateOf(false) }
+    var showSavedSignaturesSheet by remember { mutableStateOf(false) }
+    var savedSignatures by remember { mutableStateOf(SavedSignatureStore.loadAll(context)) }
+    var acroFormFields by remember { mutableStateOf<List<PdfAcroFormFieldUi>?>(null) }
+    var showCompareScreen by remember(initialPdfAction) {
+        mutableStateOf(initialPdfAction == PdfStudioInitialAction.COMPARE_PDF)
+    }
+
     // Offline TTS Read Aloud
     var ttsReady by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
@@ -364,10 +394,18 @@ fun PdfCraftScreen(
         subMode = PdfSubMode.VIEW
         activeTool = PdfActiveTool.NONE
         activeDragPoints = emptyList()
+        activeRedactDrag = null
     }
 
     BackHandler {
         when {
+            showCompareScreen -> {
+                showCompareScreen = false
+                if (currentUri == null && initialPdfAction == PdfStudioInitialAction.COMPARE_PDF) {
+                    stopTts()
+                    onBack()
+                }
+            }
             showManagePages -> showManagePages = false
             subMode != PdfSubMode.VIEW || activeTool != PdfActiveTool.NONE -> exitEditingMode()
             else -> {
@@ -451,6 +489,8 @@ fun PdfCraftScreen(
         overlays.clear()
         textBoxesByPage.clear()
         textEdits.clear()
+        redactionBoxes.clear()
+        activeRedactDrag = null
         undoStack.clear()
         redoStack.clear()
         ocrCompletedText = null
@@ -469,9 +509,94 @@ fun PdfCraftScreen(
         busyMessage = null
     }
 
+    fun runSearchableOcrPdf() {
+        val uri = currentUri ?: return
+        scope.launch {
+            busyMessage = "Building searchable OCR PDF…"
+            val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val name = "${base}_SearchableOCR_${System.currentTimeMillis() % 10000}.pdf"
+            StirlingPdfEngine.createSearchableOcrPdf(context, uri, name)
+                .onSuccess { outUri ->
+                    onDocumentSaved(outUri, name)
+                    currentUri = outUri
+                    showScannedOcrBanner = false
+                    Toast.makeText(context, "Created searchable OCR PDF: $name", Toast.LENGTH_LONG).show()
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "OCR PDF failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            busyMessage = null
+        }
+    }
+
+    fun runExtractTextFile() {
+        val uri = currentUri ?: return
+        scope.launch {
+            busyMessage = "Extracting text to .txt…"
+            val base = (docInfo?.title ?: "Document").substringBeforeLast('.')
+            StirlingPdfEngine.extractAllTextToFile(context, uri, base)
+                .onSuccess { outUri ->
+                    val name = "${base.replace(Regex("[^A-Za-z0-9._-]"), "_")}_Text.txt"
+                    onDocumentSaved(outUri, name)
+                    Toast.makeText(context, "Exported $name to Documents/OneCraft", Toast.LENGTH_LONG).show()
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Text export failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            busyMessage = null
+        }
+    }
+
+    fun openAcroFormInspector() {
+        val uri = currentUri ?: return
+        scope.launch {
+            busyMessage = "Scanning interactive PDF form fields…"
+            StirlingPdfEngine.listAcroFormFields(context, uri)
+                .onSuccess { fields -> acroFormFields = fields }
+                .onFailure { err ->
+                    Toast.makeText(context, "Could not inspect form: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            busyMessage = null
+        }
+    }
+
+    fun performBurnRedactions() {
+        val uri = currentUri ?: return
+        if (redactionBoxes.isEmpty()) {
+            Toast.makeText(context, "Draw a redaction box or use Auto-Redact first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            busyMessage = "Burning & flattening ${redactionBoxes.size} redaction(s)…"
+            val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val name = "${base}_Redacted_${System.currentTimeMillis() % 10000}.pdf"
+            val mappedBoxes = redactionBoxes.map { b ->
+                val origIdx = pageOrder.getOrNull(b.pageIndex) ?: b.pageIndex
+                b.copy(pageIndex = origIdx)
+            }
+            StirlingPdfEngine.burnRedactionsToPdf(context, uri, mappedBoxes, name)
+                .onSuccess { outUri ->
+                    onDocumentSaved(outUri, name)
+                    redactionBoxes.clear()
+                    exitEditingMode()
+                    currentUri = outUri
+                    Toast.makeText(context, "Permanently redacted & saved $name", Toast.LENGTH_LONG).show()
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Redaction failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            busyMessage = null
+        }
+    }
+
     // Trigger initialPdfAction once the PDF is loaded
     LaunchedEffect(currentUri, docInfo, initialPdfAction) {
         if (consumedInitialAction) return@LaunchedEffect
+        if (initialPdfAction == PdfStudioInitialAction.COMPARE_PDF) {
+            consumedInitialAction = true
+            showCompareScreen = true
+            return@LaunchedEffect
+        }
         if (currentUri == null || docInfo == null || pageOrder.isEmpty()) return@LaunchedEffect
         if (initialPdfAction != PdfStudioInitialAction.NONE) {
             consumedInitialAction = true
@@ -501,6 +626,17 @@ fun PdfCraftScreen(
                 PdfStudioInitialAction.MERGE_PDF -> {
                     mergePdfLauncher.launch(arrayOf("application/pdf"))
                 }
+                PdfStudioInitialAction.REDACT_PDF -> {
+                    subMode = PdfSubMode.REDACT
+                    activeTool = PdfActiveTool.REDACT
+                }
+                PdfStudioInitialAction.SANITIZE_PDF -> showSanitizeDialog = true
+                PdfStudioInitialAction.BATES_STAMP -> showBatesWatermarkDialog = true
+                PdfStudioInitialAction.ODD_EVEN_MERGE -> showOddEvenMergeDialog = true
+                PdfStudioInitialAction.CROP_SCALE -> showCropScaleDialog = true
+                PdfStudioInitialAction.UNLOCK_PDF -> showUnlockPdfDialog = true
+                PdfStudioInitialAction.SEARCHABLE_OCR -> runSearchableOcrPdf()
+                PdfStudioInitialAction.STIRLING_TOOLS -> showStirlingToolkitSheet = true
                 else -> Unit
             }
         }
@@ -656,6 +792,22 @@ fun PdfCraftScreen(
         }
     }
 
+    // Full-screen Visual & Text PDF Compare overlay
+    if (showCompareScreen) {
+        PdfCompareScreen(
+            initialUriA = currentUri,
+            initialNameA = docInfo?.title,
+            onBack = {
+                showCompareScreen = false
+                if (currentUri == null && initialPdfAction == PdfStudioInitialAction.COMPARE_PDF) {
+                    stopTts()
+                    onBack()
+                }
+            }
+        )
+        return
+    }
+
     // Manage Pages full-screen overlay
     if (showManagePages && currentUri != null) {
         PdfManagePagesOverlay(
@@ -698,6 +850,23 @@ fun PdfCraftScreen(
             onSaveOrganizedPdf = {
                 showManagePages = false
                 performSaveEdited(suffix = "Organized")
+            },
+            onDuplicateSelected = { positions ->
+                val updated = mutableListOf<Int>()
+                pageOrder.forEachIndexed { idx, orig ->
+                    updated.add(orig)
+                    if (idx in positions) updated.add(orig)
+                }
+                pageOrder = updated
+                Toast.makeText(context, "Duplicated ${positions.size} page(s)", Toast.LENGTH_SHORT).show()
+            },
+            onOddEvenMerge = {
+                showManagePages = false
+                showOddEvenMergeDialog = true
+            },
+            onCropScale = {
+                showManagePages = false
+                showCropScaleDialog = true
             }
         )
         return
@@ -766,6 +935,7 @@ fun PdfCraftScreen(
                                     is PdfUndoOp.AddStroke -> strokes.remove(op.stroke)
                                     is PdfUndoOp.AddOverlay -> overlays.remove(op.overlay)
                                     is PdfUndoOp.AddTextEdit -> textEdits.remove(op.edit)
+                                    is PdfUndoOp.AddRedaction -> redactionBoxes.remove(op.box)
                                 }
                             },
                             modifier = Modifier.testTag("pdf_undo_btn")
@@ -785,6 +955,7 @@ fun PdfCraftScreen(
                                     is PdfUndoOp.AddStroke -> strokes.add(op.stroke)
                                     is PdfUndoOp.AddOverlay -> overlays.add(op.overlay)
                                     is PdfUndoOp.AddTextEdit -> textEdits.add(op.edit)
+                                    is PdfUndoOp.AddRedaction -> redactionBoxes.add(op.box)
                                 }
                             },
                             modifier = Modifier.testTag("pdf_redo_btn")
@@ -802,7 +973,10 @@ fun PdfCraftScreen(
                             modifier = Modifier
                                 .padding(end = 6.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { performSaveEdited() }
+                                .clickable {
+                                    if (subMode == PdfSubMode.REDACT) performBurnRedactions()
+                                    else performSaveEdited()
+                                }
                                 .testTag("pdf_commit_save_btn")
                         ) {
                             Box(
@@ -880,6 +1054,12 @@ fun PdfCraftScreen(
                                 modifier = Modifier.size(38.dp).testTag("pdf_share_btn")
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = "Share PDF", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = { showStirlingToolkitSheet = true },
+                                modifier = Modifier.size(38.dp).testTag("pdf_stirling_toolkit_btn")
+                            ) {
+                                Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Stirling PDF Tools", tint = PdfCoral, modifier = Modifier.size(20.dp))
                             }
                             IconButton(
                                 onClick = { showMoreSheet = true },
@@ -1013,6 +1193,23 @@ fun PdfCraftScreen(
                             fontSize = 12.sp,
                             color = Color(0xFF1A73E8),
                             fontWeight = FontWeight.Medium
+                        )
+                    }
+                } else if (subMode == PdfSubMode.REDACT && currentUri != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF111827))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = PdfCoral, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "Drag to draw black redaction boxes (${redactionBoxes.size} marked). Burn flattens permanently.",
+                            fontSize = 11.sp,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -1151,6 +1348,16 @@ fun PdfCraftScreen(
                                 SubStripToolPill("Sign", Icons.Rounded.Draw, false) {
                                     showSignatureDialog = true
                                 }
+                                SubStripToolPill("Saved Sigs", Icons.Rounded.EditNote, false) {
+                                    savedSignatures = SavedSignatureStore.loadAll(context)
+                                    showSavedSignaturesSheet = true
+                                }
+                                SubStripToolPill("Form Fields", Icons.Rounded.BorderColor, false) {
+                                    openAcroFormInspector()
+                                }
+                                SubStripToolPill("QR Stamp", Icons.Rounded.QrCode2, false) {
+                                    showQrStampDialog = true
+                                }
                                 SubStripTextPill("Date", false) {
                                     val today = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date())
                                     val item = PdfOverlayItem(currentPagePos, "SYMBOL", today, 0.35f, 0.65f, 0.28f, 0.06f, PdfInk.toArgb())
@@ -1164,6 +1371,36 @@ fun PdfCraftScreen(
                                 }
                                 SubStripToolPill("Stamp", Icons.Rounded.Verified, false) {
                                     showStampDialog = true
+                                }
+                            }
+                        }
+
+                        PdfSubMode.REDACT -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(onClick = { exitEditingMode() }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Back", tint = PdfInk)
+                                }
+                                SubStripToolPill("Draw Box", Icons.Rounded.Block, activeTool == PdfActiveTool.REDACT) {
+                                    activeTool = PdfActiveTool.REDACT
+                                }
+                                SubStripToolPill("Auto-Redact Pattern", Icons.Rounded.FindReplace, false) {
+                                    showPatternRedactDialog = true
+                                }
+                                Button(
+                                    onClick = { performBurnRedactions() },
+                                    enabled = redactionBoxes.isNotEmpty(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("pdf_burn_redactions_btn")
+                                ) {
+                                    Text("Burn (${redactionBoxes.size})", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1326,10 +1563,18 @@ fun PdfCraftScreen(
                                 inkColor = inkColor,
                                 pageStrokes = strokes.filter { it.pageIndex == pos },
                                 pageOverlays = overlays.filter { it.pageIndex == pos },
+                                pageRedactions = redactionBoxes.filter { it.pageIndex == pos },
+                                activeRedactDrag = if (pos == currentPagePos) activeRedactDrag else null,
                                 overlayBitmaps = overlayImageBitmaps,
                                 activeDragPoints = if (pos == currentPagePos) activeDragPoints else emptyList(),
                                 onPageActive = { currentPagePos = pos },
                                 onDragPointsChange = { activeDragPoints = it },
+                                onRedactDragChange = { activeRedactDrag = it },
+                                onCommitRedaction = { box ->
+                                    redactionBoxes.add(box)
+                                    undoStack.add(PdfUndoOp.AddRedaction(box))
+                                    redoStack.clear()
+                                },
                                 onCommitStroke = { st ->
                                     strokes.add(st)
                                     undoStack.add(PdfUndoOp.AddStroke(st))
@@ -1410,10 +1655,18 @@ fun PdfCraftScreen(
                             inkColor = inkColor,
                             pageStrokes = strokes.filter { it.pageIndex == currentPagePos },
                             pageOverlays = overlays.filter { it.pageIndex == currentPagePos },
+                            pageRedactions = redactionBoxes.filter { it.pageIndex == currentPagePos },
+                            activeRedactDrag = activeRedactDrag,
                             overlayBitmaps = overlayImageBitmaps,
                             activeDragPoints = activeDragPoints,
                             onPageActive = {},
                             onDragPointsChange = { activeDragPoints = it },
+                            onRedactDragChange = { activeRedactDrag = it },
+                            onCommitRedaction = { box ->
+                                redactionBoxes.add(box)
+                                undoStack.add(PdfUndoOp.AddRedaction(box))
+                                redoStack.clear()
+                            },
                             onCommitStroke = { st ->
                                 strokes.add(st)
                                 undoStack.add(PdfUndoOp.AddStroke(st))
@@ -1575,19 +1828,7 @@ fun PdfCraftScreen(
                 Toast.makeText(context, if (addPageNumbers) "Page numbers enabled on Save" else "Page numbers disabled", Toast.LENGTH_SHORT).show()
             },
             onEncrypt = { showEncryptDialog = true },
-            onReduceSize = {
-                scope.launch {
-                    busyMessage = "Compressing PDF…"
-                    val name = "Compressed_${System.currentTimeMillis() % 10000}.pdf"
-                    PdfToolsEngine.reducePdfSize(context, currentUri!!, name)
-                        .onSuccess { outUri ->
-                            onDocumentSaved(outUri, name)
-                            Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
-                        }
-                        .onFailure { Toast.makeText(context, "Compression failed: ${it.message}", Toast.LENGTH_SHORT).show() }
-                    busyMessage = null
-                }
-            },
+            onReduceSize = { showCompressLevelDialog = true },
             onShowDocInfo = { showInfoDialog = true },
             onOpenWithOtherApp = {
                 runCatching {
@@ -1597,7 +1838,21 @@ fun PdfCraftScreen(
                     }
                     context.startActivity(Intent.createChooser(intent, "Open PDF with"))
                 }.onFailure { Toast.makeText(context, "No external PDF viewer available", Toast.LENGTH_SHORT).show() }
-            }
+            },
+            onOpenStirlingToolkit = { showStirlingToolkitSheet = true },
+            onRedactPdf = {
+                subMode = PdfSubMode.REDACT
+                activeTool = PdfActiveTool.REDACT
+            },
+            onSanitizePdf = { showSanitizeDialog = true },
+            onBatesStamp = { showBatesWatermarkDialog = true },
+            onQrStamp = { showQrStampDialog = true },
+            onCropScale = { showCropScaleDialog = true },
+            onOddEvenMerge = { showOddEvenMergeDialog = true },
+            onUnlockPdf = { showUnlockPdfDialog = true },
+            onSearchableOcrPdf = { runSearchableOcrPdf() },
+            onExtractText = { runExtractTextFile() },
+            onComparePdfs = { showCompareScreen = true }
         )
     }
 
@@ -1641,10 +1896,13 @@ fun PdfCraftScreen(
         )
     }
 
-    // Signature Pad Dialog
+    // Signature Pad Dialog (with optional offline reusable save)
     if (showSignatureDialog) {
         PdfSignaturePadDialog(
             onDismiss = { showSignatureDialog = false },
+            onSaveReusable = { sigName, sigStrokes ->
+                savedSignatures = SavedSignatureStore.saveSignature(context, sigName, sigStrokes)
+            },
             onConfirmSignature = { sigStrokes ->
                 sigStrokes.forEach { pts ->
                     val mapped = pts.map { (x, y) -> (0.55f + x * 0.35f) to (0.76f + y * 0.14f) }
@@ -1789,6 +2047,307 @@ fun PdfCraftScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = PdfCoral)
                 ) { Text("OK", color = Color.White) }
             }
+        )
+    }
+
+    // Stirling PDF Offline Toolkit Sheet
+    if (showStirlingToolkitSheet && currentUri != null) {
+        StirlingPdfToolkitSheet(
+            onDismiss = { showStirlingToolkitSheet = false },
+            onSelectTool = { tool ->
+                when (tool) {
+                    StirlingToolOption.DRAW_REDACT -> {
+                        subMode = PdfSubMode.REDACT
+                        activeTool = PdfActiveTool.REDACT
+                    }
+                    StirlingToolOption.PATTERN_REDACT -> showPatternRedactDialog = true
+                    StirlingToolOption.SANITIZE -> showSanitizeDialog = true
+                    StirlingToolOption.UNLOCK -> showUnlockPdfDialog = true
+                    StirlingToolOption.BATES_WATERMARK -> showBatesWatermarkDialog = true
+                    StirlingToolOption.QR_STAMP -> showQrStampDialog = true
+                    StirlingToolOption.ACROFORM -> openAcroFormInspector()
+                    StirlingToolOption.SAVED_SIGNATURES -> {
+                        savedSignatures = SavedSignatureStore.loadAll(context)
+                        showSavedSignaturesSheet = true
+                    }
+                    StirlingToolOption.CROP_SCALE -> showCropScaleDialog = true
+                    StirlingToolOption.ODD_EVEN_MERGE -> showOddEvenMergeDialog = true
+                    StirlingToolOption.COMPRESS_LEVEL -> showCompressLevelDialog = true
+                    StirlingToolOption.SEARCHABLE_OCR -> runSearchableOcrPdf()
+                    StirlingToolOption.EXTRACT_TEXT -> runExtractTextFile()
+                    StirlingToolOption.COMPARE_PDF -> showCompareScreen = true
+                }
+            }
+        )
+    }
+
+    // Stirling Auto-Redact Pattern / Regex Dialog
+    if (showPatternRedactDialog && currentUri != null) {
+        StirlingPatternRedactDialog(
+            onDismiss = { showPatternRedactDialog = false },
+            onRunPatternRedact = { query, useRegex ->
+                showPatternRedactDialog = false
+                scope.launch {
+                    busyMessage = "Searching matches to redact…"
+                    StirlingPdfEngine.findRedactionMatchesByPattern(context, currentUri!!, query, useRegex)
+                        .onSuccess { found ->
+                            if (found.isEmpty()) {
+                                Toast.makeText(context, "No matching text found in PDF", Toast.LENGTH_SHORT).show()
+                            } else {
+                                busyMessage = "Flattening ${found.size} redaction match(es)…"
+                                val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                val name = "${base}_PatternRedacted_${System.currentTimeMillis() % 10000}.pdf"
+                                StirlingPdfEngine.burnRedactionsToPdf(context, currentUri!!, found, name)
+                                    .onSuccess { outUri ->
+                                        onDocumentSaved(outUri, name)
+                                        currentUri = outUri
+                                        Toast.makeText(context, "Redacted ${found.size} match(es) into $name", Toast.LENGTH_LONG).show()
+                                    }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, "Burn failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Pattern scan failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Sanitize PDF Dialog
+    if (showSanitizeDialog && currentUri != null) {
+        StirlingSanitizeDialog(
+            onDismiss = { showSanitizeDialog = false },
+            onSanitize = { meta, js, annots, links ->
+                showSanitizeDialog = false
+                scope.launch {
+                    busyMessage = "Sanitizing PDF offline…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_Sanitized_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.sanitizePdf(context, currentUri!!, name, meta, js, annots, links)
+                        .onSuccess { rep ->
+                            onDocumentSaved(rep.outputUri, rep.outputName)
+                            currentUri = rep.outputUri
+                            Toast.makeText(
+                                context,
+                                "Sanitized: stripped ${rep.removedAnnotationsCount} annot(s), ${rep.removedLinksCount} link(s)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Sanitize failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Bates Numbering & Watermark Dialog
+    if (showBatesWatermarkDialog && currentUri != null) {
+        StirlingBatesWatermarkDialog(
+            onDismiss = { showBatesWatermarkDialog = false },
+            onApply = { cfg, wm ->
+                showBatesWatermarkDialog = false
+                scope.launch {
+                    busyMessage = "Applying Bates numbering & watermark…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_Bates_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.applyBatesAndWatermark(context, currentUri!!, cfg, wm, outputName = name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Saved $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Bates stamp failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Crop & Scale Pages Dialog
+    if (showCropScaleDialog && currentUri != null) {
+        StirlingCropScaleDialog(
+            onDismiss = { showCropScaleDialog = false },
+            onApply = { sizePreset, cw, ch, cropFrac ->
+                showCropScaleDialog = false
+                scope.launch {
+                    busyMessage = "Cropping & scaling pages…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_Scaled_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.cropAndScalePdf(context, currentUri!!, sizePreset, cw, ch, cropFrac, name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Saved $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Crop & scale failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Offline QR Code Stamp Dialog
+    if (showQrStampDialog && currentUri != null) {
+        StirlingQrStampDialog(
+            currentPageNumber = currentPagePos + 1,
+            onDismiss = { showQrStampDialog = false },
+            onStampQr = { qrContent, caption, allPages ->
+                showQrStampDialog = false
+                scope.launch {
+                    busyMessage = "Embedding offline QR code stamp…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_QR_${System.currentTimeMillis() % 10000}.pdf"
+                    val targetOrig = if (allPages) null else (pageOrder.getOrNull(currentPagePos) ?: 0)
+                    StirlingPdfEngine.stampQrCode(context, currentUri!!, qrContent, targetOrig, caption, name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Stamped QR code into $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "QR stamp failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling 4-Level Compress Dialog
+    if (showCompressLevelDialog && currentUri != null) {
+        StirlingCompressLevelDialog(
+            onDismiss = { showCompressLevelDialog = false },
+            onCompress = { level ->
+                showCompressLevelDialog = false
+                scope.launch {
+                    busyMessage = "Compressing PDF (${level.label})…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_Compressed_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.compressPdfWithLevel(context, currentUri!!, level, name)
+                        .onSuccess { res ->
+                            onDocumentSaved(res.outputUri, res.outputName)
+                            currentUri = res.outputUri
+                            val beforeKb = (res.beforeBytes / 1024L).coerceAtLeast(1L)
+                            val afterKb = (res.afterBytes / 1024L).coerceAtLeast(1L)
+                            Toast.makeText(context, "Compressed: ${beforeKb}KB → ${afterKb}KB", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Compression failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Unlock Password PDF Dialog
+    if (showUnlockPdfDialog && currentUri != null) {
+        StirlingUnlockPdfDialog(
+            onDismiss = { showUnlockPdfDialog = false },
+            onUnlock = { pwd ->
+                showUnlockPdfDialog = false
+                scope.launch {
+                    busyMessage = "Unlocking PDF…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_Unlocked_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.unlockPasswordPdf(context, currentUri!!, pwd, name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Saved unlocked copy: $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Unlock failed (check password): ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Odd-Even Duplex Merge Dialog
+    if (showOddEvenMergeDialog) {
+        StirlingOddEvenMergeDialog(
+            currentPdfUri = currentUri,
+            currentPdfName = docInfo?.title,
+            onDismiss = { showOddEvenMergeDialog = false },
+            onMerge = { oddUri, evenUri, reverseEven ->
+                showOddEvenMergeDialog = false
+                scope.launch {
+                    busyMessage = "Interleaving Odd & Even PDFs…"
+                    val name = "OddEven_Merged_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.mergeOddEvenPdfs(context, oddUri, evenUri, reverseEven, name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Interleaved into $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Odd-Even merge failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling AcroForm Editor Dialog
+    acroFormFields?.let { fields ->
+        StirlingAcroFormDialog(
+            fields = fields,
+            onDismiss = { acroFormFields = null },
+            onSaveForm = { vals, checks, flatten ->
+                acroFormFields = null
+                val uri = currentUri ?: return@StirlingAcroFormDialog
+                scope.launch {
+                    busyMessage = "Saving PDF form fields…"
+                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val name = "${base}_FilledForm_${System.currentTimeMillis() % 10000}.pdf"
+                    StirlingPdfEngine.fillAcroFormFields(context, uri, vals, checks, flatten, name)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, name)
+                            currentUri = outUri
+                            Toast.makeText(context, "Saved filled form: $name", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Form save failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Stirling Saved Reusable Signatures Sheet
+    if (showSavedSignaturesSheet) {
+        StirlingSavedSignaturesSheet(
+            signatures = savedSignatures,
+            onDismiss = { showSavedSignaturesSheet = false },
+            onPlaceSignature = { rec ->
+                rec.strokes.forEach { pts ->
+                    val mapped = pts.map { (x, y) -> (0.55f + x * 0.35f) to (0.76f + y * 0.14f) }
+                    val st = PdfInkStroke(currentPagePos, mapped, Color(0xFF0F172A).toArgb(), 5f, false)
+                    strokes.add(st)
+                    undoStack.add(PdfUndoOp.AddStroke(st))
+                }
+                redoStack.clear()
+                subMode = PdfSubMode.FILL_SIGN
+                Toast.makeText(context, "Placed '${rec.name}' — tap ✓ to save", Toast.LENGTH_SHORT).show()
+            },
+            onDeleteSignature = { id ->
+                savedSignatures = SavedSignatureStore.deleteSignature(context, id)
+            },
+            onDrawNewSignature = { showSignatureDialog = true }
         )
     }
 }
@@ -1944,10 +2503,14 @@ private fun PdfInteractivePageView(
     inkColor: Color,
     pageStrokes: List<PdfInkStroke>,
     pageOverlays: List<PdfOverlayItem>,
+    pageRedactions: List<PdfRedactionBox> = emptyList(),
+    activeRedactDrag: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null,
     overlayBitmaps: Map<String, Bitmap>,
     activeDragPoints: List<Pair<Float, Float>>,
     onPageActive: () -> Unit,
     onDragPointsChange: (List<Pair<Float, Float>>) -> Unit,
+    onRedactDragChange: (Pair<Pair<Float, Float>, Pair<Float, Float>>?) -> Unit = {},
+    onCommitRedaction: (PdfRedactionBox) -> Unit = {},
     onCommitStroke: (PdfInkStroke) -> Unit,
     onEraseNear: (Float, Float) -> Unit,
     onTapTextBlock: (PdfTextBlockBox) -> Unit,
@@ -1958,6 +2521,7 @@ private fun PdfInteractivePageView(
     } else 0.707f
 
     val isDrawTool = activeTool == PdfActiveTool.PEN || activeTool == PdfActiveTool.HIGHLIGHTER || activeTool == PdfActiveTool.ERASER
+    val isRedactTool = activeTool == PdfActiveTool.REDACT
     val isTapTool = activeTool == PdfActiveTool.TEXT_BOX || activeTool == PdfActiveTool.STICKY_NOTE ||
         activeTool == PdfActiveTool.WHITEOUT || activeTool == PdfActiveTool.HIGHLIGHT_AREA || activeTool == PdfActiveTool.SHAPE_RECT
 
@@ -1991,6 +2555,52 @@ private fun PdfInteractivePageView(
                                 }
                                 if (hit != null) onTapTextBlock(hit)
                             }
+                        }
+                        isRedactTool -> Modifier.pointerInput(pagePos) {
+                            var dragStart: Pair<Float, Float>? = null
+                            var dragEnd: Pair<Float, Float>? = null
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    onPageActive()
+                                    val p = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) to
+                                        (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    dragStart = p
+                                    dragEnd = p
+                                    onRedactDragChange(p to p)
+                                },
+                                onDrag = { change, _ ->
+                                    val s = dragStart ?: return@detectDragGestures
+                                    val p = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) to
+                                        (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    dragEnd = p
+                                    onRedactDragChange(s to p)
+                                },
+                                onDragEnd = {
+                                    val s = dragStart
+                                    val e = dragEnd
+                                    if (s != null && e != null) {
+                                        val l = minOf(s.first, e.first)
+                                        val r = maxOf(s.first, e.first)
+                                        val t = minOf(s.second, e.second)
+                                        val b = maxOf(s.second, e.second)
+                                        if ((r - l) > 0.02f && (b - t) > 0.012f) {
+                                            onCommitRedaction(
+                                                PdfRedactionBox(
+                                                    id = "rd_${pagePos}_${System.currentTimeMillis()}",
+                                                    pageIndex = pagePos,
+                                                    normLeft = l,
+                                                    normTop = t,
+                                                    normRight = r,
+                                                    normBottom = b
+                                                )
+                                            )
+                                        }
+                                    }
+                                    dragStart = null
+                                    dragEnd = null
+                                    onRedactDragChange(null)
+                                }
+                            )
                         }
                         isDrawTool -> Modifier.pointerInput(activeTool, inkColor, pagePos) {
                             detectDragGestures(
@@ -2058,7 +2668,7 @@ private fun PdfInteractivePageView(
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), color = PdfCoral)
             }
 
-            // Live Ink, Shapes & Dashed Bounding-Box Overlays
+            // Live Ink, Shapes, Redactions & Dashed Bounding-Box Overlays
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // Applied whiteout for replaced text edits
                 pageTextEdits.forEach { edit ->
@@ -2108,6 +2718,22 @@ private fun PdfInteractivePageView(
                         "HIGHLIGHT_AREA" -> drawRect(Color(0x66FFF176), Offset(cx - w / 2f, cy - h / 2f), Size(w, h))
                         "SHAPE" -> drawRect(Color(item.colorArgb), Offset(cx - w / 2f, cy - h / 2f), Size(w, h), style = Stroke(4f))
                     }
+                }
+
+                // Pending Stirling Redaction Boxes (solid black with coral dashed preview outline)
+                pageRedactions.forEach { rb ->
+                    val tl = Offset(rb.normLeft * size.width, rb.normTop * size.height)
+                    val sz = Size((rb.normRight - rb.normLeft) * size.width, (rb.normBottom - rb.normTop) * size.height)
+                    drawRect(Color.Black, topLeft = tl, size = sz)
+                    drawRect(PdfCoral, topLeft = tl, size = sz, style = Stroke(width = 2.5f, pathEffect = dashEffect))
+                }
+                activeRedactDrag?.let { (s, e) ->
+                    val l = minOf(s.first, e.first) * size.width
+                    val t = minOf(s.second, e.second) * size.height
+                    val w = (maxOf(s.first, e.first) - minOf(s.first, e.first)) * size.width
+                    val h = (maxOf(s.second, e.second) - minOf(s.second, e.second)) * size.height
+                    drawRect(Color.Black.copy(alpha = 0.78f), topLeft = Offset(l, t), size = Size(w, h))
+                    drawRect(PdfCoral, topLeft = Offset(l, t), size = Size(w, h), style = Stroke(width = 3f))
                 }
 
                 // Dashed gray bounding boxes in Edit Text mode

@@ -84,6 +84,7 @@ fun SearchScreen(
     currentTrackId: String?,
     onSearchQueryChange: (String) -> Unit,
     onOpenDownloaderSheet: (String) -> Unit,
+    onOpenBrowserDownloader: (String) -> Unit = {},
     onOpenCodecDiagnostics: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onPlayTrack: (MediaTrack, List<MediaTrack>) -> Unit,
@@ -123,41 +124,78 @@ fun SearchScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
-                // Clipboard URL Paste Pill
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.glassSurfaceColor(0.8f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            val clip = clipboardManager.getText()?.text?.trim().orEmpty()
-                            if (clip.isNotBlank()) {
-                                onSearchQueryChange(clip)
-                                if (clip.startsWith("http://", true) || clip.startsWith("https://", true)) {
-                                    onOpenDownloaderSheet(clip)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // In-App Browser Downloader Pill
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFFF24E42).copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Color(0xFFF24E42).copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                onOpenBrowserDownloader(trimmedQuery.ifBlank { "https://m.youtube.com" })
+                            }
+                            .testTag("search_open_browser_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = "Open Web Browser Downloader",
+                                tint = Color(0xFFF24E42),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Browser",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    // Clipboard URL Paste Pill
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.glassSurfaceColor(0.8f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                val clip = clipboardManager.getText()?.text?.trim().orEmpty()
+                                if (clip.isNotBlank()) {
+                                    onSearchQueryChange(clip)
+                                    if (clip.startsWith("http://", true) || clip.startsWith("https://", true)) {
+                                        onOpenDownloaderSheet(clip)
+                                    }
                                 }
                             }
-                        }
-                        .testTag("search_paste_url_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .testTag("search_paste_url_pill")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentPaste,
-                            contentDescription = "Paste URL",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Paste URL",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = "Paste URL",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Paste URL",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -289,6 +327,18 @@ fun SearchScreen(
                             Icon(Icons.Rounded.Download, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Download / Extract via yt-dlp & NewPipe", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenBrowserDownloader(trimmedQuery) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .testTag("url_detected_open_browser_btn")
+                        ) {
+                            Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Open in In-App Video Browser")
                         }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),

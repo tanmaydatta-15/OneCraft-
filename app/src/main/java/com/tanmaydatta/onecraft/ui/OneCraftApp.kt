@@ -104,6 +104,7 @@ import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
+import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
 import com.tanmaydatta.onecraft.ui.screens.DocsHubScreen
 import com.tanmaydatta.onecraft.ui.screens.EqualizerScreen
 import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
@@ -117,7 +118,9 @@ import com.tanmaydatta.onecraft.ui.screens.TagEditorScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoPlayerScreen
 import com.tanmaydatta.onecraft.ui.sheets.AddToPlaylistDialog
 import com.tanmaydatta.onecraft.ui.sheets.AudioExtractorSheet
+import com.tanmaydatta.onecraft.ui.sheets.BrowserDownloadWalkthroughDialog
 import com.tanmaydatta.onecraft.ui.sheets.CodecDiagnosticSheet
+import com.tanmaydatta.onecraft.ui.sheets.InlineBrowserDownloadSheet
 import com.tanmaydatta.onecraft.ui.sheets.CreatePlaylistDialog
 import com.tanmaydatta.onecraft.ui.sheets.DockCustomizerSheet
 import com.tanmaydatta.onecraft.ui.sheets.FetchEmbedPosterDialog
@@ -427,6 +430,7 @@ fun OneCraftApp(
                                         onOpenVideoCompressor = { viewModel.openVideoConverter() },
                                         onOpenAudioExtractor = { viewModel.openAudioExtractor() },
                                         onOpenDownloader = { viewModel.openDownloadSheet() },
+                                        onOpenBrowserDownloader = { viewModel.openBrowserDownloader() },
                                         onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
                                         onOpenEqualizer = { viewModel.openEqualizer(true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
@@ -490,6 +494,7 @@ fun OneCraftApp(
                                         currentTrackId = currentTrackId,
                                         onSearchQueryChange = viewModel::updateSearchQuery,
                                         onOpenDownloaderSheet = viewModel::openDownloadSheet,
+                                        onOpenBrowserDownloader = viewModel::openBrowserDownloader,
                                         onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
                                         onLogoClick = { viewModel.openAbout(true) },
                                         onPlayTrack = viewModel::playTrack,
@@ -799,6 +804,32 @@ fun OneCraftApp(
                 }
             }
 
+            // Full-Screen In-App Browser Video Downloader Overlay
+            AnimatedVisibility(
+                visible = uiState.showBrowserDownloaderScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                BrowserDownloaderScreen(
+                    initialUrl = uiState.browserDownloaderInitialUrl,
+                    showGuideOnFirstOpen = !settings.browserDownloadGuideSeen,
+                    onGuideDismissed = viewModel::markBrowserGuideSeen,
+                    onStartDownload = { url, customTitle, preset, flags ->
+                        viewModel.startDownload(
+                            url = url,
+                            customTitle = customTitle,
+                            preset = preset,
+                            customCommandFlags = flags
+                        )
+                    },
+                    onOpenAdvancedFormats = { url ->
+                        viewModel.closeBrowserDownloader()
+                        viewModel.openFormatSelection(url)
+                    },
+                    onBack = viewModel::closeBrowserDownloader
+                )
+            }
+
             // Bottom Sheets & Dialogs
             uiState.downloadSheetUrl?.let { initialUrl ->
                 MediaDownloaderSheet(
@@ -818,7 +849,41 @@ fun OneCraftApp(
                     onSaveConfigurePrefs = viewModel::saveDownloadConfigurePrefs,
                     onDismiss = viewModel::dismissDownloadSheet,
                     onInspectFormats = viewModel::openFormatSelection,
+                    onOpenBrowserDownloader = { url -> viewModel.openBrowserDownloader(url) },
+                    onOpenHowToGuide = { viewModel.openDownloadWalkthrough(true) },
+                    onOpenInlineFormatSheet = { url -> viewModel.openInlineDownloadSheet(url) },
                     onStartDownload = viewModel::startDownload
+                )
+            }
+
+            uiState.inlineDownloadSheetUrl?.let { quickUrl ->
+                InlineBrowserDownloadSheet(
+                    detectedUrl = quickUrl,
+                    initialTitle = quickUrl.substringAfterLast('/').substringBefore('?').ifBlank { "Video Download" },
+                    sourceBadge = "Direct Link",
+                    onStartDownload = { url, customTitle, preset, flags ->
+                        viewModel.openInlineDownloadSheet(null)
+                        viewModel.startDownload(
+                            url = url,
+                            customTitle = customTitle,
+                            preset = preset,
+                            customCommandFlags = flags
+                        )
+                    },
+                    onOpenAdvancedFormats = { url ->
+                        viewModel.openInlineDownloadSheet(null)
+                        viewModel.openFormatSelection(url)
+                    },
+                    onDismiss = { viewModel.openInlineDownloadSheet(null) }
+                )
+            }
+
+            if (uiState.showDownloadWalkthroughDialog) {
+                BrowserDownloadWalkthroughDialog(
+                    onDismiss = {
+                        viewModel.markBrowserGuideSeen()
+                        viewModel.openDownloadWalkthrough(false)
+                    }
                 )
             }
 

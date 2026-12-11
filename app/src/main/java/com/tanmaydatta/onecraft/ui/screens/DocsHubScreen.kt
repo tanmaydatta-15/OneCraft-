@@ -73,6 +73,12 @@ import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TextFields
@@ -181,7 +187,14 @@ private enum class PdfPickIntent(val title: String, val filterCategory: DocCateg
     PDF_TO_WORD("Choose PDF to Convert to Word", DocCategory.PDF),
     PDF_TO_IMAGE("Choose PDF to Export Images", DocCategory.PDF),
     WORD_TO_PDF("Choose Word Document", DocCategory.WORD),
-    PPT_TO_PDF("Choose PowerPoint Deck", DocCategory.PPT)
+    PPT_TO_PDF("Choose PowerPoint Deck", DocCategory.PPT),
+    REDACT_PDF("Choose PDF to Redact", DocCategory.PDF),
+    SANITIZE_PDF("Choose PDF to Sanitize", DocCategory.PDF),
+    BATES_STAMP("Choose PDF for Bates Stamp", DocCategory.PDF),
+    ODD_EVEN_MERGE("Choose Odd-Pages PDF", DocCategory.PDF),
+    CROP_SCALE("Choose PDF to Crop & Scale", DocCategory.PDF),
+    UNLOCK_PDF("Choose Password-Protected PDF", DocCategory.PDF),
+    SEARCHABLE_OCR("Choose Scanned PDF for OCR Layer", DocCategory.PDF)
 }
 
 @Composable
@@ -450,6 +463,35 @@ fun DocsHubScreen(
             },
             OneReadToolGridItem("ppt_slides", "PPT Slides", Icons.Rounded.Slideshow, Color(0xFFE65100)) {
                 onOpenTool(CraftStudioTool.DECK_CRAFT, null, PdfStudioInitialAction.NONE)
+            }
+        )
+    }
+
+    val stirlingPdfItems = remember {
+        listOf(
+            OneReadToolGridItem("stirling_redact", "Redact PDF", Icons.Rounded.Block, Color(0xFF111827)) {
+                pendingPickIntent = PdfPickIntent.REDACT_PDF
+            },
+            OneReadToolGridItem("stirling_sanitize", "Sanitize", Icons.Rounded.Shield, Color(0xFF16A34A)) {
+                pendingPickIntent = PdfPickIntent.SANITIZE_PDF
+            },
+            OneReadToolGridItem("stirling_bates", "Bates Stamp", Icons.Rounded.FormatListNumbered, Color(0xFF7C3AED)) {
+                pendingPickIntent = PdfPickIntent.BATES_STAMP
+            },
+            OneReadToolGridItem("stirling_odd_even", "Odd-Even", Icons.Rounded.MergeType, Color(0xFF4F46E5)) {
+                pendingPickIntent = PdfPickIntent.ODD_EVEN_MERGE
+            },
+            OneReadToolGridItem("stirling_crop_scale", "Crop & Scale", Icons.Rounded.Crop, Color(0xFF0284C7)) {
+                pendingPickIntent = PdfPickIntent.CROP_SCALE
+            },
+            OneReadToolGridItem("stirling_unlock", "Unlock PDF", Icons.Rounded.LockOpen, Color(0xFF2563EB)) {
+                pendingPickIntent = PdfPickIntent.UNLOCK_PDF
+            },
+            OneReadToolGridItem("stirling_ocr_pdf", "OCR PDF", Icons.Rounded.DocumentScanner, Color(0xFFEA580C)) {
+                pendingPickIntent = PdfPickIntent.SEARCHABLE_OCR
+            },
+            OneReadToolGridItem("stirling_compare", "Compare PDF", Icons.Rounded.Compare, Color(0xFF9333EA)) {
+                onOpenTool(CraftStudioTool.PDF_CRAFT, null, PdfStudioInitialAction.COMPARE_PDF)
             }
         )
     }
@@ -755,6 +797,14 @@ fun DocsHubScreen(
                                 items = editManageItems
                             )
                         }
+
+                        // Stirling PDF Offline Tools Section (4-column grid, 2 rows)
+                        item(key = "stirling_pdf_section") {
+                            OneReadToolGridSection(
+                                title = "Stirling PDF Tools",
+                                items = stirlingPdfItems
+                            )
+                        }
                     }
                 }
 
@@ -908,6 +958,13 @@ fun DocsHubScreen(
                     PdfPickIntent.MERGE_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.MERGE_PDF)
                     PdfPickIntent.SPLIT_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.SPLIT_PDF)
                     PdfPickIntent.MANAGE_PAGES -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.MANAGE_PAGES)
+                    PdfPickIntent.REDACT_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.REDACT_PDF)
+                    PdfPickIntent.SANITIZE_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.SANITIZE_PDF)
+                    PdfPickIntent.BATES_STAMP -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.BATES_STAMP)
+                    PdfPickIntent.ODD_EVEN_MERGE -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.ODD_EVEN_MERGE)
+                    PdfPickIntent.CROP_SCALE -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.CROP_SCALE)
+                    PdfPickIntent.UNLOCK_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.UNLOCK_PDF)
+                    PdfPickIntent.SEARCHABLE_OCR -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.SEARCHABLE_OCR)
                     else -> {
                         scope.launch {
                             handlePickedUriForIntent(
@@ -1678,6 +1735,13 @@ private suspend fun handlePickedUriForIntent(
         PdfPickIntent.MERGE_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.MERGE_PDF)
         PdfPickIntent.SPLIT_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.SPLIT_PDF)
         PdfPickIntent.MANAGE_PAGES -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.MANAGE_PAGES)
+        PdfPickIntent.REDACT_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.REDACT_PDF)
+        PdfPickIntent.SANITIZE_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.SANITIZE_PDF)
+        PdfPickIntent.BATES_STAMP -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.BATES_STAMP)
+        PdfPickIntent.ODD_EVEN_MERGE -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.ODD_EVEN_MERGE)
+        PdfPickIntent.CROP_SCALE -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.CROP_SCALE)
+        PdfPickIntent.UNLOCK_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.UNLOCK_PDF)
+        PdfPickIntent.SEARCHABLE_OCR -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.SEARCHABLE_OCR)
         PdfPickIntent.COMPRESS_PDF -> {
             onBusy("Compressing PDF…")
             val base = displayName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")

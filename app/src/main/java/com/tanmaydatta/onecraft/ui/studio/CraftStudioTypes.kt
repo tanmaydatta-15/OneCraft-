@@ -40,7 +40,16 @@ enum class PdfStudioInitialAction {
     MERGE_PDF,
     SPLIT_PDF,
     COMPRESS_PDF,
-    PDF_TO_IMAGE
+    PDF_TO_IMAGE,
+    REDACT_PDF,
+    SANITIZE_PDF,
+    BATES_STAMP,
+    ODD_EVEN_MERGE,
+    CROP_SCALE,
+    UNLOCK_PDF,
+    SEARCHABLE_OCR,
+    COMPARE_PDF,
+    STIRLING_TOOLS
 }
 
 object OneCraftStorageExporter {

@@ -79,9 +79,20 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -90,6 +101,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -154,7 +166,8 @@ enum class PdfActiveTool(val label: String) {
     WHITEOUT("Whiteout"),
     HIGHLIGHT_AREA("Highlight Area"),
     SHAPE_RECT("Rectangle"),
-    IMAGE("Add image")
+    IMAGE("Add image"),
+    REDACT("Redact")
 }
 
 enum class PdfToolboxTab(val label: String) {
@@ -398,7 +411,18 @@ fun PdfMoreOverflowSheet(
     onEncrypt: () -> Unit,
     onReduceSize: () -> Unit,
     onShowDocInfo: () -> Unit,
-    onOpenWithOtherApp: () -> Unit
+    onOpenWithOtherApp: () -> Unit,
+    onOpenStirlingToolkit: () -> Unit = {},
+    onRedactPdf: () -> Unit = {},
+    onSanitizePdf: () -> Unit = {},
+    onBatesStamp: () -> Unit = {},
+    onQrStamp: () -> Unit = {},
+    onCropScale: () -> Unit = {},
+    onOddEvenMerge: () -> Unit = {},
+    onUnlockPdf: () -> Unit = {},
+    onSearchableOcrPdf: () -> Unit = {},
+    onExtractText: () -> Unit = {},
+    onComparePdfs: () -> Unit = {}
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -427,6 +451,19 @@ fun PdfMoreOverflowSheet(
                 color = SheetMuted
             )
             Spacer(Modifier.height(6.dp))
+
+            PdfSheetActionRow("Stirling PDF Offline Toolkit", Icons.Rounded.AutoFixHigh) { onDismiss(); onOpenStirlingToolkit() }
+            PdfSheetActionRow("Redact & Flatten PDF", Icons.Rounded.Block) { onDismiss(); onRedactPdf() }
+            PdfSheetActionRow("Sanitize PDF (Strip Metadata / JS)", Icons.Rounded.Shield) { onDismiss(); onSanitizePdf() }
+            PdfSheetActionRow("Bates Numbering & Watermark", Icons.Rounded.FormatListNumbered) { onDismiss(); onBatesStamp() }
+            PdfSheetActionRow("Offline QR Code Stamp", Icons.Rounded.QrCode2) { onDismiss(); onQrStamp() }
+            PdfSheetActionRow("Crop & Scale Pages (A4 / Letter)", Icons.Rounded.Crop) { onDismiss(); onCropScale() }
+            PdfSheetActionRow("Odd-Even Duplex Merge", Icons.Rounded.MergeType) { onDismiss(); onOddEvenMerge() }
+            PdfSheetActionRow("Unlock Password PDF", Icons.Rounded.LockOpen) { onDismiss(); onUnlockPdf() }
+            PdfSheetActionRow("Make Searchable OCR PDF", Icons.Rounded.DocumentScanner) { onDismiss(); onSearchableOcrPdf() }
+            PdfSheetActionRow("Extract Text to .txt", Icons.Rounded.TextSnippet) { onDismiss(); onExtractText() }
+            PdfSheetActionRow("Compare Two PDFs", Icons.Rounded.Compare) { onDismiss(); onComparePdfs() }
+            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
 
             PdfSheetActionRow("Save Edited Copy", Icons.Rounded.SaveAlt) { onDismiss(); onSaveAs() }
             PdfSheetActionRow("Find in PDF", Icons.Rounded.Search) { onDismiss(); onFind() }
@@ -713,7 +750,10 @@ fun PdfManagePagesOverlay(
     onAddBlankPage: () -> Unit,
     onAddRuledPage: () -> Unit,
     onMergeAnotherPdf: () -> Unit,
-    onSaveOrganizedPdf: () -> Unit
+    onSaveOrganizedPdf: () -> Unit,
+    onDuplicateSelected: (Set<Int>) -> Unit = {},
+    onOddEvenMerge: () -> Unit = {},
+    onCropScale: () -> Unit = {}
 ) {
     var selectedPositions by remember { mutableStateOf(setOf<Int>()) }
 
@@ -725,29 +765,58 @@ fun PdfManagePagesOverlay(
             .testTag("pdf_manage_pages_overlay"),
         containerColor = Color.White,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close Manage Pages", tint = SheetInk)
-                }
-                Text(
-                    "Manage Pages (${pageOrder.size})",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SheetInk,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = onSaveOrganizedPdf,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
+            Column(modifier = Modifier.fillMaxWidth().background(Color.White)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Manage Pages", tint = SheetInk)
+                    }
+                    Text(
+                        "Manage Pages (${pageOrder.size})",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SheetInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = onSaveOrganizedPdf,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
+                    ) {
+                        Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedPositions.isNotEmpty() && selectedPositions == pageOrder.indices.filter { it % 2 == 0 }.toSet(),
+                            onClick = { selectedPositions = pageOrder.indices.filter { it % 2 == 0 }.toSet() },
+                            label = { Text("Select Odd", fontSize = 11.sp) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedPositions.isNotEmpty() && selectedPositions == pageOrder.indices.filter { it % 2 == 1 }.toSet(),
+                            onClick = { selectedPositions = pageOrder.indices.filter { it % 2 == 1 }.toSet() },
+                            label = { Text("Select Even", fontSize = 11.sp) }
+                        )
+                    }
+                    if (selectedPositions.isNotEmpty()) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { selectedPositions = emptySet() },
+                                label = { Text("Clear (${selectedPositions.size})", fontSize = 11.sp) }
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -793,6 +862,16 @@ fun PdfManagePagesOverlay(
                         }
                         item {
                             OutlinedButton(onClick = {
+                                onDuplicateSelected(selectedPositions)
+                                selectedPositions = emptySet()
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Duplicate")
+                            }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
                                 val origList = selectedPositions.sorted().mapNotNull { pageOrder.getOrNull(it) }
                                 onExtractSelected(origList)
                             }) { Text("Extract / Split") }
@@ -806,6 +885,12 @@ fun PdfManagePagesOverlay(
                                 }
                             ) { Text("Delete") }
                         }
+                    }
+                    item {
+                        OutlinedButton(onClick = onOddEvenMerge) { Text("Odd-Even Merge") }
+                    }
+                    item {
+                        OutlinedButton(onClick = onCropScale) { Text("Crop & Scale") }
                     }
                     item {
                         OutlinedButton(onClick = onAddBlankPage) {
@@ -893,10 +978,13 @@ fun PdfManagePagesOverlay(
 @Composable
 fun PdfSignaturePadDialog(
     onDismiss: () -> Unit,
-    onConfirmSignature: (List<List<Pair<Float, Float>>>) -> Unit
+    onConfirmSignature: (List<List<Pair<Float, Float>>>) -> Unit,
+    onSaveReusable: ((name: String, strokes: List<List<Pair<Float, Float>>>) -> Unit)? = null
 ) {
     val strokes = remember { mutableStateListOf<List<Pair<Float, Float>>>() }
     var currentStroke by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var saveForReuse by remember { mutableStateOf(true) }
+    var signatureName by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -908,7 +996,7 @@ fun PdfSignaturePadDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
+                        .height(160.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
                         .border(1.dp, SheetDivider, RoundedCornerShape(12.dp))
@@ -943,6 +1031,26 @@ fun PdfSignaturePadDialog(
                         }
                     }
                 }
+                if (onSaveReusable != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { saveForReuse = !saveForReuse },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = saveForReuse, onCheckedChange = { saveForReuse = it })
+                        Text("Save offline for 1-tap reuse", fontSize = 12.sp, color = SheetInk)
+                    }
+                    if (saveForReuse) {
+                        OutlinedTextField(
+                            value = signatureName,
+                            onValueChange = { signatureName = it.take(28) },
+                            label = { Text("Signature label (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
                 TextButton(onClick = { strokes.clear(); currentStroke = emptyList() }) {
                     Text("Clear Signature", color = SheetCoral)
                 }
@@ -951,7 +1059,11 @@ fun PdfSignaturePadDialog(
         confirmButton = {
             Button(
                 enabled = strokes.isNotEmpty(),
-                onClick = { onConfirmSignature(strokes.toList()) },
+                onClick = {
+                    val result = strokes.toList()
+                    if (saveForReuse) onSaveReusable?.invoke(signatureName, result)
+                    onConfirmSignature(result)
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
             ) { Text("Sign", color = Color.White) }
         },
