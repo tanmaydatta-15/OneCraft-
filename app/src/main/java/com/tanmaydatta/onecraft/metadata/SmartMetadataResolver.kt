@@ -6,6 +6,7 @@ import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
 import com.tanmaydatta.onecraft.data.local.OneCraftDao
 import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.data.model.MediaTrack
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -61,13 +62,19 @@ object SmartTitleCleaner {
         "record_", "scan_", "doc_", "note_", "sheet_", "deck_", "vid_", "img_", "pxl_", "aud_", "voice_", "screen_", "screenshot_"
     )
 
-    fun shouldSkipWikipediaLookup(rawTitle: String): Boolean {
-        val trimmed = rawTitle.trim().lowercase()
-        if (trimmed.length < 3) return true
-        return LOCAL_EXPORT_SKIP_PREFIXES.any { trimmed.startsWith(it) }
-    }
+    fun shouldSkipWikipediaLookup(rawTitle: String): Boolean =
+        OneCraftCoreBridge.shouldSkipWikipediaLookup(rawTitle) {
+            val trimmed = rawTitle.trim().lowercase()
+            if (trimmed.length < 3) true
+            else LOCAL_EXPORT_SKIP_PREFIXES.any { trimmed.startsWith(it) }
+        }
 
-    fun clean(rawTitle: String, fallbackArtist: String? = null): String {
+    fun clean(rawTitle: String, fallbackArtist: String? = null): String =
+        OneCraftCoreBridge.cleanMediaTitle(rawTitle, fallbackArtist) {
+            cleanKotlin(rawTitle, fallbackArtist)
+        }
+
+    private fun cleanKotlin(rawTitle: String, fallbackArtist: String? = null): String {
         var working = rawTitle.trim()
         if (working.isEmpty()) return fallbackArtist?.trim().orEmpty()
 

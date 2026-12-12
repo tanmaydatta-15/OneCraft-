@@ -101,43 +101,44 @@ Open **Explore → Craft Studio Workbench** or tap the floating **`+` Studio Doc
 ---
 
 <a id="rust-native-core"></a>
-## Rust Native Core (`crates/onecraft-core`)
+## Rust Core + Kotlin UI Architecture (`crates/onecraft-core`)
 
-OneCraft includes a modular Rust static/cdylib crate (`onecraft_core`) bridged via JNI (`OneCraftCoreBridge.kt`):
+OneCraft separates its core processing logic into a modular **Rust native crate (`onecraft_core`)** bridged via JNI (`OneCraftCoreBridge.kt`) to the **Kotlin + Jetpack Compose UI**:
 
 ```
 crates/onecraft-core/
 ├── Cargo.toml
-├── uniffi.toml
 └── src/
-    ├── lib.rs            # JNI entry points & version probe
-    ├── media_index.rs    # Fast fuzzy token search & scoring
-    ├── lyrics_engine.rs  # LRC / enhanced timestamp parser
-    ├── dsp_matrix.rs     # 13x9 Tone Pad -> 7-band EQ biquad curve interpolation
-    ├── studio_engine.rs  # Spreadsheet formula evaluator & Markdown metrics
-    └── format_planner.rs # Codec & resolution stream ranker
+    ├── lib.rs                # Unified JNI export layer (`libonecraft_core.so`)
+    ├── media_core.rs         # Magic-byte validation, SHA-256, filename sanitizer & fuzzy search
+    ├── title_cleaner.rs      # Smart release-tag & watermark title cleaner
+    ├── lyrics_engine.rs      # Synced LRC parser & offline 6-script lyrics Romanizer
+    ├── dsp_matrix.rs         # 10-band Tone Pad & log-frequency hardware EQ interpolator
+    ├── downloader_planner.rs # Parallel Range chunk planner, MKV/MP4 router & URL sniffer
+    └── docs_engine.rs        # Scientific math solver, GridCraft formulas, Stirling PDF & QR encoder
 ```
 
-If `libonecraft_core.so` is not compiled in a local environment, `OneCraftCoreBridge` seamlessly falls back to identical pure-Kotlin implementations with zero crashes.
+When `libonecraft_core.so` is compiled via `cargo-ndk` (done automatically in GitHub Actions CI), all 6 modules execute natively in Rust; in environments without Rust/NDK installed, `OneCraftCoreBridge` transparently falls back to bit-identical pure-Kotlin implementations with zero crashes.
 
 ---
 
 <a id="build-from-source"></a>
 ## Build from Source
 
-### 1. Standard Android Build (Kotlin + Gradle)
+### 1. Standard Android Build (Kotlin UI + Gradle)
 ```bash
 git clone https://github.com/tanmaydatta-15/OneCraft-.git
 cd OneCraft-
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
-### 2. Optional: Compile Rust Native Core (`arm64-v8a` & `armeabi-v7a`)
+### 2. Test & Compile Rust Native Core (`arm64-v8a`)
 ```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo test --manifest-path crates/onecraft-core/Cargo.toml
+rustup target add aarch64-linux-android
 cargo install cargo-ndk
 cd crates/onecraft-core
-cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release
+cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
 ```
 
 ### 3. Run JVM / Robolectric Tests

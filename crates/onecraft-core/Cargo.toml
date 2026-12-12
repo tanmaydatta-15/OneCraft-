@@ -1,0 +1,23 @@
+[package]
+name = "onecraft-core"
+version = "3.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "OneCraft offline-first Rust native core powering media validation, search, title cleaning, lyrics/romanization, DSP EQ, downloader planning, math/spreadsheet evaluation, QR encoding, and Stirling PDF algorithms."
+
+[lib]
+name = "onecraft_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Update
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import com.tanmaydatta.onecraft.R
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 
 private const val DEV_INSTAGRAM_URL = "https://www.instagram.com/tanmay.sudo?dmpr=MXdncXZob2xja2k2dA=="
 private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-"
@@ -85,13 +87,13 @@ private enum class AboutModalType(val title: String, val body: String) {
             "• 100% offline/local-first, zero accounts, zero telemetry, GPL-3.0 open-source"
     ),
     STACK(
-        title = "OneCraft Core Stack",
-        body = "• Rust Native Core (onecraft-core) + Kotlin JNI Bridge with zero-crash fallback\n" +
+        title = "OneCraft Rust + Kotlin Stack",
+        body = "• Rust Native Core (crates/onecraft-core -> libonecraft_core.so) powering Media Core, Title Cleaner, LRC/6-Script Romanizer, 10-Band DSP Matrix, Downloader Planner, Math/GridCraft, Stirling PDF & QR\n" +
+            "• Kotlin + Jetpack Compose UI layer bridged via JNI (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
             "• AndroidX Media3 1.9.0 ExoPlayer + NextLib FFmpeg + MediaSessionService\n" +
-            "• NewPipeExtractor v0.27.1 + yt-dlp-android universal extractor + bundled FFmpeg\n" +
-            "• PDFBox-Android + Unbundled ML Kit Document Scanner & On-Device OCR + OOXML Office Engine\n" +
-            "• WorkManager foreground dataSync download queue + MediaStore / Room indexing\n" +
-            "• Artefact Liquid Glass & Material 3 Expressive with System / Light / Dark & Pure AMOLED themes"
+            "• NewPipeExtractor + yt-dlp-android universal extractor + bundled FFmpeg\n" +
+            "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR + OOXML Office Engine\n" +
+            "• Artefact Liquid Glass & Material 3 Expressive UI"
     ),
     DONATE(
         title = "Support OneCraft",
@@ -281,6 +283,111 @@ fun AboutScreen(
                                         text = "Instagram",
                                         color = MaterialTheme.colorScheme.onSurface,
                                         style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Card 1B: Rust Native Core + Kotlin Compose UI Runtime Telemetry
+                item(key = "about_rust_core_card") {
+                    val nativeLoaded = OneCraftCoreBridge.isNativeLoaded
+                    val modules = remember { OneCraftCoreBridge.coreModules() }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("about_rust_core_card"),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Memory,
+                                        contentDescription = "Rust Native Core",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Rust Core + Kotlin UI",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = OneCraftCoreBridge.coreVersion(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (nativeLoaded) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (nativeLoaded) "JNI ACTIVE" else "FALLBACK",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (nativeLoaded) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            modules.forEach { mod ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = mod.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "crates/onecraft-core/src/${mod.id}.rs",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = mod.runtime,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

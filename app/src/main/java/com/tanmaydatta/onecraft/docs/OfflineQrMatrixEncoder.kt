@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 
 data class QrCodeMatrix(
     val size: Int,
@@ -37,7 +38,12 @@ object OfflineQrMatrixEncoder {
         VersionSpec(version = 4, size = 33, dataCodewords = 80, ecCodewords = 20, alignmentCenters = intArrayOf(6, 26))
     )
 
-    fun encode(text: String): QrCodeMatrix {
+    fun encode(text: String): QrCodeMatrix =
+        OneCraftCoreBridge.encodeQrMatrix(text) {
+            encodeKotlin(text)
+        }
+
+    private fun encodeKotlin(text: String): QrCodeMatrix {
         val rawBytes = text.trim().ifEmpty { "OneCraft" }.toByteArray(Charsets.UTF_8)
         val payload = if (rawBytes.size > 76) rawBytes.copyOf(76) else rawBytes
         val spec = SPECS.firstOrNull { payload.size + 2 <= it.dataCodewords } ?: SPECS.last()

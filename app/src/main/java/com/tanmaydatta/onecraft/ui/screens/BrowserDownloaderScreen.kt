@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import com.tanmaydatta.onecraft.ui.sheets.BrowserDownloadWalkthroughDialog
 import com.tanmaydatta.onecraft.ui.sheets.InlineBrowserDownloadSheet
 import java.net.URLEncoder
@@ -101,21 +102,23 @@ internal object BrowserUrlHelper {
         RegexOption.IGNORE_CASE
     )
 
-    fun normalizeAddressInput(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return "https://m.youtube.com"
-        return when {
-            trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-            else -> "https://m.youtube.com/results?search_query=${URLEncoder.encode(trimmed, "UTF-8")}"
+    fun normalizeAddressInput(raw: String): String =
+        OneCraftCoreBridge.normalizeBrowserUrl(raw) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) "https://m.youtube.com"
+            else when {
+                trimmed.startsWith("http://", ignoreCase = true) ||
+                    trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+                trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
+                else -> "https://m.youtube.com/results?search_query=${URLEncoder.encode(trimmed, "UTF-8")}"
+            }
         }
-    }
 
-    fun isDetectableMediaUrl(url: String): Boolean {
-        if (url.isBlank()) return false
-        return MEDIA_URL_REGEX.containsMatchIn(url)
-    }
+    fun isDetectableMediaUrl(url: String): Boolean =
+        OneCraftCoreBridge.isDetectableMediaUrl(url) {
+            if (url.isBlank()) false
+            else MEDIA_URL_REGEX.containsMatchIn(url)
+        }
 }
 
 private class OneCraftMediaJsBridge(

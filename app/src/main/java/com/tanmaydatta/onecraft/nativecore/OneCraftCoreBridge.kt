@@ -1,15 +1,41 @@
 /*
- * OneCraft — Unified Offline-First Media & Creative Suite
+ * OneCraft — Unified Offline-First Media & Document Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Kotlin bridge to `libonecraft_core.so` (crates/onecraft-core via cargo-ndk + UniFFI/JNI)
- * with bit-identical pure-Kotlin fallbacks when the native library is not precompiled.
+ * Unified Kotlin JNI facade to the Rust Native Core (`libonecraft_core.so` from `crates/onecraft-core`)
+ * with bit-identical pure-Kotlin fallbacks whenever the precompiled native shared library is absent.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.nativecore
 
-import org.json.JSONObject
+import com.tanmaydatta.onecraft.docs.BatesStampConfig
+import com.tanmaydatta.onecraft.docs.DiffLineKind
+import com.tanmaydatta.onecraft.docs.PdfTextDiffLine
+import com.tanmaydatta.onecraft.docs.QrCodeMatrix
 import java.security.MessageDigest
 import kotlin.math.abs
+
+data class RustCoreModuleInfo(
+    val id: String,
+    val name: String,
+    val runtime: String
+)
+
+data class NativeMediaSearchInput(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String = ""
+)
+
+data class NativeRankedHit(
+    val id: String,
+    val score: Int
+)
+
+data class NativeLyricLine(
+    val timeMs: Long,
+    val text: String
+)
 
 object OneCraftCoreBridge {
     @Volatile
@@ -23,20 +49,53 @@ object OneCraftCoreBridge {
         }.getOrDefault(false)
     }
 
+    // --- Rust JNI Declarations (`crates/onecraft-core/src/lib.rs`) ---
     private external fun nativeCoreVersion(): String
-    private external fun nativeValidateMediaMagic(
-        fileName: String,
-        header: ByteArray,
-        sizeBytes: Long,
-        durationMs: Long
-    ): Boolean
-    private external fun nativeSolveToneMatrix(normX: Float, normY: Float): FloatArray
-    private external fun nativeEvalFormula(formula: String, gridJson: String): Double
+    private external fun nativeCoreModulesJson(): String
+    private external fun nativeValidateMediaMagic(fileName: String, header: ByteArray, sizeBytes: Long, durationMs: Long): Boolean
+    private external fun nativeDetectMagicContainer(header: ByteArray): String
     private external fun nativeSanitizeFilename(raw: String): String
+    private external fun nativeSha256Hex(bytes: ByteArray): String
+    private external fun nativeVerifySha256(bytes: ByteArray, expectedHex: String): Boolean
+    private external fun nativeRankMediaJson(query: String, itemsJson: String): String
+    private external fun nativeCleanMediaTitle(rawTitle: String, fallbackArtist: String): String
+    private external fun nativeShouldSkipWikipedia(rawTitle: String): Boolean
+    private external fun nativeParseLrcJson(rawLrc: String): String
+    private external fun nativeHasNonLatinScript(text: String): Boolean
+    private external fun nativeRomanizeLyrics(text: String): String
+    private external fun nativeSolveToneMatrix(normX: Float, normY: Float): FloatArray
+    private external fun nativeInterpolateBandMillibels(targetFreqHz: Int, uiBandsDb: FloatArray, minLevelMb: Short, maxLevelMb: Short): Short
+    private external fun nativePlanParallelChunks(totalBytes: Long, maxSliceBytes: Long): LongArray
+    private external fun nativeResolveOutputContainer(requested: String, presetExt: String, videoCodec: String, audioCodec: String, audioExt: String): String
+    private external fun nativeNormalizeBrowserUrl(raw: String): String
+    private external fun nativeIsDetectableMediaUrl(url: String): Boolean
+    private external fun nativeEvaluateMath(expression: String): Double
+    private external fun nativeSolveMathLines(markdown: String): String
+    private external fun nativeEvalFormula(formula: String, gridJson: String): Double
+    private external fun nativeFormatBatesNumber(prefix: String, suffix: String, startNumber: Int, zeroPadDigits: Int, pageIndex: Int): String
+    private external fun nativeBuildOddEvenInterleave(oddCount: Int, evenCount: Int, reverseEven: Boolean): IntArray
+    private external fun nativeComputeLineDiffJson(linesAJson: String, linesBJson: String): String
+    private external fun nativeEncodeQrMatrix(text: String): ByteArray
 
     fun coreVersion(): String =
-        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v3.0.0 (Kotlin)")
-        else "onecraft-core v3.0.0 (Rust/Kotlin Hybrid)"
+        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v3.1.0 (Rust Native)")
+        else "onecraft-core v3.1.0 (Rust Core • Kotlin Fallback)"
+
+    fun coreModules(): List<RustCoreModuleInfo> {
+        val runtime = if (isNativeLoaded) "Rust Native (.so)" else "Kotlin Bridge Fallback"
+        return listOf(
+            RustCoreModuleInfo("media_core", "Media Core, SHA-256 & Fuzzy Search", runtime),
+            RustCoreModuleInfo("title_cleaner", "Smart Title & Release Tag Cleaner", runtime),
+            RustCoreModuleInfo("lyrics_engine", "LRC Parser & 6-Script Romanizer", runtime),
+            RustCoreModuleInfo("dsp_matrix", "10-Band Tone Pad & EQ Interpolator", runtime),
+            RustCoreModuleInfo("downloader_planner", "Range Chunker, Container & URL Sniffer", runtime),
+            RustCoreModuleInfo("docs_engine", "Math, GridCraft, Stirling PDF & QR", runtime)
+        )
+    }
+
+    // =========================================================================
+    // 1. Media Core (Validation, Magic Bytes, Filename Sanitizer, SHA-256, Search)
+    // =========================================================================
 
     private val rejectedExts = setOf(
         "js", "mjs", "cjs", "ts", "tsx", "json", "html", "htm", "css", "xml",
@@ -57,12 +116,186 @@ object OneCraftCoreBridge {
         if (sizeBytes < 100L * 1024L) return false
         if (durationMs in 1L until 2_000L) return false
         if (headerBytes.size < 4) return false
-        val headText = String(headerBytes.take(16).toByteArray()).trimStart()
+        val headText = String(headerBytes.take(24).toByteArray()).trimStart()
         if (headText.startsWith("<!DOCTYPE", true) || headText.startsWith("<html", true) || headText.startsWith("{\"")) {
             return false
         }
         return true
     }
+
+    fun detectMagicContainer(headerBytes: ByteArray): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeDetectMagicContainer(headerBytes) }
+        }
+        if (headerBytes.size >= 12 &&
+            headerBytes[4] == 'f'.code.toByte() && headerBytes[5] == 't'.code.toByte() &&
+            headerBytes[6] == 'y'.code.toByte() && headerBytes[7] == 'p'.code.toByte()
+        ) return "MP4/ISOBMFF"
+        if (headerBytes.size >= 4 &&
+            headerBytes[0] == 0x1A.toByte() && headerBytes[1] == 0x45.toByte() &&
+            headerBytes[2] == 0xDF.toByte() && headerBytes[3] == 0xA3.toByte()
+        ) return "MKV/WebM"
+        if (headerBytes.size >= 4 && String(headerBytes.copyOfRange(0, 4)) == "fLaC") return "FLAC"
+        if (headerBytes.size >= 4 && String(headerBytes.copyOfRange(0, 4)) == "OggS") return "OGG/Opus"
+        if (headerBytes.size >= 12 &&
+            String(headerBytes.copyOfRange(0, 4)) == "RIFF" &&
+            String(headerBytes.copyOfRange(8, 12)) == "WAVE"
+        ) return "WAV"
+        if (headerBytes.size >= 3 && String(headerBytes.copyOfRange(0, 3)) == "ID3") return "MP3"
+        if (headerBytes.size >= 4 && String(headerBytes.copyOfRange(0, 4)) == "%PDF") return "PDF"
+        return "UNKNOWN"
+    }
+
+    fun sanitizeFilename(raw: String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeSanitizeFilename(raw) }
+        }
+        val cleaned = raw.replace(Regex("[/\\\\:*?\"<>|\\n\\r\\t]"), "_").trim().trim('.')
+        return if (cleaned.isEmpty()) "OneCraft_Export" else cleaned.take(120)
+    }
+
+    fun verifySha256(bytes: ByteArray, expectedHex: String): Boolean {
+        if (isNativeLoaded) {
+            runCatching { return nativeVerifySha256(bytes, expectedHex) }
+        }
+        val hex = sha256Hex(bytes)
+        return hex.equals(expectedHex.trim(), ignoreCase = true)
+    }
+
+    fun sha256Hex(bytes: ByteArray): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeSha256Hex(bytes) }
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun sha256Hex(input: String): String = sha256Hex(input.toByteArray(Charsets.UTF_8))
+
+    fun rankMediaQuery(query: String, items: List<NativeMediaSearchInput>): List<NativeRankedHit> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return items.map { NativeRankedHit(it.id, 1) }
+        if (isNativeLoaded) {
+            val json = items.joinToString(prefix = "[", postfix = "]") { item ->
+                """{"id":${quoteJson(item.id)},"title":${quoteJson(item.title)},"artist":${quoteJson(item.artist)},"album":${quoteJson(item.album)}}"""
+            }
+            runCatching {
+                val resJson = nativeRankMediaJson(q, json)
+                val parsed = parseRankedHitsJson(resJson)
+                if (parsed != null) return parsed
+            }
+        }
+        val tokens = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return items.mapNotNull { item ->
+            val t = item.title.lowercase()
+            val a = item.artist.lowercase()
+            val al = item.album.lowercase()
+            var score = 0
+            when {
+                t == q -> score += 120
+                t.startsWith(q) -> score += 90
+                q in t -> score += 70
+            }
+            if (q in a) score += 45
+            if (q in al) score += 25
+            var matched = 0
+            for (tok in tokens) {
+                if (tok in t) { score += 18; matched++ }
+                else if (tok in a || tok in al) { score += 10; matched++ }
+            }
+            if (matched == tokens.size && tokens.size > 1) score += 20
+            if (score == 0 && isSubsequence(q, t)) score = 15
+            if (score > 0) NativeRankedHit(item.id, score) else null
+        }.sortedWith(compareByDescending<NativeRankedHit> { it.score }.thenBy { it.id })
+    }
+
+    private fun isSubsequence(needle: String, haystack: String): Boolean {
+        var idx = 0
+        for (ch in haystack) {
+            if (idx < needle.length && ch == needle[idx]) idx++
+        }
+        return idx == needle.length
+    }
+
+    // =========================================================================
+    // 2. Smart Title Cleaner
+    // =========================================================================
+
+    fun cleanMediaTitle(
+        rawTitle: String,
+        fallbackArtist: String? = null,
+        kotlinFallback: () -> String
+    ): String {
+        if (isNativeLoaded) {
+            runCatching {
+                val res = nativeCleanMediaTitle(rawTitle, fallbackArtist.orEmpty())
+                if (res.isNotBlank()) return res
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun shouldSkipWikipediaLookup(rawTitle: String, kotlinFallback: () -> Boolean): Boolean {
+        if (isNativeLoaded) {
+            runCatching { return nativeShouldSkipWikipedia(rawTitle) }
+        }
+        return kotlinFallback()
+    }
+
+    // =========================================================================
+    // 3. Lyrics Engine (LRC Parser & Multi-Script Romanizer)
+    // =========================================================================
+
+    fun parseLrc(rawLrc: String): List<NativeLyricLine> {
+        if (isNativeLoaded) {
+            runCatching {
+                val json = nativeParseLrcJson(rawLrc)
+                val parsed = parseLrcLinesJson(json)
+                if (parsed != null) return parsed
+            }
+        }
+        val out = mutableListOf<NativeLyricLine>()
+        val tagRegex = Regex("""\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?]""")
+        for (line in rawLrc.lines()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            val matches = tagRegex.findAll(trimmed).toList()
+            if (matches.isEmpty()) continue
+            val text = trimmed.substring(matches.last().range.last + 1).trim()
+            if (text.isEmpty()) continue
+            for (m in matches) {
+                val min = m.groupValues[1].toLongOrNull() ?: continue
+                val sec = m.groupValues[2].toLongOrNull() ?: continue
+                val frac = m.groupValues[3]
+                val ms = when (frac.length) {
+                    0 -> 0L
+                    1 -> (frac.toLongOrNull() ?: 0L) * 100L
+                    2 -> (frac.toLongOrNull() ?: 0L) * 10L
+                    else -> frac.take(3).toLongOrNull() ?: 0L
+                }
+                out += NativeLyricLine(min * 60_000L + sec * 1_000L + ms, text)
+            }
+        }
+        return out.sortedBy { it.timeMs }
+    }
+
+    fun hasNonLatinScript(text: String, kotlinFallback: () -> Boolean): Boolean {
+        if (isNativeLoaded) {
+            runCatching { return nativeHasNonLatinScript(text) }
+        }
+        return kotlinFallback()
+    }
+
+    fun romanizeLyrics(text: String, kotlinFallback: () -> String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeRomanizeLyrics(text) }
+        }
+        return kotlinFallback()
+    }
+
+    // =========================================================================
+    // 4. DSP 10-Band Tone Matrix & Hardware EQ Interpolator
+    // =========================================================================
 
     fun solveToneMatrix10Band(normX: Float, normY: Float): FloatArray {
         if (isNativeLoaded) {
@@ -77,23 +310,179 @@ object OneCraftCoreBridge {
         }
     }
 
-    fun sanitizeFilename(raw: String): String {
+    fun interpolateBandMillibels(
+        targetFreqHz: Int,
+        uiBandsDb: List<Float>,
+        minLevelMb: Short,
+        maxLevelMb: Short,
+        kotlinFallback: () -> Short
+    ): Short {
         if (isNativeLoaded) {
-            runCatching { return nativeSanitizeFilename(raw) }
+            runCatching {
+                return nativeInterpolateBandMillibels(
+                    targetFreqHz,
+                    uiBandsDb.toFloatArray(),
+                    minLevelMb,
+                    maxLevelMb
+                )
+            }
         }
-        val cleaned = raw.replace(Regex("[/\\\\:*?\"<>|\\n\\r\\t]"), "_").trim().trim('.')
-        return if (cleaned.isEmpty()) "OneCraft_Export" else cleaned.take(120)
+        return kotlinFallback()
     }
 
-    fun verifySha256(bytes: ByteArray, expectedHex: String): Boolean {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return hex.equals(expectedHex.trim(), ignoreCase = true)
+    // =========================================================================
+    // 5. Downloader Planner (Range Chunker, Container Router, Browser URL Helper)
+    // =========================================================================
+
+    fun planParallelChunks(
+        totalBytes: Long,
+        maxSliceBytes: Long,
+        kotlinFallback: () -> List<LongRange>
+    ): List<LongRange> {
+        if (isNativeLoaded) {
+            runCatching {
+                val flat = nativePlanParallelChunks(totalBytes, maxSliceBytes)
+                if (flat.size % 2 == 0) {
+                    val out = ArrayList<LongRange>(flat.size / 2)
+                    var i = 0
+                    while (i + 1 < flat.size) {
+                        out += flat[i]..flat[i + 1]
+                        i += 2
+                    }
+                    return out
+                }
+            }
+        }
+        return kotlinFallback()
     }
 
-    fun sha256Hex(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+    fun resolveOutputContainerName(
+        requested: String,
+        presetExt: String,
+        videoCodec: String?,
+        audioCodec: String?,
+        audioExt: String?,
+        kotlinFallback: () -> String
+    ): String {
+        if (isNativeLoaded) {
+            runCatching {
+                val res = nativeResolveOutputContainer(
+                    requested,
+                    presetExt,
+                    videoCodec.orEmpty(),
+                    audioCodec.orEmpty(),
+                    audioExt.orEmpty()
+                )
+                if (res.isNotBlank()) return res
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun normalizeBrowserUrl(raw: String, kotlinFallback: () -> String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeNormalizeBrowserUrl(raw) }
+        }
+        return kotlinFallback()
+    }
+
+    fun isDetectableMediaUrl(url: String, kotlinFallback: () -> Boolean): Boolean {
+        if (isNativeLoaded) {
+            runCatching { return nativeIsDetectableMediaUrl(url) }
+        }
+        return kotlinFallback()
+    }
+
+    // =========================================================================
+    // 6. Docs, Math, GridCraft & Stirling PDF Pure Engines
+    // =========================================================================
+
+    fun evaluateMathExpression(expression: String, kotlinFallback: () -> Double?): Double? {
+        if (isNativeLoaded) {
+            runCatching {
+                val res = nativeEvaluateMath(expression)
+                return if (res.isNaN()) null else res
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun solveMathLines(markdown: String, kotlinFallback: () -> String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeSolveMathLines(markdown) }
+        }
+        return kotlinFallback()
+    }
+
+    fun formatBatesNumber(config: BatesStampConfig, pageIndex: Int, kotlinFallback: () -> String): String {
+        if (isNativeLoaded) {
+            runCatching {
+                return nativeFormatBatesNumber(
+                    config.prefix,
+                    config.suffix,
+                    config.startNumber,
+                    config.zeroPadDigits,
+                    pageIndex
+                )
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun buildOddEvenInterleaveOrder(
+        oddCount: Int,
+        evenCount: Int,
+        reverseEven: Boolean,
+        kotlinFallback: () -> List<Pair<Boolean, Int>>
+    ): List<Pair<Boolean, Int>> {
+        if (isNativeLoaded) {
+            runCatching {
+                val flat = nativeBuildOddEvenInterleave(oddCount, evenCount, reverseEven)
+                if (flat.size % 2 == 0) {
+                    val out = ArrayList<Pair<Boolean, Int>>(flat.size / 2)
+                    var i = 0
+                    while (i + 1 < flat.size) {
+                        out += ((flat[i] != 0) to flat[i + 1])
+                        i += 2
+                    }
+                    return out
+                }
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun computeLineDiff(
+        linesA: List<String>,
+        linesB: List<String>,
+        kotlinFallback: () -> List<PdfTextDiffLine>
+    ): List<PdfTextDiffLine> {
+        if (isNativeLoaded) {
+            runCatching {
+                val aJson = linesA.joinToString(prefix = "[", postfix = "]") { quoteJson(it) }
+                val bJson = linesB.joinToString(prefix = "[", postfix = "]") { quoteJson(it) }
+                val resJson = nativeComputeLineDiffJson(aJson, bJson)
+                val parsed = parseDiffLinesJson(resJson)
+                if (parsed != null) return parsed
+            }
+        }
+        return kotlinFallback()
+    }
+
+    fun encodeQrMatrix(text: String, kotlinFallback: () -> QrCodeMatrix): QrCodeMatrix {
+        if (isNativeLoaded) {
+            runCatching {
+                val payload = nativeEncodeQrMatrix(text)
+                if (payload.size > 1) {
+                    val size = payload[0].toInt() and 0xFF
+                    if (size > 0 && payload.size == 1 + size * size) {
+                        val mods = BooleanArray(size * size) { idx -> payload[1 + idx].toInt() != 0 }
+                        return QrCodeMatrix(size, mods)
+                    }
+                }
+            }
+        }
+        return kotlinFallback()
     }
 
     /**
@@ -104,7 +493,9 @@ object OneCraftCoreBridge {
         val expr = formula.trim()
         if (!expr.startsWith("=")) return expr.toDoubleOrNull()
         if (isNativeLoaded) {
-            val json = JSONObject().apply { numericCells.forEach { (k, v) -> put(k.uppercase(), v) } }.toString()
+            val json = numericCells.entries.joinToString(prefix = "{", postfix = "}") { (k, v) ->
+                "${quoteJson(k.uppercase())}:$v"
+            }
             runCatching {
                 val res = nativeEvalFormula(expr, json)
                 if (!res.isNaN()) return res
@@ -216,4 +607,50 @@ object OneCraftCoreBridge {
         }
         return scalar(body)
     }
+
+    // --- Minimal Pure-Kotlin JSON Helpers (JVM-test & Android safe) ---
+
+    private fun quoteJson(raw: String): String = buildString(raw.length + 2) {
+        append('"')
+        for (ch in raw) {
+            when (ch) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+        append('"')
+    }
+
+    private fun parseRankedHitsJson(json: String): List<NativeRankedHit>? = runCatching {
+        val arr = org.json.JSONArray(json)
+        List(arr.length()) { i ->
+            val obj = arr.getJSONObject(i)
+            NativeRankedHit(obj.getString("id"), obj.getInt("score"))
+        }
+    }.getOrNull()
+
+    private fun parseLrcLinesJson(json: String): List<NativeLyricLine>? = runCatching {
+        val arr = org.json.JSONArray(json)
+        List(arr.length()) { i ->
+            val obj = arr.getJSONObject(i)
+            NativeLyricLine(obj.getLong("time_ms"), obj.getString("text"))
+        }
+    }.getOrNull()
+
+    private fun parseDiffLinesJson(json: String): List<PdfTextDiffLine>? = runCatching {
+        val arr = org.json.JSONArray(json)
+        List(arr.length()) { i ->
+            val obj = arr.getJSONObject(i)
+            val kind = when (obj.getString("kind")) {
+                "ADDED" -> DiffLineKind.ADDED
+                "REMOVED" -> DiffLineKind.REMOVED
+                else -> DiffLineKind.UNCHANGED
+            }
+            PdfTextDiffLine(kind, obj.getString("text"))
+        }
+    }.getOrNull()
 }

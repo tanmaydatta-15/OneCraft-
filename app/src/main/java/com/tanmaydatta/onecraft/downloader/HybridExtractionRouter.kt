@@ -10,6 +10,7 @@ import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
 import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.diagnostics.DeviceCapabilityInspector
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -92,21 +93,24 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             return ext in DIRECT_MEDIA_EXTENSIONS
         }
 
-        internal fun planParallelChunks(totalBytes: Long, maxSliceBytes: Long = MAX_RANGE_SLICE_BYTES): List<LongRange> {
-            if (totalBytes <= 0L) return emptyList()
-            val sliceSize = minOf(
-                maxSliceBytes,
-                maxOf(512L * 1024L, (totalBytes + PARALLEL_CONNECTIONS - 1) / PARALLEL_CONNECTIONS)
-            )
-            val ranges = mutableListOf<LongRange>()
-            var start = 0L
-            while (start < totalBytes) {
-                val end = minOf(totalBytes - 1L, start + sliceSize - 1L)
-                ranges += start..end
-                start = end + 1L
+        internal fun planParallelChunks(totalBytes: Long, maxSliceBytes: Long = MAX_RANGE_SLICE_BYTES): List<LongRange> =
+            OneCraftCoreBridge.planParallelChunks(totalBytes, maxSliceBytes) {
+                if (totalBytes <= 0L) emptyList()
+                else {
+                    val sliceSize = minOf(
+                        maxSliceBytes,
+                        maxOf(512L * 1024L, (totalBytes + PARALLEL_CONNECTIONS - 1) / PARALLEL_CONNECTIONS)
+                    )
+                    val ranges = mutableListOf<LongRange>()
+                    var start = 0L
+                    while (start < totalBytes) {
+                        val end = minOf(totalBytes - 1L, start + sliceSize - 1L)
+                        ranges += start..end
+                        start = end + 1L
+                    }
+                    ranges
+                }
             }
-            return ranges
-        }
 
         /**
          * Preserves H.265 (HEVC) video + Opus audio without transcoding by routing to `.mkv`
@@ -119,18 +123,25 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             audioCodecBadge: String?,
             audioExtension: String? = null
         ): VideoContainerOption {
-            if (preset.extension.equals("mkv", ignoreCase = true) || requestedContainer == VideoContainerOption.MKV) {
-                return VideoContainerOption.MKV
+            val resolvedName = OneCraftCoreBridge.resolveOutputContainerName(
+                requested = requestedContainer.name,
+                presetExt = preset.extension,
+                videoCodec = videoCodecBadge,
+                audioCodec = audioCodecBadge,
+                audioExt = audioExtension
+            ) {
+                if (preset.extension.equals("mkv", ignoreCase = true) || requestedContainer == VideoContainerOption.MKV) {
+                    VideoContainerOption.MKV.name
+                } else {
+                    val isHevcVideo = videoCodecBadge.equals("HEVC", ignoreCase = true) ||
+                        videoCodecBadge.equals("H.265", ignoreCase = true)
+                    val isOpusAudio = audioCodecBadge.equals("OPUS", ignoreCase = true) ||
+                        audioExtension.equals("opus", ignoreCase = true) ||
+                        audioExtension.equals("webm", ignoreCase = true)
+                    if (isHevcVideo && isOpusAudio) VideoContainerOption.MKV.name else requestedContainer.name
+                }
             }
-            val isHevcVideo = videoCodecBadge.equals("HEVC", ignoreCase = true) ||
-                videoCodecBadge.equals("H.265", ignoreCase = true)
-            val isOpusAudio = audioCodecBadge.equals("OPUS", ignoreCase = true) ||
-                audioExtension.equals("opus", ignoreCase = true) ||
-                audioExtension.equals("webm", ignoreCase = true)
-            if (isHevcVideo && isOpusAudio) {
-                return VideoContainerOption.MKV
-            }
-            return requestedContainer
+            return runCatching { VideoContainerOption.valueOf(resolvedName) }.getOrDefault(requestedContainer)
         }
     }
 

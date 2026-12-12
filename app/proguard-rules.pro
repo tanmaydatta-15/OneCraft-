@@ -1,6 +1,7 @@
 # OneCraft ProGuard / R8 Keep Rules
 
-# Keep native JNI entry points across all bundled engines
+# Keep native JNI entry points across all bundled engines & Rust Core Bridge
+-keep class com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge { *; }
 -keepclassmembers class * {
     native <methods>;
 }

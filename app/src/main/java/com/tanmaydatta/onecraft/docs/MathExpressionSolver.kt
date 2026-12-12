@@ -6,6 +6,7 @@
  */
 package com.tanmaydatta.onecraft.docs
 
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import java.util.Locale
 import kotlin.math.E
 import kotlin.math.PI
@@ -20,7 +21,12 @@ import kotlin.math.tan
 
 object MathExpressionSolver {
 
-    fun evaluate(expression: String): Double? {
+    fun evaluate(expression: String): Double? =
+        OneCraftCoreBridge.evaluateMathExpression(expression) {
+            evaluateKotlin(expression)
+        }
+
+    private fun evaluateKotlin(expression: String): Double? {
         val cleaned = expression
             .trim()
             .removeSuffix("=")
@@ -130,19 +136,22 @@ object MathExpressionSolver {
         }
     }
 
-    fun solveAllLines(markdown: String): String = markdown.lines().joinToString("\n") { line ->
-        val trimmed = line.trimEnd()
-        if (trimmed.endsWith("=") && trimmed.length > 1) {
-            val expr = trimmed.dropLast(1).trim()
-            val sepIdx = maxOf(expr.lastIndexOf(':'), expr.lastIndexOf('='))
-            val value = evaluate(expr) ?: if (sepIdx >= 0 && sepIdx + 1 < expr.length) {
-                evaluate(expr.substring(sepIdx + 1).trim())
-            } else {
-                null
+    fun solveAllLines(markdown: String): String =
+        OneCraftCoreBridge.solveMathLines(markdown) {
+            markdown.lines().joinToString("\n") { line ->
+                val trimmed = line.trimEnd()
+                if (trimmed.endsWith("=") && trimmed.length > 1) {
+                    val expr = trimmed.dropLast(1).trim()
+                    val sepIdx = maxOf(expr.lastIndexOf(':'), expr.lastIndexOf('='))
+                    val value = evaluate(expr) ?: if (sepIdx >= 0 && sepIdx + 1 < expr.length) {
+                        evaluate(expr.substring(sepIdx + 1).trim())
+                    } else {
+                        null
+                    }
+                    if (value != null) "$trimmed ${formatResult(value)}" else line
+                } else {
+                    line
+                }
             }
-            if (value != null) "$trimmed ${formatResult(value)}" else line
-        } else {
-            line
         }
-    }
 }

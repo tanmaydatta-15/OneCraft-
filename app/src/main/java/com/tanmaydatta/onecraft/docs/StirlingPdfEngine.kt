@@ -23,6 +23,7 @@ import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import com.tanmaydatta.onecraft.ui.studio.OneCraftStorageExporter
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -167,12 +168,13 @@ object StirlingPdfEngine {
     /**
      * Pure testable Bates number formatter (matches Stirling-PDF's zero-padded discovery format).
      */
-    fun formatBatesNumber(config: BatesStampConfig, pageIndex: Int): String {
-        val number = (config.startNumber + pageIndex).coerceAtLeast(0)
-        val digits = config.zeroPadDigits.coerceIn(1, 10)
-        val padded = number.toString().padStart(digits, '0')
-        return "${config.prefix}$padded${config.suffix}"
-    }
+    fun formatBatesNumber(config: BatesStampConfig, pageIndex: Int): String =
+        OneCraftCoreBridge.formatBatesNumber(config, pageIndex) {
+            val number = (config.startNumber + pageIndex).coerceAtLeast(0)
+            val digits = config.zeroPadDigits.coerceIn(1, 10)
+            val padded = number.toString().padStart(digits, '0')
+            "${config.prefix}$padded${config.suffix}"
+        }
 
     /**
      * Pure testable odd-even interleaver matching Stirling-PDF's duplex scanner merge.
@@ -181,7 +183,11 @@ object StirlingPdfEngine {
         oddCount: Int,
         evenCount: Int,
         reverseEven: Boolean
-    ): List<Pair<Boolean, Int>> {
+    ): List<Pair<Boolean, Int>> = OneCraftCoreBridge.buildOddEvenInterleaveOrder(
+        oddCount = oddCount,
+        evenCount = evenCount,
+        reverseEven = reverseEven
+    ) {
         val evenOrder = if (reverseEven) (evenCount - 1 downTo 0).toList() else (0 until evenCount).toList()
         val maxLen = maxOf(oddCount, evenCount)
         val plan = ArrayList<Pair<Boolean, Int>>(oddCount + evenCount)
@@ -189,7 +195,7 @@ object StirlingPdfEngine {
             if (i < oddCount) plan += (true to i)
             if (i < evenOrder.size) plan += (false to evenOrder[i])
         }
-        return plan
+        plan
     }
 
     /**
@@ -961,44 +967,45 @@ object StirlingPdfEngine {
     /**
      * Pure testable LCS line-by-line text comparison matching Stirling-PDF's Compare Text view.
      */
-    fun computeLineDiff(linesA: List<String>, linesB: List<String>): List<PdfTextDiffLine> {
-        val a = linesA.take(300)
-        val b = linesB.take(300)
-        val n = a.size
-        val m = b.size
-        val dp = Array(n + 1) { IntArray(m + 1) }
-        for (i in n - 1 downTo 0) {
-            for (j in m - 1 downTo 0) {
-                dp[i][j] = if (a[i] == b[j]) {
-                    dp[i + 1][j + 1] + 1
-                } else {
-                    maxOf(dp[i + 1][j], dp[i][j + 1])
+    fun computeLineDiff(linesA: List<String>, linesB: List<String>): List<PdfTextDiffLine> =
+        OneCraftCoreBridge.computeLineDiff(linesA, linesB) {
+            val a = linesA.take(300)
+            val b = linesB.take(300)
+            val n = a.size
+            val m = b.size
+            val dp = Array(n + 1) { IntArray(m + 1) }
+            for (i in n - 1 downTo 0) {
+                for (j in m - 1 downTo 0) {
+                    dp[i][j] = if (a[i] == b[j]) {
+                        dp[i + 1][j + 1] + 1
+                    } else {
+                        maxOf(dp[i + 1][j], dp[i][j + 1])
+                    }
                 }
             }
-        }
-        val out = mutableListOf<PdfTextDiffLine>()
-        var i = 0
-        var j = 0
-        while (i < n && j < m) {
-            when {
-                a[i] == b[j] -> {
-                    out += PdfTextDiffLine(DiffLineKind.UNCHANGED, a[i])
-                    i++; j++
-                }
-                dp[i + 1][j] >= dp[i][j + 1] -> {
-                    out += PdfTextDiffLine(DiffLineKind.REMOVED, a[i])
-                    i++
-                }
-                else -> {
-                    out += PdfTextDiffLine(DiffLineKind.ADDED, b[j])
-                    j++
+            val out = mutableListOf<PdfTextDiffLine>()
+            var i = 0
+            var j = 0
+            while (i < n && j < m) {
+                when {
+                    a[i] == b[j] -> {
+                        out += PdfTextDiffLine(DiffLineKind.UNCHANGED, a[i])
+                        i++; j++
+                    }
+                    dp[i + 1][j] >= dp[i][j + 1] -> {
+                        out += PdfTextDiffLine(DiffLineKind.REMOVED, a[i])
+                        i++
+                    }
+                    else -> {
+                        out += PdfTextDiffLine(DiffLineKind.ADDED, b[j])
+                        j++
+                    }
                 }
             }
+            while (i < n) out += PdfTextDiffLine(DiffLineKind.REMOVED, a[i++])
+            while (j < m) out += PdfTextDiffLine(DiffLineKind.ADDED, b[j++])
+            out
         }
-        while (i < n) out += PdfTextDiffLine(DiffLineKind.REMOVED, a[i++])
-        while (j < m) out += PdfTextDiffLine(DiffLineKind.ADDED, b[j++])
-        return out
-    }
 
     /**
      * Compares two local PDFs at [pageIndex] visually (pixel diff heatmap) and textually (LCS diff).

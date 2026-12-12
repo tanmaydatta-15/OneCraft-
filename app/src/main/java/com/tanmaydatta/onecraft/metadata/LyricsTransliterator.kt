@@ -7,25 +7,29 @@
  */
 package com.tanmaydatta.onecraft.metadata
 
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
+
 object LyricsTransliterator {
 
-    fun hasNonLatinScript(text: String): Boolean {
-        for (ch in text) {
-            val code = ch.code
-            if (code in 0x0900..0x09FF || // Devanagari & Bengali
-                code in 0x0600..0x06FF || // Arabic / Urdu
-                code in 0x3040..0x30FF || // Hiragana & Katakana
-                code in 0xAC00..0xD7A3 || // Korean Hangul syllables
-                code in 0x0400..0x04FF || // Cyrillic
-                code in 0x0370..0x03FF    // Greek
-            ) {
-                return true
+    fun hasNonLatinScript(text: String): Boolean =
+        OneCraftCoreBridge.hasNonLatinScript(text) {
+            text.any { ch ->
+                val code = ch.code
+                code in 0x0900..0x09FF || // Devanagari & Bengali
+                    code in 0x0600..0x06FF || // Arabic / Urdu
+                    code in 0x3040..0x30FF || // Hiragana & Katakana
+                    code in 0xAC00..0xD7A3 || // Korean Hangul syllables
+                    code in 0x0400..0x04FF || // Cyrillic
+                    code in 0x0370..0x03FF    // Greek
             }
         }
-        return false
-    }
 
-    fun romanize(text: String): String {
+    fun romanize(text: String): String =
+        OneCraftCoreBridge.romanizeLyrics(text) {
+            romanizeKotlin(text)
+        }
+
+    private fun romanizeKotlin(text: String): String {
         if (text.isBlank()) return text
         val out = StringBuilder(text.length * 2)
         var i = 0

@@ -5,6 +5,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
 import android.os.Bundle
 import android.util.Log
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -114,7 +115,12 @@ class AudioEffectsController {
             uiBandsDb: List<Float>,
             minLevelMb: Short,
             maxLevelMb: Short
-        ): Short {
+        ): Short = OneCraftCoreBridge.interpolateBandMillibels(
+            targetFreqHz = targetFreqHz,
+            uiBandsDb = uiBandsDb,
+            minLevelMb = minLevelMb,
+            maxLevelMb = maxLevelMb
+        ) {
             val normalized = EqualizerSpec.normalizeBands(uiBandsDb)
             val freqs = EqualizerSpec.BAND_FREQS_HZ
             val safeFreq = targetFreqHz.coerceAtLeast(1)
@@ -138,7 +144,7 @@ class AudioEffectsController {
             }
 
             val mb = (db * 100f).roundToInt()
-            return mb.coerceIn(minLevelMb.toInt(), maxLevelMb.toInt()).toShort()
+            mb.coerceIn(minLevelMb.toInt(), maxLevelMb.toInt()).toShort()
         }
     }
 
