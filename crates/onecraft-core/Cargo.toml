@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Unified Rust JNI/FFI entry crate (libonecraft_core.so) uniting all OneCraft core workspace engines for Android"
+description = "Unified Rust JNI/FFI entry crate (libonecraft_core.so) uniting all 9 OneCraft Rust workspace crates for Android"
 
 [lib]
 name = "onecraft_core"
@@ -22,3 +22,4 @@ onecraft-notes = { path = "../onecraft-notes" }
 onecraft-media = { path = "../onecraft-media" }
 onecraft-browser = { path = "../onecraft-browser" }
 onecraft-storage = { path = "../onecraft-storage" }
+onecraft-app-state = { path = "../onecraft-app-state" }

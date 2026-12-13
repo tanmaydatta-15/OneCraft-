@@ -4,7 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Pure-Rust offline Chrome-style omnibox normalizer, media stream sniffer, tracker filter, parallel chunk planner, and container router"
+description = "Pure-Rust offline Chrome-style browser omnibox, privacy tracker stripper, adblock engine, HLS/DASH stream sniffer, downloader format planner, and tab/bookmark state machine"
 
 [dependencies]
 onecraft-types = { path = "../onecraft-types" }
+serde = { workspace = true }

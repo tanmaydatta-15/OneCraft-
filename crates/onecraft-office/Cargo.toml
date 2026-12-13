@@ -4,8 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Pure-Rust offline Office suite engine for WordCraft (DOCX), GridCraft (formulas & CSV), and DeckCraft (PPTX EMU geometry)"
+description = "Pure-Rust offline Office Suite engine: WordCraft (DOCX), GridCraft (25+ formulas, CSV, XLSX XML), DeckCraft (PPTX EMU XML), and Offline Templates Catalog"
 
 [dependencies]
 onecraft-notes = { path = "../onecraft-notes" }
 onecraft-types = { path = "../onecraft-types" }
+serde = { workspace = true }

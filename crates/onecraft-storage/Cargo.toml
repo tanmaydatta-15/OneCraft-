@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Pure-Rust offline document vault deduplicator, extension/MIME classifier, recycle-bin expiry, and storage formatter"
+description = "Pure-Rust offline document vault deduplicator, MIME classifier, RFC 3284 VCDIFF delta OTA patcher, and iterated salted App Lock security"
 
 [dependencies]
 onecraft-types = { path = "../onecraft-types" }
+serde = { workspace = true }
+sha2 = { workspace = true }

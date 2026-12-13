@@ -1,9 +1,8 @@
 //! OneCraft Unified Rust Core & Android JNI Bridge (`onecraft-core` -> `libonecraft_core.so`)
 //!
-//! Architecture modeled after `pdfcraft-android`:
-//! All domain logic lives in modular pure-Rust workspace crates under `crates/`,
-//! while Kotlin + Jetpack Compose under `app/` serves as the thin Android UI & OS adapter shell.
+//! 9-Crate Pure-Rust Engine Workspace with thin Kotlin + Jetpack Compose Android UI shell.
 
+pub use onecraft_app_state;
 pub use onecraft_browser;
 pub use onecraft_media;
 pub use onecraft_notes;
@@ -13,14 +12,17 @@ pub use onecraft_storage;
 pub use onecraft_types;
 
 use jni::objects::{JByteArray, JClass, JFloatArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jshort, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{
+    jboolean, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jshort,
+    jstring, JNI_FALSE, JNI_TRUE,
+};
 use jni::JNIEnv;
 use onecraft_types::{CrateModuleInfo, DocumentDedupKey, MediaSearchItem};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-pub const CORE_VERSION: &str = "onecraft-core v4.0.0 (Rust Multi-Crate Workspace)";
+pub const CORE_VERSION: &str = "onecraft-core v4.1.0 (9-Crate Rust Workspace)";
 
-/// Return the inventory of all 8 workspace crates powering OneCraft.
+/// Return the inventory of all 9 workspace crates powering OneCraft.
 pub fn workspace_modules() -> Vec<CrateModuleInfo> {
     vec![
         CrateModuleInfo {
@@ -33,43 +35,49 @@ pub fn workspace_modules() -> Vec<CrateModuleInfo> {
             id: "onecraft-pdf".to_string(),
             crate_name: "onecraft_pdf".to_string(),
             path: "crates/onecraft-pdf".to_string(),
-            summary: "Pure-Rust PDF Parser/Writer, Bates, Ranges, Duplex, Diff, Redaction & QR".to_string(),
+            summary: "Pure-Rust PDF Parser/Writer, Deck, N-Up, Redaction, Diff, QR & Reader State".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-office".to_string(),
             crate_name: "onecraft_office".to_string(),
             path: "crates/onecraft-office".to_string(),
-            summary: "WordCraft DOCX XML, GridCraft Formulas/CSV & DeckCraft PPTX EMU".to_string(),
+            summary: "WordCraft DOCX, GridCraft 20+ Formulas/CSV/XLSX, DeckCraft PPTX & Templates".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-notes".to_string(),
             crate_name: "onecraft_notes".to_string(),
             path: "crates/onecraft-notes".to_string(),
-            summary: "Scientific Math Solver, Extractive Summarizer, Tags & PIN Lock".to_string(),
+            summary: "Scientific Math Solver, Extractive Summarizer, Tags & Section PIN Lock".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-media".to_string(),
             crate_name: "onecraft_media".to_string(),
             path: "crates/onecraft-media".to_string(),
-            summary: "Magic Bytes, Fuzzy Search, Title Cleaner, LRC/Romanizer, DSP & Codecs".to_string(),
+            summary: "MP4/FLAC/ID3 Parser, 6-Script Lyrics/SRT/VTT, Biquad DSP, 15 EQ Presets & Codecs".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-browser".to_string(),
             crate_name: "onecraft_browser".to_string(),
             path: "crates/onecraft-browser".to_string(),
-            summary: "Omnibox URL Normalizer, Media Sniffer, Tracker Filter & Chunk Planner".to_string(),
+            summary: "Omnibox, Tracker Stripper, Adblock, HLS Sniffer, Downloader Planner & Tabs".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-storage".to_string(),
             crate_name: "onecraft_storage".to_string(),
             path: "crates/onecraft-storage".to_string(),
-            summary: "Canonical Document Deduplicator, MIME Classifier & Vault Expiry".to_string(),
+            summary: "Canonical Vault Dedup, Pure-Rust RFC 3284 VCDIFF OTA Patcher & App Lock".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-app-state".to_string(),
+            crate_name: "onecraft_app_state".to_string(),
+            path: "crates/onecraft-app-state".to_string(),
+            summary: "Navigation Router, Deep Links, Unified Offline Settings & Player Queue State".to_string(),
         },
         CrateModuleInfo {
             id: "onecraft-core".to_string(),
             crate_name: "onecraft_core".to_string(),
             path: "crates/onecraft-core".to_string(),
-            summary: "Unified Android JNI Bridge (libonecraft_core.so)".to_string(),
+            summary: "Unified Android JNI Bridge (libonecraft_core.so • 44 Exports)".to_string(),
         },
     ]
 }
@@ -261,6 +269,29 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeConvertSrtToVtt(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw_srt: JString,
+) -> jstring {
+    let srt = read_jstring(&mut env, raw_srt);
+    let vtt = onecraft_media::srt_to_webvtt(&srt);
+    to_jstring(&env, &vtt)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeExtractChaptersJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    description: JString,
+) -> jstring {
+    let desc = read_jstring(&mut env, description);
+    let chapters = onecraft_media::extract_chapter_markers(&desc);
+    let json = serde_json::to_string(&chapters).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeSolveToneMatrix(
     env: JNIEnv,
     _class: JClass,
@@ -379,6 +410,17 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeStripTrackingParams(
+    mut env: JNIEnv,
+    _class: JClass,
+    url: JString,
+) -> jstring {
+    let u = read_jstring(&mut env, url);
+    let cleaned = onecraft_browser::strip_tracking_params(&u);
+    to_jstring(&env, &cleaned)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeIsDetectableMediaUrl(
     mut env: JNIEnv,
     _class: JClass,
@@ -459,6 +501,31 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     let raw_cells = read_jstring(&mut env, grid_json);
     let cells: HashMap<String, f64> = serde_json::from_str(&raw_cells).unwrap_or_default();
     onecraft_office::evaluate_formula(&expr, &cells).unwrap_or(f64::NAN)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeEvaluateSheetGridJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    cells_json: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, cells_json);
+    let map: BTreeMap<String, String> = serde_json::from_str(&raw).unwrap_or_default();
+    let evaluated = onecraft_office::evaluate_sheet_grid(&map);
+    let json = serde_json::to_string(&evaluated).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeBuildXlsxSheetXml(
+    mut env: JNIEnv,
+    _class: JClass,
+    rows_json: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, rows_json);
+    let rows: Vec<Vec<String>> = serde_json::from_str(&raw).unwrap_or_default();
+    let xml = onecraft_office::build_xlsx_sheet_xml(&rows);
+    to_jstring(&env, &xml)
 }
 
 #[no_mangle]
@@ -615,8 +682,29 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     to_jstring(&env, &json)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeBuildMinimalPdfBytes(
+    mut env: JNIEnv,
+    _class: JClass,
+    title: JString,
+    pages_json: JString,
+) -> jbyteArray {
+    let t = read_jstring(&mut env, title);
+    let raw = read_jstring(&mut env, pages_json);
+    let pages: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+    let bytes = onecraft_pdf::build_minimal_pdf_bytes(&t, &pages);
+    let signed: Vec<i8> = bytes.into_iter().map(|b| b as i8).collect();
+    match env.new_byte_array(signed.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_byte_array_region(&arr, 0, &signed);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 // ============================================================================
-// 6. Document Storage & Vault (`onecraft-storage`)
+// 6. Document Storage, Vault & VCDIFF OTA (`onecraft-storage`)
 // ============================================================================
 
 #[no_mangle]
@@ -644,14 +732,56 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     to_jstring(&env, &json)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeApplyVcdiffPatch(
+    env: JNIEnv,
+    _class: JClass,
+    source_bytes: JByteArray,
+    patch_bytes: JByteArray,
+) -> jbyteArray {
+    let src = env.convert_byte_array(source_bytes).unwrap_or_default();
+    let patch = env.convert_byte_array(patch_bytes).unwrap_or_default();
+    match onecraft_storage::apply_vcdiff_patch(&src, &patch) {
+        Ok(out) => {
+            let signed: Vec<i8> = out.into_iter().map(|b| b as i8).collect();
+            match env.new_byte_array(signed.len() as i32) {
+                Ok(arr) => {
+                    let _ = env.set_byte_array_region(&arr, 0, &signed);
+                    arr.into_raw()
+                }
+                Err(_) => std::ptr::null_mut(),
+            }
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+// ============================================================================
+// 7. Central App State & Deep-Link Router (`onecraft-app-state`)
+// ============================================================================
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeResolveDeepLinkJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    uri_or_path: JString,
+    mime_type: JString,
+) -> jstring {
+    let uri = read_jstring(&mut env, uri_or_path);
+    let mime = read_jstring(&mut env, mime_type);
+    let route = onecraft_app_state::resolve_deep_link_route(&uri, &mime);
+    let json = serde_json::to_string(&route).unwrap_or_else(|_| "\"Docs\"".to_string());
+    to_jstring(&env, &json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn workspace_registers_all_eight_crates() {
+    fn workspace_registers_all_nine_crates() {
         let modules = workspace_modules();
-        assert_eq!(modules.len(), 8);
-        assert!(CORE_VERSION.contains("4.0.0"));
+        assert_eq!(modules.len(), 9);
+        assert!(CORE_VERSION.contains("4.1.0"));
     }
 }

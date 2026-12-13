@@ -1,0 +1,12 @@
+[package]
+name = "onecraft-app-state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Central Rust state machine for OneCraft navigation, deep-link routing, unified offline settings, and OLED player/miniplayer queues"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }
+serde = { workspace = true }
+serde_json = { workspace = true }

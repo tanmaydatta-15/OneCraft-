@@ -17,10 +17,10 @@ import org.junit.Test
 class RustCoreBridgeTest {
 
     @Test
-    fun coreBridge_exposesEightCrateRustWorkspaceAndVersion() {
+    fun coreBridge_exposesNineCrateRustWorkspaceAndVersion() {
         val modules = OneCraftCoreBridge.coreModules()
-        assertEquals(8, modules.size)
-        assertTrue(OneCraftCoreBridge.coreVersion().contains("4.0.0"))
+        assertEquals(9, modules.size)
+        assertTrue(OneCraftCoreBridge.coreVersion().contains("4.1.0"))
         assertEquals(
             setOf(
                 "onecraft-types",
@@ -30,6 +30,7 @@ class RustCoreBridgeTest {
                 "onecraft-media",
                 "onecraft-browser",
                 "onecraft-storage",
+                "onecraft-app-state",
                 "onecraft-core"
             ),
             modules.map { it.id }.toSet()
@@ -77,6 +78,10 @@ class RustCoreBridgeTest {
             "Avengers Endgame",
             SmartTitleCleaner.clean("(Movies4u.Foo).Avengers.Endgame.2019.1080p.HEVC.mkv")
         )
+
+        val vtt = OneCraftCoreBridge.convertSrtToWebVtt("1\n00:00:01,250 --> 00:00:04,500\nHello OneCraft")
+        assertTrue(vtt.startsWith("WEBVTT"))
+        assertTrue(vtt.contains("00:00:01.250 --> 00:00:04.500"))
     }
 
     @Test
@@ -104,6 +109,11 @@ class RustCoreBridgeTest {
 
         val docxXml = OneCraftCoreBridge.buildDocxXml("OneCraft", listOf("Offline <DOCX>"))
         assertTrue(docxXml.contains("Offline &lt;DOCX&gt;"))
+
+        val xlsxXml = OneCraftCoreBridge.buildXlsxSheetXml(listOf(listOf("Item", "10", "=SUM(B1:B1)")))
+        assertTrue(xlsxXml.contains("""<c r="A1" t="inlineStr"><is><t>Item</t></is></c>"""))
+        assertTrue(xlsxXml.contains("""<c r="B1"><v>10</v></c>"""))
+        assertTrue(xlsxXml.contains("""<c r="C1"><f>SUM(B1:B1)</f></c>"""))
     }
 
     @Test
@@ -112,6 +122,13 @@ class RustCoreBridgeTest {
         assertEquals("https://duckduckgo.com/?q=rust+android", OneCraftCoreBridge.normalizeBrowserUrl("rust android", "DuckDuckGo"))
         assertTrue(OneCraftCoreBridge.isBlockedTrackerHost("pagead2.googlesyndication.com"))
         assertFalse(OneCraftCoreBridge.isBlockedTrackerHost("github.com"))
+        assertEquals(
+            "https://example.com/watch?v=123",
+            OneCraftCoreBridge.stripTrackingParams("https://example.com/watch?v=123&utm_source=x&fbclid=abc&si=999")
+        )
+        assertEquals("PdfCraft", OneCraftCoreBridge.resolveDeepLinkRoute("/storage/emulated/0/Docs/report.pdf", "application/pdf"))
+        assertEquals("Browser", OneCraftCoreBridge.resolveDeepLinkRoute("https://github.com/tanmaydatta-15/OneCraft-"))
+        assertEquals("VideoPlayer", OneCraftCoreBridge.resolveDeepLinkRoute("/movies/demo.mkv", "video/x-matroska"))
 
         assertEquals("PDF", OneCraftCoreBridge.classifyDocumentExtension("spec.pdf").category)
         assertEquals("EXCEL", OneCraftCoreBridge.classifyDocumentExtension("budget.xlsx").category)

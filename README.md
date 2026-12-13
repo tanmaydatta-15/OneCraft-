@@ -9,9 +9,9 @@
 <p><strong>An Android native offline-first PDF, Office, Media &amp; Browser Suite written in Rust with a Kotlin / Jetpack Compose UI</strong></p>
 
 <p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/version-v4.0.0-A1101D?style=for-the-badge" alt="Version v4.0.0" /></a>
+  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/version-v4.1.0-A1101D?style=for-the-badge" alt="Version v4.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
-  <img src="https://img.shields.io/badge/core-Rust%20Workspace%20(8%20Crates)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
+  <img src="https://img.shields.io/badge/core-Rust%20Workspace%20(9%20Crates)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
   <img src="https://img.shields.io/badge/ui-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin UI" />
 </p>
 
@@ -28,24 +28,25 @@
 
 ## Architecture: Rust Core Engine + Kotlin/Jetpack Compose UI
 
-Modeled after **Rust-engine / Compose-UI** Android native architecture, **OneCraft** separates all core domain algorithms into an **8-crate Cargo workspace (`crates/`)** compiled to a single stripped `arm64-v8a` shared library (`libonecraft_core.so`), while `/app` provides a clean Material 3 **Kotlin + Jetpack Compose** user interface and Android platform bridge (`Media3`, `PDFBox`, `ML Kit`, `WebView`, `SAF`).
+Modeled after **Rust-engine / Compose-UI** Android native architecture, **OneCraft** separates all core domain algorithms into a **9-crate Cargo workspace (`crates/`)** compiled to a single stripped `arm64-v8a` shared library (`libonecraft_core.so`), while `/app` provides a Material 3 **Kotlin + Jetpack Compose** user interface and Android platform bridge (`Media3`, `PDFBox`, `ML Kit`, `WebView`, `SAF`).
 
 ```text
 OneCraft/
-├── Cargo.toml                 # 8-crate Rust workspace + LTO/size-optimized release profile
+├── Cargo.toml                 # 9-crate Rust workspace + LTO/size-optimized release profile
 ├── rust-toolchain.toml        # Stable Rust + aarch64-linux-android + rustfmt + clippy
 ├── rustfmt.toml / clippy.toml # Workspace formatting & lint configuration
 ├── ATTRIBUTION.md             # Open-source crate & library credits
 ├── crates/
 │   ├── onecraft-types/        # Shared domain models, IPC DTOs & unified error types
-│   ├── onecraft-pdf/          # Pure-Rust PDF 1.4 parser/writer, Bates, page ranges, duplex, LCS diff, redaction & QR
-│   ├── onecraft-office/       # WordCraft DOCX XML, GridCraft formulas/CSV & DeckCraft PPTX EMU layout
+│   ├── onecraft-pdf/          # Pure-Rust PDF 1.4 parser/writer, PageDeck, N-up/booklet, PII redaction, LCS diff, QR & reader state
+│   ├── onecraft-office/       # WordCraft DOCX XML, GridCraft 20+ formulas/CSV/XLSX, DeckCraft PPTX EMU layout & templates
 │   ├── onecraft-notes/        # Scientific math parser, offline TF summarizer, tags, checklists & PIN lock
-│   ├── onecraft-media/        # Magic bytes, fuzzy ranker, title cleaner, LRC/Romanizer, 10-band DSP & codec scorer
-│   ├── onecraft-browser/      # Chrome omnibox URL normalizer, stream sniffer, tracker filter & chunk planner
-│   ├── onecraft-storage/      # Canonical document deduplicator, extension/MIME classifier & 30-day vault expiry
-│   └── onecraft-core/         # Unified Android JNI bridge cdylib -> libonecraft_core.so (35 JNI exports)
-└── app/                       # Thin Kotlin + Jetpack Compose Material 3 Android UI & platform shell
+│   ├── onecraft-media/        # MP4/FLAC/ID3 parsers, fuzzy ranker, 6-script lyrics/SRT-to-VTT, biquad DSP, 15 EQ presets & codecs
+│   ├── onecraft-browser/      # Chrome omnibox normalizer, tracker stripper, adblock, HLS sniffer, downloader planner & tabs
+│   ├── onecraft-storage/      # Canonical vault deduplicator, MIME classifier, pure-Rust RFC 3284 VCDIFF OTA patcher & App Lock
+│   ├── onecraft-app-state/    # Navigation router, deep-link resolver, unified offline settings & media player queue state
+│   └── onecraft-core/         # Unified Android JNI bridge cdylib -> libonecraft_core.so (44 JNI exports)
+└── app/                       # Kotlin + Jetpack Compose Material 3 Android UI & platform shell
 ```
 
 ---
@@ -55,13 +56,14 @@ OneCraft/
 | Crate | Responsibility |
 | :--- | :--- |
 | **`onecraft-types`** | Shared Rust domain types, JSON IPC contracts, and error definitions |
-| **`onecraft-pdf`** | Pure-Rust PDF header/page/encryption inspector, minimal PDF 1.4 generator, Bates stamps, page ranges, duplex interleaving, LCS diff, redaction matcher, certificate fingerprints & QR matrix |
-| **`onecraft-office`** | GridCraft formula evaluator (`=SUM`, `=AVERAGE`, `=MIN`, `=MAX`, `=COUNT`, `=IF`, `=ROUND`, `=ABS`) + RFC-4180 CSV, WordCraft DOCX XML & stats, DeckCraft non-overlapping PPTX EMU XML |
+| **`onecraft-pdf`** | Pure-Rust PDF 1.4–1.7 tokenizer/inspector & multi-page writer, `PageDeck` operations, Bates stamps, N-up/booklet imposition, ISO 32000 permissions, PII redaction scanner, LCS diff, QR encoder & reader state |
+| **`onecraft-office`** | GridCraft 20+ formula evaluator + multi-pass dependency solver + RFC-4180 CSV + XLSX sheet XML, WordCraft rich AST & DOCX XML, DeckCraft non-overlapping 16:9 PPTX EMU XML & offline templates |
 | **`onecraft-notes`** | Recursive-descent scientific math solver, offline extractive TF summarizer (`✦ Summarise`), `#tag` extractor, checklist counter & salted SHA-256 PIN lock |
-| **`onecraft-media`** | Magic-byte container validator, SHA-256 verifier, fuzzy search ranker, release-tag title cleaner, LRC parser, Hangul/Devanagari/Cyrillic Romanizer, 10-band Tone Pad DSP & codec scorer |
-| **`onecraft-browser`** | Multi-engine omnibox URL normalizer, direct/platform media stream sniffer, offline ad/tracker host filter, parallel HTTP Range chunk planner & MP4/MKV container router |
-| **`onecraft-storage`** | Canonical-path + `(name, size)` document deduplicator, Docs category/MIME classifier & 30-day recycle bin retention |
-| **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exporting all 35 native bindings to `OneCraftCoreBridge.kt` |
+| **`onecraft-media`** | Magic-byte validator & MP4/FLAC/ID3/PNG parsers, SHA-256 verifier, fuzzy search ranker, title cleaner, LRC/SRT-to-VTT, 6-script Romanizer, RBJ biquad DSP, 15 EQ presets, Tone Pad & FFmpeg/codec planners |
+| **`onecraft-browser`** | Multi-engine omnibox normalizer, privacy tracking-param stripper, offline ad/tracker blocklist, HLS master playlist variant sniffer, parallel HTTP Range chunker, `yt-dlp` planner & multi-tab/bookmark reducer |
+| **`onecraft-storage`** | Canonical-path + `(name, size)` vault deduplicator, Docs category/MIME classifier, 30-day recycle bin, pure-Rust RFC 3284 VCDIFF (`xdelta3`) delta OTA patcher & iterated SHA-256 App Lock |
+| **`onecraft-app-state`** | Central navigation state machine, deep-link URI/MIME router, bounded offline settings & JSON backup, and media player queue/shuffle/repeat/A-B loop state |
+| **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exporting all 44 native bindings to `OneCraftCoreBridge.kt` |
 
 ---
 

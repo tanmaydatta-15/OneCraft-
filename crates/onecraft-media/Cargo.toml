@@ -4,8 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Pure-Rust media validation, magic-byte inspection, SHA-256, fuzzy search, smart title cleaner, LRC/6-script Romanizer, 10-band DSP EQ, and codec scoring"
+description = "Pure-Rust media container & ID3/FLAC binary parser, 10-band biquad DSP EQ, full 6-script LRC/SRT/VTT lyrics engine, smart title cleaner, fuzzy ranker, and codec diagnostics"
 
 [dependencies]
 onecraft-types = { path = "../onecraft-types" }
+serde = { workspace = true }
 sha2 = { workspace = true }

@@ -79,16 +79,17 @@ private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-
 
 private enum class AboutModalType(val title: String, val body: String) {
     CHANGELOG(
-        title = "OneCraft v4.0.0 Changelog",
-        body = "• Full Multi-Crate Rust Workspace Architecture (8 crates under crates/: onecraft-types, onecraft-pdf, onecraft-office, onecraft-notes, onecraft-media, onecraft-browser, onecraft-storage, onecraft-core) with Kotlin + Jetpack Compose UI shell\n" +
+        title = "OneCraft v4.1.0 Changelog",
+        body = "• Full 9-Crate Rust Core Workspace Architecture (crates/: onecraft-types, onecraft-pdf, onecraft-office, onecraft-notes, onecraft-media, onecraft-browser, onecraft-storage, onecraft-app-state, onecraft-core) with 44 JNI exports and Kotlin + Jetpack Compose UI shell\n" +
+            "• Expanded Pure-Rust Engines: full PDF 1.4 parser/writer/imposition/PII redaction/reader state, Word/Grid/Deck OOXML + 20+ spreadsheet formulas + templates, MP4/FLAC/ID3 parsers + biquad DSP + 6-script lyrics/SRT-to-VTT, HLS sniffer + tracker stripper, RFC 3284 VCDIFF delta OTA patcher & central navigation/settings/player state\n" +
             "• Full Offline Document Craft Hub: PdfCraft Studio (ML Kit OCR, E-Ink mode, Two-Page Spread, offline PKCS12 signing, 4-tab toolbox, page manager, AES encryption, TTS read aloud), WordCraft DOCX, GridCraft XLSX/CSV, DeckCraft PPTX, ScanCraft & NoteCraft\n" +
             "• Dark OLED Media Player + floating Miniplayer + offline Rust extractive summarizer + Chrome-style browser & yt-dlp / NewPipeExtractor Downloader\n" +
             "• 100% offline/local-first, zero accounts, zero telemetry, GPL-3.0 open-source"
     ),
     STACK(
         title = "OneCraft Rust Core + Kotlin UI Stack",
-        body = "• 8-Crate Rust Workspace (crates/onecraft-* -> libonecraft_core.so) powering PDF parser/writer/Bates/QR, WordCraft/GridCraft/DeckCraft XML & formulas, NoteCraft math/summarizer, Media DSP/lyrics/codecs, Browser sniffer/tracker filter & Storage deduplicator\n" +
-            "• Thin Kotlin + Jetpack Compose Material 3 UI layer bridged via 35 JNI exports (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
+        body = "• 9-Crate Rust Workspace (crates/onecraft-* -> libonecraft_core.so) powering PDF parser/writer/operations/security/diff/QR/reader, WordCraft/GridCraft/DeckCraft XML & formulas, NoteCraft math/summarizer, Media container parsers/biquad DSP/6-script lyrics/codecs, Browser adblock/HLS sniffer/downloader, Storage vault/RFC 3284 VCDIFF patcher/App Lock & App State router\n" +
+            "• Kotlin + Jetpack Compose Material 3 UI layer bridged via 44 JNI exports (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
             "• AndroidX Media3 ExoPlayer + NextLib FFmpeg + MediaSessionService\n" +
             "• NewPipeExtractor + yt-dlp-android universal extractor + bundled FFmpeg\n" +
             "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR"

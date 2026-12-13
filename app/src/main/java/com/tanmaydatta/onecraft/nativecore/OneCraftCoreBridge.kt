@@ -1,7 +1,7 @@
 /*
  * OneCraft — Unified Offline-First Media & Document Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Unified Kotlin JNI facade to the 8-crate Rust Native Core Workspace
+ * Unified Kotlin JNI facade to the 9-crate Rust Native Core Workspace
  * (`libonecraft_core.so` from `crates/onecraft-core`)
  * with bit-identical pure-Kotlin fallbacks whenever the precompiled native shared library is absent.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
@@ -90,7 +90,7 @@ object OneCraftCoreBridge {
         }.getOrDefault(false)
     }
 
-    // --- Rust JNI Declarations (35 exports in `crates/onecraft-core/src/lib.rs`) ---
+    // --- Rust JNI Declarations (44 exports in `crates/onecraft-core/src/lib.rs`) ---
     private external fun nativeCoreVersion(): String
     private external fun nativeCoreModulesJson(): String
     private external fun nativeValidateMediaMagic(fileName: String, header: ByteArray, sizeBytes: Long, durationMs: Long): Boolean
@@ -104,6 +104,8 @@ object OneCraftCoreBridge {
     private external fun nativeParseLrcJson(rawLrc: String): String
     private external fun nativeHasNonLatinScript(text: String): Boolean
     private external fun nativeRomanizeLyrics(text: String): String
+    private external fun nativeConvertSrtToVtt(rawSrt: String): String
+    private external fun nativeExtractChaptersJson(description: String): String
     private external fun nativeSolveToneMatrix(normX: Float, normY: Float): FloatArray
     private external fun nativeInterpolateBandMillibels(targetFreqHz: Int, uiBandsDb: FloatArray, minLevelMb: Short, maxLevelMb: Short): Short
     private external fun nativeScoreCodecJson(codecName: String, isHardware: Boolean, maxHeight: Int): String
@@ -111,12 +113,15 @@ object OneCraftCoreBridge {
     private external fun nativeResolveOutputContainer(requested: String, presetExt: String, videoCodec: String, audioCodec: String, audioExt: String): String
     private external fun nativeNormalizeBrowserUrl(raw: String): String
     private external fun nativeNormalizeBrowserUrlWithEngine(raw: String, searchEngine: String): String
+    private external fun nativeStripTrackingParams(url: String): String
     private external fun nativeIsDetectableMediaUrl(url: String): Boolean
     private external fun nativeIsBlockedTrackerHost(host: String): Boolean
     private external fun nativeEvaluateMath(expression: String): Double
     private external fun nativeSolveMathLines(markdown: String): String
     private external fun nativeSummarizeTextJson(text: String, maxBullets: Int): String
     private external fun nativeEvalFormula(formula: String, gridJson: String): Double
+    private external fun nativeEvaluateSheetGridJson(cellsJson: String): String
+    private external fun nativeBuildXlsxSheetXml(rowsJson: String): String
     private external fun nativeBuildPptxSlideXml(title: String, bodyLinesJson: String): String
     private external fun nativeBuildDocxXml(title: String, paragraphsJson: String): String
     private external fun nativeFormatBatesNumber(prefix: String, suffix: String, startNumber: Int, zeroPadDigits: Int, pageIndex: Int): String
@@ -125,12 +130,15 @@ object OneCraftCoreBridge {
     private external fun nativeComputeLineDiffJson(linesAJson: String, linesBJson: String): String
     private external fun nativeEncodeQrMatrix(text: String): ByteArray
     private external fun nativeInspectPdfBytesJson(pdfBytes: ByteArray): String
+    private external fun nativeBuildMinimalPdfBytes(title: String, pagesJson: String): ByteArray
     private external fun nativeDeduplicateDocumentsJson(entriesJson: String): String
     private external fun nativeClassifyDocumentExtJson(extOrName: String): String
+    private external fun nativeApplyVcdiffPatch(sourceBytes: ByteArray, patchBytes: ByteArray): ByteArray?
+    private external fun nativeResolveDeepLinkJson(uriOrPath: String, mimeType: String): String
 
     fun coreVersion(): String =
-        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v4.0.0 (Rust Multi-Crate Workspace)")
-        else "onecraft-core v4.0.0 (Rust Workspace • Kotlin Fallback)"
+        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v4.1.0 (9-Crate Rust Workspace)")
+        else "onecraft-core v4.1.0 (9-Crate Rust Workspace • Kotlin Fallback)"
 
     fun coreModules(): List<RustCoreModuleInfo> {
         val runtime = if (isNativeLoaded) "Rust Native (.so)" else "Kotlin Bridge Fallback"
@@ -152,13 +160,14 @@ object OneCraftCoreBridge {
         }
         return listOf(
             RustCoreModuleInfo("onecraft-types", "Shared Domain Models, IPC DTOs & Error Types", runtime, "crates/onecraft-types"),
-            RustCoreModuleInfo("onecraft-pdf", "PDF Parser/Writer, Bates, Ranges, Duplex, Diff, Redaction & QR", runtime, "crates/onecraft-pdf"),
-            RustCoreModuleInfo("onecraft-office", "WordCraft DOCX XML, GridCraft Formulas/CSV & DeckCraft PPTX", runtime, "crates/onecraft-office"),
-            RustCoreModuleInfo("onecraft-notes", "Scientific Math Solver, Extractive Summarizer & PIN Lock", runtime, "crates/onecraft-notes"),
-            RustCoreModuleInfo("onecraft-media", "Magic Bytes, Fuzzy Search, Title Cleaner, LRC, DSP & Codecs", runtime, "crates/onecraft-media"),
-            RustCoreModuleInfo("onecraft-browser", "Omnibox Normalizer, Stream Sniffer, Tracker Filter & Chunks", runtime, "crates/onecraft-browser"),
-            RustCoreModuleInfo("onecraft-storage", "Canonical Document Deduplicator, MIME Classifier & Vault", runtime, "crates/onecraft-storage"),
-            RustCoreModuleInfo("onecraft-core", "Unified Android JNI Bridge (libonecraft_core.so)", runtime, "crates/onecraft-core")
+            RustCoreModuleInfo("onecraft-pdf", "Pure-Rust PDF Parser/Writer, Deck, N-Up, Redaction, Diff, QR & Reader State", runtime, "crates/onecraft-pdf"),
+            RustCoreModuleInfo("onecraft-office", "WordCraft DOCX, GridCraft 20+ Formulas/CSV/XLSX, DeckCraft PPTX & Templates", runtime, "crates/onecraft-office"),
+            RustCoreModuleInfo("onecraft-notes", "Scientific Math Solver, Extractive Summarizer, Tags & Section PIN Lock", runtime, "crates/onecraft-notes"),
+            RustCoreModuleInfo("onecraft-media", "MP4/FLAC/ID3 Parser, 6-Script Lyrics/SRT/VTT, Biquad DSP, 15 EQ Presets & Codecs", runtime, "crates/onecraft-media"),
+            RustCoreModuleInfo("onecraft-browser", "Omnibox, Tracker Stripper, Adblock, HLS Sniffer, Downloader Planner & Tabs", runtime, "crates/onecraft-browser"),
+            RustCoreModuleInfo("onecraft-storage", "Canonical Vault Dedup, Pure-Rust RFC 3284 VCDIFF OTA Patcher & App Lock", runtime, "crates/onecraft-storage"),
+            RustCoreModuleInfo("onecraft-app-state", "Navigation Router, Deep Links, Unified Offline Settings & Player Queue State", runtime, "crates/onecraft-app-state"),
+            RustCoreModuleInfo("onecraft-core", "Unified Android JNI Bridge (libonecraft_core.so • 44 Exports)", runtime, "crates/onecraft-core")
         )
     }
 
@@ -541,6 +550,90 @@ object OneCraftCoreBridge {
             .substringBefore(':')
         if (cleaned.isEmpty()) return false
         return trackerSuffixes.any { suffix -> cleaned == suffix || cleaned.endsWith(".$suffix") }
+    }
+
+    fun stripTrackingParams(url: String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeStripTrackingParams(url) }
+        }
+        val qIdx = url.indexOf('?')
+        if (qIdx < 0) return url
+        val base = url.substring(0, qIdx)
+        val rest = url.substring(qIdx + 1)
+        val fragIdx = rest.indexOf('#')
+        val query = if (fragIdx >= 0) rest.substring(0, fragIdx) else rest
+        val frag = if (fragIdx >= 0) rest.substring(fragIdx) else ""
+        val blocked = setOf("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid", "si", "igsh", "igshid")
+        val kept = query.split('&').filter { pair ->
+            val key = pair.substringBefore('=').lowercase()
+            key.isNotEmpty() && key !in blocked
+        }
+        return buildString {
+            append(base)
+            if (kept.isNotEmpty()) {
+                append('?')
+                append(kept.joinToString("&"))
+            }
+            append(frag)
+        }
+    }
+
+    fun convertSrtToWebVtt(rawSrt: String): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeConvertSrtToVtt(rawSrt) }
+        }
+        val body = rawSrt.replace("\r\n", "\n")
+            .replace(Regex("""(\d{2}:\d{2}:\d{2}),(\d{3})"""), "$1.$2")
+        return "WEBVTT\n\n$body"
+    }
+
+    fun resolveDeepLinkRoute(uriOrPath: String, mimeType: String = ""): String {
+        if (isNativeLoaded) {
+            runCatching { return nativeResolveDeepLinkJson(uriOrPath, mimeType) }
+        }
+        val u = uriOrPath.trim().lowercase()
+        val m = mimeType.trim().lowercase()
+        return when {
+            u.startsWith("http://") || u.startsWith("https://") -> "Browser"
+            "pdf" in m || u.endsWith(".pdf") -> "PdfCraft"
+            "wordprocessingml" in m || u.endsWith(".docx") || u.endsWith(".doc") -> "WordCraft"
+            "spreadsheetml" in m || u.endsWith(".xlsx") || u.endsWith(".csv") -> "GridCraft"
+            "presentationml" in m || u.endsWith(".pptx") -> "DeckCraft"
+            m.startsWith("video/") || u.endsWith(".mp4") || u.endsWith(".mkv") -> "VideoPlayer"
+            m.startsWith("audio/") || u.endsWith(".mp3") || u.endsWith(".flac") || u.endsWith(".m4a") -> "NowPlaying"
+            else -> "Docs"
+        }
+    }
+
+    fun buildXlsxSheetXml(rows: List<List<String>>): String {
+        if (isNativeLoaded) {
+            runCatching {
+                val json = rows.joinToString(prefix = "[", postfix = "]") { row ->
+                    row.joinToString(prefix = "[", postfix = "]") { quoteJson(it) }
+                }
+                val xml = nativeBuildXlsxSheetXml(json)
+                if (xml.isNotBlank()) return xml
+            }
+        }
+        val sb = StringBuilder()
+        rows.forEachIndexed { rIdx, row ->
+            val rNum = rIdx + 1
+            sb.append("""<row r="$rNum">""")
+            row.forEachIndexed { cIdx, raw ->
+                val col = ('A'.code + (cIdx % 26)).toChar()
+                val ref = "$col$rNum"
+                val trimmed = raw.trim()
+                if (trimmed.startsWith("=")) {
+                    sb.append("""<c r="$ref"><f>${escapeXml(trimmed.removePrefix("="))}</f></c>""")
+                } else if (trimmed.toDoubleOrNull() != null) {
+                    sb.append("""<c r="$ref"><v>$trimmed</v></c>""")
+                } else {
+                    sb.append("""<c r="$ref" t="inlineStr"><is><t>${escapeXml(raw)}</t></is></c>""")
+                }
+            }
+            sb.append("</row>")
+        }
+        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>$sb</sheetData></worksheet>"""
     }
 
     // =========================================================================
