@@ -154,6 +154,11 @@ fun LibraryScreen(
     onShowSongInfo: (MediaTrack) -> Unit = {},
     onChangeArtistImage: (String, Uri) -> Unit = { _, _ -> },
     onRequestPrefetchArtists: (List<String>) -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenCodecDiagnostics: () -> Unit = {},
+    isIncognito: Boolean = false,
+    onToggleIncognito: () -> Unit = {},
     smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
     onFetchEmbedPoster: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
@@ -503,11 +508,207 @@ fun LibraryScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    // YouTube-Style Workspace / "You" Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        OneCraftBrandBadge(size = 54.dp, onClick = onLogoClick)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "OneCraft Workspace",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${tracks.size} local items • 100% Offline Vault",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Quick Pills: Incognito Mode, Codec Radar, Scan Media
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item("hub_incognito") {
+                            FilterChip(
+                                selected = isIncognito,
+                                onClick = onToggleIncognito,
+                                label = { Text(if (isIncognito) "Incognito On" else "Incognito Mode") },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("library_incognito_pill")
+                            )
+                        }
+                        item("hub_codec_radar") {
+                            FilterChip(
+                                selected = false,
+                                onClick = onOpenCodecDiagnostics,
+                                label = { Text("Codec Radar") },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("library_codec_radar_pill")
+                            )
+                        }
+                        item("hub_scan_media") {
+                            FilterChip(
+                                selected = false,
+                                onClick = onRescanMedia,
+                                label = { Text("Scan Media") },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("library_scan_media_pill")
+                            )
+                        }
+                    }
+
+                    // Horizontal History > Carousel
+                    val recentHistory = remember(tracks) {
+                        tracks
+                            .filter { it.lastPlayedAt > 0L || it.playCount > 0 }
+                            .sortedByDescending { it.lastPlayedAt }
+                            .ifEmpty { tracks.sortedByDescending { it.dateAdded } }
+                            .take(8)
+                    }
+                    if (recentHistory.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenHistory)
+                                .padding(vertical = 4.dp)
+                                .testTag("library_history_header"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "History",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "View all",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Open full history",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            items(recentHistory, key = { "lib_hist_${it.id}" }) { item ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(136.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onPlayTrack(item, recentHistory) }
+                                ) {
+                                    TrackArtwork(
+                                        track = item,
+                                        cornerRadius = 10.dp,
+                                        decodeSizePx = 280,
+                                        showVideoBadge = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f)
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = cleanArtistLabel(item),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Clean You-Hub Rows: Your videos, Downloads, Offline Audio
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val videoCount = remember(tracks) { tracks.count { it.mediaType == MediaType.VIDEO } }
+                    val audioCount = remember(tracks) { tracks.count { it.mediaType == MediaType.AUDIO } }
+                    val downloadedCount = remember(tracks) { tracks.count { it.source == MediaSource.DOWNLOADED || it.source == MediaSource.EXPORTED } }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectChip("Videos") }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("library_row_your_videos"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Your videos", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("$videoCount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenDownloads)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("library_row_downloads"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Downloads", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("$downloadedCount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectChip("Songs") }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("library_row_offline_audio"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Offline Audio", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("$audioCount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.library_title),
                         style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 32.sp,
-                            lineHeight = 38.sp,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.8).sp
                         ),
@@ -1077,7 +1278,7 @@ private fun PlaylistSquareCard(
             .clickable(onClick = onClick)
             .testTag("playlist_card_${playlist.id}")
     ) {
-        val safeCoverRes = safeDrawableResId(playlist.coverResId, R.drawable.img_cover_aurora_1794995218098)
+        val safeCoverRes = safeDrawableResId(playlist.coverResId, R.drawable.bg_cover_aurora)
         Box(
             modifier = Modifier
                 .fillMaxWidth()

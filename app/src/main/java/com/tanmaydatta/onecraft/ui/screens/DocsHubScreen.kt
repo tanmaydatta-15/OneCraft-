@@ -11,6 +11,7 @@ package com.tanmaydatta.onecraft.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
@@ -19,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +93,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -103,6 +106,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +119,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -224,6 +231,23 @@ fun DocsHubScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val colorScheme = MaterialTheme.colorScheme
+
+    var hasAllFilesAccess by remember { mutableStateOf(DocumentRepository.hasAllFilesAccess()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = DocumentRepository.hasAllFilesAccess()
+                if (nowGranted != hasAllFilesAccess) {
+                    hasAllFilesAccess = nowGranted
+                    if (nowGranted) onRefreshScan()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var activeSubTab by remember { mutableStateOf(OneReadSubTab.HOME) }
     var showSearchBar by remember { mutableStateOf(false) }
@@ -499,11 +523,11 @@ fun DocsHubScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(colorScheme.background)
             .testTag("docs_hub_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 1. One Read Top App Bar ("One Craft" + List/Filter + Search)
+            // 1. Material 3 Unified Docs Top App Bar ("One Craft" + Refresh + List + Search)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -514,20 +538,18 @@ fun DocsHubScreen(
                     text = buildAnnotatedString {
                         withStyle(
                             SpanStyle(
-                                color = OneReadInk,
+                                color = colorScheme.onSurface,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 24.sp
+                                fontSize = 23.sp
                             )
                         ) { append("One") }
                         withStyle(
                             SpanStyle(
-                                color = OneReadCoralDark,
+                                color = colorScheme.primary,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 24.sp
+                                fontSize = 23.sp
                             )
-                        ) { append(" Craft") }
+                        ) { append("Craft Docs") }
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -597,7 +619,7 @@ fun DocsHubScreen(
                 )
             }
 
-            // 2. One Read 3-Tab Sub-Navigation Strip: Home | Recent | Settings
+            // 2. Material 3 3-Tab Sub-Navigation Strip: Home | Recent | Settings
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -618,7 +640,7 @@ fun DocsHubScreen(
                             text = tab.label,
                             fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) OneReadInk else OneReadMuted
+                            color = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(6.dp))
                         Box(
@@ -626,12 +648,12 @@ fun DocsHubScreen(
                                 .width(28.dp)
                                 .height(3.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) OneReadCoralDark else Color.Transparent)
+                                .background(if (selected) colorScheme.primary else Color.Transparent)
                         )
                     }
                 }
             }
-            HorizontalDivider(color = OneReadDivider)
+            HorizontalDivider(color = colorScheme.outlineVariant)
 
             // 3. Sub-Tab Content
             when (activeSubTab) {
@@ -675,39 +697,87 @@ fun DocsHubScreen(
                             }
                         }
 
-                        // Default Reader Banner
+                        // Android 11+ All Files Access Permission Banner (fixes 0 file counts in Downloads/Documents)
+                        if (!hasAllFilesAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            item(key = "all_files_access_banner") {
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = colorScheme.primaryContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("docs_all_files_access_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FolderOpen,
+                                            contentDescription = null,
+                                            tint = colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Grant All Files Access",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colorScheme.onPrimaryContainer
+                                            )
+                                            Text(
+                                                text = "Allow OneCraft to index PDFs & Office files in Downloads and Documents offline.",
+                                                fontSize = 12.sp,
+                                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { openAllFilesAccessSettings(context) },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("docs_grant_all_files_btn")
+                                        ) {
+                                            Text("Grant", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Default Reader Banner (Material 3 24dp tonal card)
                         if (!settings.defaultReaderDismissed) {
                             item(key = "default_reader_banner") {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = OneReadBannerBg,
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("docs_default_reader_banner")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                             contentDescription = null,
-                                            tint = OneReadCoralDark,
+                                            tint = colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                         Text(
-                                            text = "Set as default reader for instant reading.",
+                                            text = "Set as default reader for instant offline opening.",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = OneReadInk,
+                                            color = colorScheme.onSurface,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Surface(
                                             shape = CircleShape,
-                                            color = OneReadCoral,
+                                            color = colorScheme.primary,
                                             modifier = Modifier
                                                 .clip(CircleShape)
                                                 .clickable { showDefaultReaderSheet = true }
@@ -715,7 +785,7 @@ fun DocsHubScreen(
                                         ) {
                                             Text(
                                                 text = "Set",
-                                                color = Color.White,
+                                                color = colorScheme.onPrimary,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -724,17 +794,69 @@ fun DocsHubScreen(
                                         IconButton(
                                             onClick = onDismissDefaultReaderBanner,
                                             modifier = Modifier
-                                                .size(26.dp)
+                                                .size(28.dp)
                                                 .testTag("docs_default_reader_dismiss_btn")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = "Dismiss default reader prompt",
-                                                tint = OneReadMuted,
+                                                tint = colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // NoteCraft Quick Workspace Card (Material 3 24dp tonal card)
+                        item(key = "notecraft_hub_card") {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable { onOpenTool(CraftStudioTool.NOTE_CRAFT, null, PdfStudioInitialAction.NONE) }
+                                    .testTag("docs_notecraft_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF7C3AED).copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.EditNote,
+                                            contentDescription = "NoteCraft",
+                                            tint = Color(0xFF7C3AED),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "NoteCraft Workspace",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.onSecondaryContainer
+                                        )
+                                        Text(
+                                            text = "$notePageCount offline page(s) • Ink, Math Solver & Sticky Notes",
+                                            fontSize = 12.sp,
+                                            color = colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSecondaryContainer
+                                    )
                                 }
                             }
                         }
@@ -1237,27 +1359,29 @@ private fun OneReadPastelCategoryCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = tile.cardBg,
+        shape = RoundedCornerShape(24.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .testTag("docs_tile_${tile.category.key.lowercase()}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(tile.badgeBg),
+                    .background(tile.iconTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 if (tile.badgeLabel != null) {
@@ -1281,7 +1405,7 @@ private fun OneReadPastelCategoryCard(
                     text = tile.title,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = OneReadInk,
+                    color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1289,7 +1413,7 @@ private fun OneReadPastelCategoryCard(
                     text = tile.subtitle,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = OneReadMuted,
+                    color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1303,75 +1427,86 @@ private fun OneReadToolGridSection(
     title: String,
     items: List<OneReadToolGridItem>
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = OneReadInk
-        )
-        items.chunked(4).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowItems.forEach { item ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = item.onClick)
-                            .padding(vertical = 4.dp)
-                            .testTag("docs_tool_${item.id}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(OneReadTileBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = item.tint,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                            if (item.badgeCount > 0) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = colorScheme.onSurface
+            )
+            items.chunked(4).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(onClick = item.onClick)
+                                .padding(vertical = 4.dp)
+                                .testTag("docs_tool_${item.id}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
                                 Box(
                                     modifier = Modifier
-                                        .padding(4.dp)
-                                        .clip(CircleShape)
-                                        .background(OneReadCoralDark)
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(colorScheme.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "${item.badgeCount}",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label,
+                                        tint = item.tint,
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
+                                if (item.badgeCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(4.dp)
+                                            .clip(CircleShape)
+                                            .background(colorScheme.primary)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "${item.badgeCount}",
+                                            color = colorScheme.onPrimary,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
+                            Text(
+                                text = item.label,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            text = item.label,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = OneReadInk,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                }
-                repeat(4 - rowItems.size) {
-                    Spacer(Modifier.weight(1f))
+                    repeat(4 - rowItems.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -1854,6 +1989,26 @@ private fun openSystemDefaultAppsForType(context: android.content.Context, mime:
             context.startActivity(Intent.createChooser(viewIntent, "Choose default $label reader"))
         }.onFailure {
             Toast.makeText(context, "Open Android Settings -> Apps -> Default apps", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private fun openAllFilesAccessSettings(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    runCatching {
+        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        runCatching {
+            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallback)
+        }.onFailure {
+            Toast.makeText(context, "Enable All Files Access in Android Settings -> Apps -> OneCraft", Toast.LENGTH_LONG).show()
         }
     }
 }

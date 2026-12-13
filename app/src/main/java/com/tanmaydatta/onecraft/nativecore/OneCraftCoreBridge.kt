@@ -37,6 +37,13 @@ data class NativeLyricLine(
     val text: String
 )
 
+data class OfflineSummaryResult(
+    val headline: String,
+    val bullets: List<String>,
+    val keywords: List<String>,
+    val sentenceCount: Int
+)
+
 object OneCraftCoreBridge {
     @Volatile
     var isNativeLoaded: Boolean = false
@@ -76,20 +83,19 @@ object OneCraftCoreBridge {
     private external fun nativeBuildOddEvenInterleave(oddCount: Int, evenCount: Int, reverseEven: Boolean): IntArray
     private external fun nativeComputeLineDiffJson(linesAJson: String, linesBJson: String): String
     private external fun nativeEncodeQrMatrix(text: String): ByteArray
+    private external fun nativeSummarizeTextJson(text: String, maxBullets: Int): String
 
     fun coreVersion(): String =
-        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v3.1.0 (Rust Native)")
-        else "onecraft-core v3.1.0 (Rust Core • Kotlin Fallback)"
+        if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v3.2.0 (Rust Native)")
+        else "onecraft-core v3.2.0 (Rust Core • Kotlin Fallback)"
 
     fun coreModules(): List<RustCoreModuleInfo> {
         val runtime = if (isNativeLoaded) "Rust Native (.so)" else "Kotlin Bridge Fallback"
         return listOf(
-            RustCoreModuleInfo("media_core", "Media Core, SHA-256 & Fuzzy Search", runtime),
-            RustCoreModuleInfo("title_cleaner", "Smart Title & Release Tag Cleaner", runtime),
-            RustCoreModuleInfo("lyrics_engine", "LRC Parser & 6-Script Romanizer", runtime),
-            RustCoreModuleInfo("dsp_matrix", "10-Band Tone Pad & EQ Interpolator", runtime),
-            RustCoreModuleInfo("downloader_planner", "Range Chunker, Container & URL Sniffer", runtime),
-            RustCoreModuleInfo("docs_engine", "Math, GridCraft, Stirling PDF & QR", runtime)
+            RustCoreModuleInfo("pdf_engine", "PDF Bates, Duplex, Diff & Offline QR", runtime),
+            RustCoreModuleInfo("office_engine", "GridCraft Formulas, PPTX Geometry & WYSIWYG", runtime),
+            RustCoreModuleInfo("note_engine", "Math Solver & Offline Extractive Summarizer", runtime),
+            RustCoreModuleInfo("media_engine", "Magic Bytes, Title Cleaner, Lyrics, DSP & Downloader", runtime)
         )
     }
 
@@ -640,6 +646,81 @@ object OneCraftCoreBridge {
             NativeLyricLine(obj.getLong("time_ms"), obj.getString("text"))
         }
     }.getOrNull()
+
+    /**
+     * Offline extractive summarizer (`note_engine::summarize_text_offline`) powering
+     * the YouTube-style `"✦ Summarise the video"` sheet and NoteCraft digests with zero cloud calls.
+     */
+    fun summarizeTextOffline(text: String, maxBullets: Int = 3): OfflineSummaryResult {
+        val limit = maxBullets.coerceIn(1, 6)
+        if (isNativeLoaded) {
+            runCatching {
+                val json = nativeSummarizeTextJson(text, limit)
+                val obj = org.json.JSONObject(json)
+                val bulletsArr = obj.optJSONArray("bullets")
+                val kwArr = obj.optJSONArray("keywords")
+                return OfflineSummaryResult(
+                    headline = obj.optString("headline"),
+                    bullets = List(bulletsArr?.length() ?: 0) { bulletsArr!!.optString(it) },
+                    keywords = List(kwArr?.length() ?: 0) { kwArr!!.optString(it) },
+                    sentenceCount = obj.optInt("sentence_count")
+                )
+            }
+        }
+        val stopWords = setOf(
+            "the", "and", "for", "that", "this", "with", "from", "have", "were", "been",
+            "are", "was", "will", "your", "about", "into", "their", "there", "what", "when",
+            "which", "would", "could", "should", "they", "them", "then", "than", "also", "just",
+            "very", "more", "most", "some", "such", "only", "over", "each", "like", "here"
+        )
+        val sentences = text
+            .split(Regex("(?<=[.!?])\\s+|\\n+"))
+            .map { it.trim() }
+            .filter { it.length >= 10 }
+        if (sentences.isEmpty()) {
+            return OfflineSummaryResult(
+                headline = "No transcript or notes available yet.",
+                bullets = emptyList(),
+                keywords = emptyList(),
+                sentenceCount = 0
+            )
+        }
+        val freq = mutableMapOf<String, Int>()
+        val wordRegex = Regex("[A-Za-z0-9]+")
+        sentences.forEach { sentence ->
+            wordRegex.findAll(sentence.lowercase()).forEach { m ->
+                val w = m.value
+                if (w.length >= 3 && w !in stopWords) {
+                    freq[w] = (freq[w] ?: 0) + 1
+                }
+            }
+        }
+        val scored = sentences.mapIndexed { idx, s ->
+            val words = wordRegex.findAll(s.lowercase()).map { it.value }.toList()
+            if (words.isEmpty()) idx to 0.0
+            else {
+                val sum = words.sumOf { freq[it] ?: 0 }.toDouble()
+                val boost = when (idx) {
+                    0 -> 1.25
+                    sentences.lastIndex -> 1.10
+                    else -> 1.0
+                }
+                idx to (sum / kotlin.math.sqrt(words.size.toDouble())) * boost
+            }
+        }.sortedByDescending { it.second }
+        val selectedIndices = scored.take(limit).map { it.first }.sorted()
+        val bullets = selectedIndices.map { sentences[it] }
+        val keywords = freq.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(5)
+            .map { it.key }
+        return OfflineSummaryResult(
+            headline = bullets.firstOrNull() ?: sentences.first(),
+            bullets = bullets,
+            keywords = keywords,
+            sentenceCount = sentences.size
+        )
+    }
 
     private fun parseDiffLinesJson(json: String): List<PdfTextDiffLine>? = runCatching {
         val arr = org.json.JSONArray(json)

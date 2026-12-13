@@ -16,12 +16,12 @@ import org.junit.Test
 class RustCoreBridgeTest {
 
     @Test
-    fun coreBridge_exposesSixRustModulesAndVersion() {
+    fun coreBridge_exposesFourConsolidatedRustEnginesAndVersion() {
         val modules = OneCraftCoreBridge.coreModules()
-        assertEquals(6, modules.size)
-        assertTrue(OneCraftCoreBridge.coreVersion().contains("3.1.0"))
+        assertEquals(4, modules.size)
+        assertTrue(OneCraftCoreBridge.coreVersion().contains("3.2.0"))
         assertEquals(
-            setOf("media_core", "title_cleaner", "lyrics_engine", "dsp_matrix", "downloader_planner", "docs_engine"),
+            setOf("pdf_engine", "office_engine", "note_engine", "media_engine"),
             modules.map { it.id }.toSet()
         )
     }
@@ -72,5 +72,23 @@ class RustCoreBridgeTest {
         assertEquals("DOC-000001", StirlingPdfEngine.formatBatesNumber(BatesStampConfig(), 0))
         val qr = OfflineQrMatrixEncoder.encode("OneCraft Rust Core")
         assertTrue(qr.size in setOf(25, 29, 33))
+    }
+
+    @Test
+    fun coreBridge_offlineSummarizerAndCertificateFingerprint() {
+        val sample = """
+            OneCraft runs completely offline on Android with zero accounts or cloud servers.
+            The unified Rust core accelerates PDF Bates numbering, spreadsheet formulas, and media validation.
+            Media3 provides hardware-accelerated video playback with subtitles and Picture-in-Picture support.
+            PdfCraft lets users edit text boxes, redact sensitive lines, and sign documents with PKCS12 certificates.
+        """.trimIndent()
+        val summary = OneCraftCoreBridge.summarizeTextOffline(sample, maxBullets = 2)
+        assertEquals(2, summary.bullets.size)
+        assertTrue(summary.headline.isNotBlank())
+        assertTrue(summary.keywords.isNotEmpty())
+        assertTrue(summary.sentenceCount >= 4)
+
+        val fp = StirlingPdfEngine.formatCertFingerprint(byteArrayOf(0x0A, 0xFF.toByte(), 0x10))
+        assertEquals("0A:FF:10", fp)
     }
 }

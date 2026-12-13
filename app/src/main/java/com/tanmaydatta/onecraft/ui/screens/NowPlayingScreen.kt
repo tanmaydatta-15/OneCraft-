@@ -273,7 +273,7 @@ fun NowPlayingScreen(
     ) {
         // Artwork blurred ambient backdrop
         if (playerBlurBackground && !reduceDynamicBlur && !disableBlendEffects) {
-            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.bg_cover_midnight)
             val blurModifier = if (canApplyBackdropBlur) {
                 Modifier
                     .fillMaxSize()
@@ -323,7 +323,7 @@ fun NowPlayingScreen(
         // True edge-to-edge Full-Bleed cover artwork (PDF Page 3): bleeds behind status bar and
         // fades smoothly at its bottom edge into the artwork-tinted blurred backdrop below.
         if (isFullBleedMode && pagerState.currentPage == 0) {
-            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.bg_cover_midnight)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -977,7 +977,7 @@ private fun OneCraftCoverArtPage(
                 contentAlignment = Alignment.Center
             ) {
                 val artShape = RoundedCornerShape(20.dp)
-                val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+                val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.bg_cover_midnight)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.92f)

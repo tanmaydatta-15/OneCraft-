@@ -43,8 +43,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +78,9 @@ import com.tanmaydatta.onecraft.ui.components.BoxyMusicSquareCard
 import com.tanmaydatta.onecraft.ui.components.OneCraftBrandEmblem
 import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
 import com.tanmaydatta.onecraft.ui.components.SectionHeaderWithPlayAll
+import com.tanmaydatta.onecraft.ui.components.TrackArtwork
 import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
+import com.tanmaydatta.onecraft.ui.components.formatDuration
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.isLightScheme
 
@@ -137,12 +145,33 @@ fun HomeScreen(
     onFetchEmbedPoster: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val audioTracks = remember(tracks) {
-        tracks.filter { it.mediaType == MediaType.AUDIO }
+    val filterOptions = remember { listOf("All", "Videos", "Music", "Downloaded", "Shorts / Vertical", "4K / AV1") }
+    var selectedFilter by remember { mutableStateOf("All") }
+
+    val filteredTracks = remember(tracks, selectedFilter) {
+        when (selectedFilter) {
+            "Videos" -> tracks.filter { it.mediaType == MediaType.VIDEO }
+            "Music" -> tracks.filter { it.mediaType == MediaType.AUDIO }
+            "Downloaded" -> tracks.filter { it.source == MediaSource.DOWNLOADED || it.source == MediaSource.EXPORTED }
+            "Shorts / Vertical" -> tracks.filter { it.mediaType == MediaType.VIDEO && (it.durationMs in 1L..95_000L || it.title.contains("short", true)) }
+                .ifEmpty { tracks.filter { it.mediaType == MediaType.VIDEO }.take(4) }
+            "4K / AV1" -> tracks.filter {
+                val hint = "${it.title} ${it.mimeType} ${it.formatBadges.joinToString(" ")}".lowercase()
+                "4k" in hint || "2160" in hint || "av1" in hint || "hevc" in hint || "mkv" in hint
+            }
+            else -> tracks
+        }
     }
-    val videoTracks = remember(tracks) {
-        tracks.filter { it.mediaType == MediaType.VIDEO }
+    val audioTracks = remember(filteredTracks) {
+        filteredTracks.filter { it.mediaType == MediaType.AUDIO }
+    }
+    val videoTracks = remember(filteredTracks) {
+        filteredTracks.filter { it.mediaType == MediaType.VIDEO }
             .sortedByDescending { it.dateAdded }
+    }
+    val verticalShorts = remember(videoTracks) {
+        val shortClips = videoTracks.filter { it.durationMs in 1L..95_000L || it.title.contains("short", true) }
+        (if (shortClips.isNotEmpty()) shortClips else videoTracks).take(4)
     }
     val recentlyAddedMusic = remember(audioTracks) {
         audioTracks.sortedByDescending { it.dateAdded }.take(12)
@@ -213,6 +242,35 @@ fun HomeScreen(
                 )
             }
 
+            // YouTube-Style Media Filter Chips (All, Videos, Music, Downloaded, Shorts / Vertical, 4K / AV1)
+            item(key = "home_filter_chips", contentType = "filter_chips") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filterOptions, key = { "home_chip_$it" }) { chip ->
+                        val selected = selectedFilter == chip
+                        FilterChip(
+                            selected = selected,
+                            onClick = { selectedFilter = chip },
+                            label = {
+                                Text(
+                                    text = chip,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.onBackground,
+                                selectedLabelColor = MaterialTheme.colorScheme.background
+                            ),
+                            modifier = Modifier.testTag("home_filter_chip_${chip.lowercase().replace(" ", "_")}")
+                        )
+                    }
+                }
+            }
+
             // Compact Single-Row Local Vault Quick-Actions
             item(key = "home_vault_actions", contentType = "vault_actions") {
                 LazyRow(
@@ -245,6 +303,89 @@ fun HomeScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            // 2-Column Vertical Clips / Shorts Shelf
+            if (verticalShorts.isNotEmpty() && (selectedFilter == "All" || selectedFilter == "Shorts / Vertical" || selectedFilter == "Videos")) {
+                item(key = "home_shorts_header", contentType = "section_header") {
+                    SectionHeaderWithPlayAll(
+                        title = "Vertical Clips & Shorts",
+                        onPlayAll = {
+                            verticalShorts.firstOrNull()?.let { onPlayTrack(it, verticalShorts) }
+                        }
+                    )
+                }
+                item(key = "home_shorts_grid", contentType = "shorts_grid") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        verticalShorts.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { clip ->
+                                    Surface(
+                                        onClick = { onPlayTrack(clip, verticalShorts) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(9f / 14f)
+                                            .testTag("home_short_card_${clip.id}")
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            TrackArtwork(
+                                                track = clip,
+                                                cornerRadius = 14.dp,
+                                                decodeSizePx = 480,
+                                                showVideoBadge = false,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            0.55f to Color.Transparent,
+                                                            1.0f to Color.Black.copy(alpha = 0.82f)
+                                                        )
+                                                    )
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = clip.title,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = formatDuration(clip.durationMs),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.78f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
             }
 
             // Boxy 1:1 Music Shelf — Recently Added

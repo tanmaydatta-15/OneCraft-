@@ -43,7 +43,15 @@ class StirlingAndBrowserDownloaderTest {
         assertEquals("https://vimeo.com/123456", BrowserUrlHelper.normalizeAddressInput("https://vimeo.com/123456"))
         assertTrue(
             BrowserUrlHelper.normalizeAddressInput("lofi hip hop")
-                .startsWith("https://m.youtube.com/results?search_query=")
+                .startsWith("https://www.google.com/search?q=")
+        )
+        assertTrue(
+            BrowserUrlHelper.normalizeAddressInput("lofi hip hop", "DuckDuckGo")
+                .startsWith("https://duckduckgo.com/?q=")
+        )
+        assertTrue(
+            BrowserUrlHelper.normalizeAddressInput("lofi hip hop", "Brave")
+                .startsWith("https://search.brave.com/search?q=")
         )
 
         assertTrue(BrowserUrlHelper.isDetectableMediaUrl("https://cdn.example.com/video/clip.mp4?token=abc"))

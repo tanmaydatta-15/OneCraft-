@@ -106,9 +106,11 @@ import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
 import com.tanmaydatta.onecraft.ui.screens.DocsHubScreen
+import com.tanmaydatta.onecraft.ui.screens.DownloadsScreen
 import com.tanmaydatta.onecraft.ui.screens.EqualizerScreen
 import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
+import com.tanmaydatta.onecraft.ui.screens.HistoryScreen
 import com.tanmaydatta.onecraft.ui.screens.HomeScreen
 import com.tanmaydatta.onecraft.ui.screens.LibraryScreen
 import com.tanmaydatta.onecraft.ui.screens.NowPlayingScreen
@@ -483,6 +485,11 @@ fun OneCraftApp(
                                         onShowSongInfo = viewModel::openSongInfo,
                                         onChangeArtistImage = viewModel::saveManualArtistImage,
                                         onRequestPrefetchArtists = viewModel::prefetchArtistImages,
+                                        onOpenHistory = { viewModel.openHistory(true) },
+                                        onOpenDownloads = { viewModel.openDownloadsManager(true) },
+                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        isIncognito = settings.downloadIncognitoMode,
+                                        onToggleIncognito = { viewModel.setDownloadIncognitoMode(!settings.downloadIncognitoMode) },
                                         smartMetadataMap = smartMetadataMap,
                                         onFetchEmbedPoster = viewModel::openPosterDialog,
                                         modifier = contentModifier
@@ -550,6 +557,25 @@ fun OneCraftApp(
                             )
                         }
 
+                        // Persistent Floating Corner Video Miniplayer (bottom-right above nav bar when minimized)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = hasActiveTrack && isCurrentTrackVideo && !uiState.isPlayerExpanded && !uiState.isInPipMode,
+                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 16.dp, bottom = if (!useNavigationRail) 94.dp else 20.dp)
+                        ) {
+                            val miniPlaybackState by viewModel.playbackState.collectAsStateWithLifecycle()
+                            com.tanmaydatta.onecraft.ui.components.FloatingVideoMiniplayer(
+                                playbackState = miniPlaybackState,
+                                onExpand = { viewModel.setPlayerExpanded(true) },
+                                onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+                                onDismiss = viewModel::dismissPlayback
+                            )
+                        }
+
                         // True BitChord Floating Stacked Mini-Player & Navigation Capsule Overlay (Pages 1, 3, 12, 26)
                         Column(
                             modifier = Modifier
@@ -559,7 +585,7 @@ fun OneCraftApp(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             AnimatedVisibility(
-                                visible = hasActiveTrack,
+                                visible = hasActiveTrack && !isCurrentTrackVideo,
                                 enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
                                 exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
                             ) {
@@ -654,6 +680,7 @@ fun OneCraftApp(
                     CraftStudioTool.PDF_CRAFT -> PdfCraftScreen(
                         initialUri = uiState.studioInitialUri,
                         initialPdfAction = uiState.initialPdfAction,
+                        defaultEInkMode = settings.pdfEInkMode,
                         onBack = viewModel::closeCraftStudio,
                         onDocumentSaved = viewModel::registerSavedDocument,
                         onOpenConvertedTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) }
@@ -804,7 +831,58 @@ fun OneCraftApp(
                 }
             }
 
-            // Full-Screen In-App Browser Video Downloader Overlay
+            // Full-Screen YouTube-Style Watch History Overlay
+            AnimatedVisibility(
+                visible = uiState.showHistoryScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                HistoryScreen(
+                    tracks = tracks,
+                    watchHistoryPaused = settings.watchHistoryPaused,
+                    onTogglePauseHistory = viewModel::setWatchHistoryPaused,
+                    onClearHistory = viewModel::clearWatchHistory,
+                    onPlayTrack = viewModel::playTrack,
+                    onShareTrack = viewModel::shareTrack,
+                    onDeleteTrack = viewModel::deleteTrack,
+                    onBack = { viewModel.openHistory(false) }
+                )
+            }
+
+            // Full-Screen Chrome-Style Downloads Manager Overlay
+            AnimatedVisibility(
+                visible = uiState.showDownloadsScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                DownloadsScreen(
+                    downloads = downloads,
+                    tracks = tracks,
+                    documents = activeDocuments,
+                    onOpenSettings = {
+                        viewModel.openDownloadsManager(false)
+                        viewModel.openSettings(true)
+                    },
+                    onPlayTrack = viewModel::playTrack,
+                    onOpenDocumentUri = { uri: Uri, name: String ->
+                        val ext = name.substringAfterLast('.', "").lowercase()
+                        val tool = when (ext) {
+                            "pdf" -> CraftStudioTool.PDF_CRAFT
+                            "xls", "xlsx", "csv" -> CraftStudioTool.GRID_CRAFT
+                            "ppt", "pptx" -> CraftStudioTool.DECK_CRAFT
+                            else -> CraftStudioTool.WORD_CRAFT
+                        }
+                        viewModel.openDownloadsManager(false)
+                        viewModel.openCraftStudio(tool, uri)
+                    },
+                    onCancelDownload = viewModel::dismissDownload,
+                    onShareTrack = viewModel::shareTrack,
+                    onDeleteTrack = viewModel::deleteTrack,
+                    onBack = { viewModel.openDownloadsManager(false) }
+                )
+            }
+
+            // Full-Screen Chrome-Style In-App Browser & Video Downloader Overlay
             AnimatedVisibility(
                 visible = uiState.showBrowserDownloaderScreen && !uiState.isInPipMode,
                 enter = slideInVertically(initialOffsetY = { it }),
@@ -813,7 +891,21 @@ fun OneCraftApp(
                 BrowserDownloaderScreen(
                     initialUrl = uiState.browserDownloaderInitialUrl,
                     showGuideOnFirstOpen = !settings.browserDownloadGuideSeen,
+                    addressBarAtBottom = settings.browserAddressBarBottom,
+                    searchEngineName = settings.browserSearchEngine,
                     onGuideDismissed = viewModel::markBrowserGuideSeen,
+                    onOpenDownloads = {
+                        viewModel.closeBrowserDownloader()
+                        viewModel.openDownloadsManager(true)
+                    },
+                    onOpenSettings = {
+                        viewModel.closeBrowserDownloader()
+                        viewModel.openSettings(true)
+                    },
+                    onOpenHistory = {
+                        viewModel.closeBrowserDownloader()
+                        viewModel.openHistory(true)
+                    },
                     onStartDownload = { url, customTitle, preset, flags ->
                         viewModel.startDownload(
                             url = url,

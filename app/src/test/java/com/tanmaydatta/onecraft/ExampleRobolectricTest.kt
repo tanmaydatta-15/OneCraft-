@@ -25,11 +25,11 @@ class ExampleRobolectricTest {
     @Test
     fun `stale room drawable resource id is safely sanitized to valid cover`() {
         val staleId = 0x7f05005d
-        val fallback = R.drawable.img_cover_midnight_1794995218900
+        val fallback = R.drawable.bg_cover_midnight
         assertEquals(fallback, OneCraftRepository.sanitizeDrawableId(staleId, fallback))
         assertEquals(
-            R.drawable.img_cover_aurora_1794995218098,
-            OneCraftRepository.sanitizeDrawableId(R.drawable.img_cover_aurora_1794995218098, fallback)
+            R.drawable.bg_cover_aurora,
+            OneCraftRepository.sanitizeDrawableId(R.drawable.bg_cover_aurora, fallback)
         )
     }
 

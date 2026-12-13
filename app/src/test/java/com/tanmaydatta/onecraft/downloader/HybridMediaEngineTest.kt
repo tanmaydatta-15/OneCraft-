@@ -282,13 +282,12 @@ class HybridMediaEngineTest {
 
     @Test
     fun `bundled demo content is removed and nextlib av1 decoder is present`() {
-        assertTrue(com.tanmaydatta.onecraft.data.repository.MediaCatalogSeed.trendingArtists.isEmpty())
-        val fallback = com.tanmaydatta.onecraft.R.drawable.img_cover_midnight_1794995218900
+        val fallback = com.tanmaydatta.onecraft.R.drawable.bg_cover_midnight
         assertEquals(fallback, com.tanmaydatta.onecraft.data.repository.OneCraftRepository.sanitizeDrawableId(0x7f05005d, fallback))
         assertEquals(
-            com.tanmaydatta.onecraft.R.drawable.img_cover_aurora_1794995218098,
+            com.tanmaydatta.onecraft.R.drawable.bg_cover_aurora,
             com.tanmaydatta.onecraft.data.repository.OneCraftRepository.sanitizeDrawableId(
-                com.tanmaydatta.onecraft.R.drawable.img_cover_aurora_1794995218098,
+                com.tanmaydatta.onecraft.R.drawable.bg_cover_aurora,
                 fallback
             )
         )

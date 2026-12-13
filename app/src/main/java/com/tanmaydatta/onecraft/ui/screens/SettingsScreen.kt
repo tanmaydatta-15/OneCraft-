@@ -278,7 +278,9 @@ fun SettingsScreen(
             SettingsSearchEntry("Clear lyrics cache", "Free cached synced & offline lyrics", Icons.Rounded.Lyrics, SettingsSubPage.STORAGE, "clear lyrics cache lrc genius lrclib"),
             SettingsSearchEntry("Clean yt-dlp & Studio temp files", "Remove temporary downloads, updates & shares", Icons.Rounded.CleaningServices, SettingsSubPage.STORAGE, "clean temp yt-dlp studio cache storage"),
             SettingsSearchEntry("Storage & Cache", "Cache limit, history & reset settings", Icons.Rounded.Storage, SettingsSubPage.STORAGE, "storage cache clear reset"),
-            SettingsSearchEntry("Codec Diagnostics & Auto-Update", "Hardware codecs, GitHub updates & About", Icons.Rounded.DeveloperBoard, SettingsSubPage.DIAGNOSTICS, "codec diagnostics update github about licences")
+            SettingsSearchEntry("Codec Diagnostics & Auto-Update", "Hardware codecs, GitHub updates & About", Icons.Rounded.DeveloperBoard, SettingsSubPage.DIAGNOSTICS, "codec diagnostics update github about licences"),
+            SettingsSearchEntry("Browser Search Engine & Address Bar", "Google, DuckDuckGo, Bing, Brave • Top or Bottom Omnibox", Icons.Rounded.Public, SettingsSubPage.DOWNLOADS, "search engine google duckduckgo bing brave address bar top bottom browser tabs"),
+            SettingsSearchEntry("Document & PDF Reader (E-Ink)", "E-Ink high-contrast mode, scan crop, keep screen on & default apps", Icons.Rounded.TextFields, SettingsSubPage.APPEARANCE, "pdf document reader e-ink eink high contrast default apps scan crop")
         )
     }
 
@@ -310,7 +312,7 @@ fun SettingsScreen(
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 40.dp)
+                        contentPadding = PaddingValues(bottom = 96.dp)
                     ) {
                         item(key = "main_header") {
                             OneCraftSubScreenHeader(
@@ -408,8 +410,123 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            // Primary BitChord Grouped Categories Card (Page 3)
+                            // Chrome Material You Basics Card (Search engine, Address bar Top/Bottom, Default apps, E-Ink PDF)
+                            item(key = "main_group_chrome_basics") {
+                                var showSearchEngineDialog by remember { mutableStateOf(false) }
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                Text(
+                                    text = "Basics • Browser & Reader",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                                )
+                                SettingsCardGroup {
+                                    SettingsClickRow(
+                                        index = 0,
+                                        total = 5,
+                                        icon = Icons.Rounded.Public,
+                                        title = "Search engine",
+                                        subtitle = settings.browserSearchEngine,
+                                        onClick = { showSearchEngineDialog = true },
+                                        testTag = "settings_search_engine_row"
+                                    )
+                                    SettingsSwitchRow(
+                                        index = 1,
+                                        total = 5,
+                                        icon = Icons.Rounded.Tune,
+                                        title = "Bottom address bar",
+                                        subtitle = if (settings.browserAddressBarBottom) "Omnibox docked at bottom" else "Omnibox at top (default)",
+                                        checked = settings.browserAddressBarBottom,
+                                        onCheckedChange = viewModel::setBrowserAddressBarBottom,
+                                        testTag = "settings_address_bar_toggle"
+                                    )
+                                    SettingsSwitchRow(
+                                        index = 2,
+                                        total = 5,
+                                        icon = Icons.Rounded.FileDownload,
+                                        title = "Ask where to save files",
+                                        subtitle = "Prompt folder before saving browser downloads",
+                                        checked = settings.askWhereToSaveDownloads,
+                                        onCheckedChange = viewModel::setAskWhereToSaveDownloads,
+                                        testTag = "settings_ask_save_toggle"
+                                    )
+                                    SettingsSwitchRow(
+                                        index = 3,
+                                        total = 5,
+                                        icon = Icons.Rounded.Contrast,
+                                        title = "PDF E-Ink high-contrast mode",
+                                        subtitle = "Crisp grayscale monochrome rendering for PDF Studio",
+                                        checked = settings.pdfEInkMode,
+                                        onCheckedChange = viewModel::setPdfEInkMode,
+                                        testTag = "settings_pdf_eink_toggle"
+                                    )
+                                    SettingsClickRow(
+                                        index = 4,
+                                        total = 5,
+                                        icon = Icons.Rounded.Verified,
+                                        title = "Default apps (Browser, PDF, Office, Media)",
+                                        subtitle = "Open Android Default Apps settings for OneCraft",
+                                        onClick = {
+                                            runCatching {
+                                                val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                                ctx.startActivity(intent)
+                                            }.onFailure {
+                                                viewModel.showStatus("Open Android Settings → Apps → Default apps → OneCraft")
+                                            }
+                                        },
+                                        testTag = "settings_default_apps_row"
+                                    )
+                                }
+                                if (showSearchEngineDialog) {
+                                    AlertDialog(
+                                        onDismissRequest = { showSearchEngineDialog = false },
+                                        title = { Text("Browser Search Engine") },
+                                        text = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf("Google", "DuckDuckGo", "Bing", "Brave").forEach { engine ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .clickable {
+                                                                viewModel.setBrowserSearchEngine(engine)
+                                                                showSearchEngineDialog = false
+                                                            }
+                                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = engine,
+                                                            fontWeight = if (settings.browserSearchEngine == engine) FontWeight.Bold else FontWeight.Normal,
+                                                            color = if (settings.browserSearchEngine == engine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        if (settings.browserSearchEngine == engine) {
+                                                            Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        confirmButton = {
+                                            TextButton(onClick = { showSearchEngineDialog = false }) { Text("Close") }
+                                        }
+                                    )
+                                }
+                            }
+
+                            item(key = "main_spacer_0") { Spacer(modifier = Modifier.height(14.dp)) }
+
+                            // Primary Grouped Categories Card
                             item(key = "main_group_core") {
+                                Text(
+                                    text = "Downloads, Playback & Appearance",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                                )
                                 SettingsCardGroup {
                                     SettingsClickRow(
                                         index = 0,

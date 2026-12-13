@@ -621,16 +621,58 @@ internal fun VideoDescriptionChaptersSheet(
     positionMs: Long,
     chapters: List<VideoChapterItem>,
     transcriptLines: List<LyricLine>,
+    initialShowSummary: Boolean = false,
     onSeekTo: (Long) -> Unit,
+    onOpenUrl: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var showTranscript by remember { mutableStateOf(false) }
+    var showSummary by remember(track.id, initialShowSummary) { mutableStateOf(initialShowSummary) }
+
+    val summarySourceText = remember(track, chapters, transcriptLines) {
+        buildString {
+            if (transcriptLines.isNotEmpty()) {
+                transcriptLines.forEach { appendLine(it.text) }
+            }
+            if (track.comment.isNotBlank()) {
+                appendLine(track.comment)
+            }
+            if (chapters.isNotEmpty()) {
+                append("Video chapters cover: ")
+                appendLine(chapters.joinToString(". ") { "${it.title} starting at ${formatDuration(it.startMs)}" })
+            }
+            appendLine("${track.title} by ${com.tanmaydatta.onecraft.ui.components.cleanArtistLabel(track)} in $resolutionLabel ($codecBitrateLabel), duration ${formatDuration(durationMs)}.")
+        }
+    }
+    val offlineSummary = remember(summarySourceText, showSummary) {
+        if (showSummary) {
+            com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge.summarizeTextOffline(summarySourceText, maxBullets = 3)
+        } else null
+    }
+    val channelHandle = remember(track.artist) {
+        val raw = com.tanmaydatta.onecraft.ui.components.cleanArtistLabel(track).replace(Regex("[^A-Za-z0-9]"), "")
+        "@" + raw.ifBlank { "OneCraftCreator" }
+    }
+    val dateLabel = remember(track.dateAdded) {
+        if (track.dateAdded > 0L) {
+            java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault())
+                .format(java.util.Date(track.dateAdded))
+        } else "Local Vault"
+    }
+    val extractedLinks = remember(track.comment) {
+        Regex("https?://[^\\s]+|@[A-Za-z0-9_.-]+")
+            .findAll(track.comment)
+            .map { it.value }
+            .distinct()
+            .take(4)
+            .toList()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = YouTubeDescriptionBg,
+        containerColor = Color(0xFF181818),
         contentColor = Color.White,
         dragHandle = {
             Box(
@@ -648,9 +690,9 @@ internal fun VideoDescriptionChaptersSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
-                .padding(bottom = 32.dp)
+                .padding(bottom = 36.dp)
                 .testTag("video_description_sheet"),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -663,7 +705,10 @@ internal fun VideoDescriptionChaptersSheet(
                     color = Color.White,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("video_description_close_btn")
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close description",
@@ -675,36 +720,165 @@ internal fun VideoDescriptionChaptersSheet(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
 
-            // 3-Column Metrics Header (Resolution, Codec/Bitrate, Duration)
+            // 3 Dark Rounded Stat Cards (Likes / Quality, Views / Bitrate, Date / Duration)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF212121))
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MetricStatColumn(
-                    value = resolutionLabel,
-                    label = "Resolution",
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF242424),
                     modifier = Modifier.weight(1f)
-                )
-                MetricStatColumn(
-                    value = codecBitrateLabel,
-                    label = "Codec / Stream",
+                ) {
+                    MetricStatColumn(
+                        value = resolutionLabel,
+                        label = if (track.isLiked) "Liked • Quality" else "Quality",
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF242424),
                     modifier = Modifier.weight(1f)
-                )
-                MetricStatColumn(
-                    value = formatDuration(durationMs),
-                    label = "Duration",
+                ) {
+                    MetricStatColumn(
+                        value = if (track.playCount > 0) "${track.playCount} views" else codecBitrateLabel,
+                        label = "Views / Stream",
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF242424),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    MetricStatColumn(
+                        value = formatDuration(durationMs),
+                        label = dateLabel,
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+                    )
+                }
+            }
+
+            // #242424 Description Box with Clickable URL / Handle Pills
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF242424),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = track.comment.ifBlank {
+                            "${track.title}\nStored offline in ${track.folderPath.ifBlank { "OneCraft Library" }} • $codecBitrateLabel"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFE5E5E5)
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item("handle_pill") {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF323232),
+                                modifier = Modifier.clickable { }
+                            ) {
+                                Text(
+                                    text = channelHandle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF3EA6FF),
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        items(extractedLinks, key = { it }) { link ->
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF323232),
+                                modifier = Modifier.clickable {
+                                    if (link.startsWith("http")) onOpenUrl(link)
+                                }
+                            ) {
+                                Text(
+                                    text = link.take(32),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF3EA6FF),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Offline Rust Extractive Summarizer ("✦ Summarise the video")
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF242424),
+                border = BorderStroke(0.5.dp, Color(0xFF3EA6FF).copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showSummary = !showSummary }
+                            .testTag("video_summarise_offline_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "✦ Summarise the video",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8AB4F8),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (showSummary) "Hide" else "Offline Rust",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFAAAAAA)
+                        )
+                    }
+                    if (showSummary && offlineSummary != null) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                        offlineSummary.bullets.forEach { bullet ->
+                            Text(
+                                text = "• $bullet",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFF1F1F1)
+                            )
+                        }
+                        if (offlineSummary.keywords.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(offlineSummary.keywords, key = { "kw_$it" }) { kw ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color(0xFF323232)
+                                    ) {
+                                        Text(
+                                            text = "#$kw",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFCCCCCC),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Clickable Timestamp Chapter List
@@ -806,11 +980,11 @@ internal fun VideoDescriptionChaptersSheet(
                 }
             }
 
-            // Show Transcript / Synced Lyrics Toggle Card
+            // Transcript Section
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF212121),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                color = Color(0xFF242424),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -829,7 +1003,7 @@ internal fun VideoDescriptionChaptersSheet(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (showTranscript) "Hide transcript / synced lyrics" else "Show transcript / synced lyrics",
+                            text = if (showTranscript) "Hide transcript" else "Show transcript",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,

@@ -171,6 +171,11 @@ class PreferencesManager(private val context: Context) {
         val DOCS_LANGUAGE = stringPreferencesKey("docs_language")
         val DOCS_DEFAULT_READER_DISMISSED = booleanPreferencesKey("docs_default_reader_dismissed")
         val BROWSER_DOWNLOAD_GUIDE_SEEN = booleanPreferencesKey("browser_download_guide_seen")
+        val BROWSER_SEARCH_ENGINE = stringPreferencesKey("browser_search_engine")
+        val BROWSER_ADDRESS_BAR_BOTTOM = booleanPreferencesKey("browser_address_bar_bottom")
+        val ASK_WHERE_TO_SAVE_DOWNLOADS = booleanPreferencesKey("ask_where_to_save_downloads")
+        val WATCH_HISTORY_PAUSED = booleanPreferencesKey("watch_history_paused")
+        val PDF_EINK_MODE = booleanPreferencesKey("pdf_eink_mode")
     }
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
@@ -310,7 +315,12 @@ class PreferencesManager(private val context: Context) {
             scanCropMode = parseEnum(prefs[Keys.DOCS_SCAN_CROP_MODE], ScanCropModePref.ASK_EVERY_TIME),
             docsLanguage = parseEnum(prefs[Keys.DOCS_LANGUAGE], DocsLanguagePref.SYSTEM_DEFAULT),
             defaultReaderDismissed = prefs[Keys.DOCS_DEFAULT_READER_DISMISSED] ?: false,
-            browserDownloadGuideSeen = prefs[Keys.BROWSER_DOWNLOAD_GUIDE_SEEN] ?: false
+            browserDownloadGuideSeen = prefs[Keys.BROWSER_DOWNLOAD_GUIDE_SEEN] ?: false,
+            browserSearchEngine = prefs[Keys.BROWSER_SEARCH_ENGINE] ?: "Google",
+            browserAddressBarBottom = prefs[Keys.BROWSER_ADDRESS_BAR_BOTTOM] ?: false,
+            askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE_DOWNLOADS] ?: false,
+            watchHistoryPaused = prefs[Keys.WATCH_HISTORY_PAUSED] ?: false,
+            pdfEInkMode = prefs[Keys.PDF_EINK_MODE] ?: false
         )
     }
 
@@ -456,6 +466,11 @@ class PreferencesManager(private val context: Context) {
     suspend fun setDocsLanguage(lang: DocsLanguagePref) = edit { it[Keys.DOCS_LANGUAGE] = lang.name }
     suspend fun setDefaultReaderDismissed(dismissed: Boolean) = edit { it[Keys.DOCS_DEFAULT_READER_DISMISSED] = dismissed }
     suspend fun setBrowserDownloadGuideSeen(seen: Boolean) = edit { it[Keys.BROWSER_DOWNLOAD_GUIDE_SEEN] = seen }
+    suspend fun setBrowserSearchEngine(engine: String) = edit { it[Keys.BROWSER_SEARCH_ENGINE] = engine }
+    suspend fun setBrowserAddressBarBottom(bottom: Boolean) = edit { it[Keys.BROWSER_ADDRESS_BAR_BOTTOM] = bottom }
+    suspend fun setAskWhereToSaveDownloads(ask: Boolean) = edit { it[Keys.ASK_WHERE_TO_SAVE_DOWNLOADS] = ask }
+    suspend fun setWatchHistoryPaused(paused: Boolean) = edit { it[Keys.WATCH_HISTORY_PAUSED] = paused }
+    suspend fun setPdfEInkMode(enabled: Boolean) = edit { it[Keys.PDF_EINK_MODE] = enabled }
 
     suspend fun resetAllSettings() {
         context.oneCraftDataStore.edit { it.clear() }

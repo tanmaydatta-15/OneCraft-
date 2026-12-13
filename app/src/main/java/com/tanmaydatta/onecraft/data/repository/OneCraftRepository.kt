@@ -47,7 +47,7 @@ class OneCraftRepository(
                 tracks = playlistTracks,
                 coverResId = sanitizeDrawableId(
                     entity.coverResId,
-                    fallback = playlistTracks.firstOrNull()?.artworkResId ?: R.drawable.img_cover_aurora_1794995218098
+                    fallback = playlistTracks.firstOrNull()?.artworkResId ?: R.drawable.bg_cover_aurora
                 ),
                 createdAt = entity.createdAt
             )
@@ -74,7 +74,10 @@ class OneCraftRepository(
     }.flowOn(Dispatchers.Default)
 
     suspend fun initializeSeedData() = withContext(Dispatchers.IO) {
-        MediaCatalogSeed.cleanupLegacySeedFiles(context)
+        runCatching {
+            val legacyDir = java.io.File(context.filesDir, "onecraft_media")
+            if (legacyDir.exists()) legacyDir.deleteRecursively()
+        }
         dao.deleteSeededPlaylistRefs()
         dao.deleteSeededTracks()
         dao.deleteSeededPlaylists()
@@ -182,7 +185,7 @@ class OneCraftRepository(
                         album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) } ?: "Device Audio",
                         durationMs = duration,
                         uriString = contentUri.toString(),
-                        artworkResId = R.drawable.img_cover_aurora_1794995218098,
+                        artworkResId = R.drawable.bg_cover_aurora,
                         artworkUriString = artUri,
                         mediaType = "AUDIO",
                         source = source,
@@ -259,7 +262,7 @@ class OneCraftRepository(
                         album = "Video Library",
                         durationMs = duration.coerceAtLeast(MIN_MEDIA_DURATION_MS),
                         uriString = contentUri.toString(),
-                        artworkResId = R.drawable.img_cover_horizon_1794995219984,
+                        artworkResId = R.drawable.bg_cover_horizon,
                         artworkUriString = contentUri.toString(),
                         mediaType = "VIDEO",
                         source = source,
@@ -335,7 +338,7 @@ class OneCraftRepository(
                         album = if (relPath.contains("Download", ignoreCase = true)) "Downloads" else "OneCraft Exported",
                         durationMs = 0L,
                         uriString = contentUri.toString(),
-                        artworkResId = if (isVideo) R.drawable.img_cover_horizon_1794995219984 else R.drawable.img_cover_velvet_1794995218473,
+                        artworkResId = if (isVideo) R.drawable.bg_cover_horizon else R.drawable.bg_cover_velvet,
                         artworkUriString = if (isVideo) contentUri.toString() else null,
                         mediaType = if (isVideo) "VIDEO" else "AUDIO",
                         source = if (relPath.contains("Download", ignoreCase = true)) "DOWNLOADED" else "EXPORTED",
@@ -448,7 +451,7 @@ class OneCraftRepository(
                 album = "OneCraft Exported",
                 durationMs = 0L,
                 uriString = uriString,
-                artworkResId = if (mediaType == MediaType.VIDEO) R.drawable.img_cover_aurora_1794995218098 else R.drawable.img_cover_velvet_1794995218473,
+                artworkResId = if (mediaType == MediaType.VIDEO) R.drawable.bg_cover_aurora else R.drawable.bg_cover_velvet,
                 artworkUriString = artworkUriString ?: if (mediaType == MediaType.VIDEO) uriString else null,
                 mediaType = mediaType.name,
                 source = MediaSource.EXPORTED.name,
@@ -471,7 +474,7 @@ class OneCraftRepository(
             val id = dao.insertPlaylist(
                 PlaylistEntity(
                     name = name.trim().ifEmpty { "New Playlist" },
-                    coverResId = R.drawable.img_cover_aurora_1794995218098
+                    coverResId = R.drawable.bg_cover_aurora
                 )
             )
             val baseTime = System.currentTimeMillis()
@@ -581,18 +584,18 @@ class OneCraftRepository(
         val cleanAlbum = album.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
             ?: if (mediaType == "VIDEO") "Video Library" else "Audio Library"
         val defaultCover = if (mediaType == "VIDEO") {
-            R.drawable.img_cover_horizon_1794995219984
+            R.drawable.bg_cover_horizon
         } else {
-            R.drawable.img_cover_midnight_1794995218900
+            R.drawable.bg_cover_midnight
         }
         val safeArtRes = sanitizeDrawableId(
-            resId = MediaCatalogSeed.getArtworkResForTrack(trackId) ?: artworkResId,
+            resId = artworkResId,
             fallback = defaultCover
         )
         val parsedLyrics = if (embeddedLyrics.isNotBlank()) {
             com.tanmaydatta.onecraft.metadata.AudioMetadataEngine.parseLyricsText(embeddedLyrics, durationMs)
         } else {
-            MediaCatalogSeed.getLyricsForTrack(trackId)
+            emptyList()
         }
         return MediaTrack(
             id = trackId,
@@ -639,10 +642,10 @@ class OneCraftRepository(
         )
 
         private val validCoverDrawables: Set<Int> = setOf(
-            R.drawable.img_cover_midnight_1794995218900,
-            R.drawable.img_cover_velvet_1794995218473,
-            R.drawable.img_cover_aurora_1794995218098,
-            R.drawable.img_cover_horizon_1794995219984
+            R.drawable.bg_cover_midnight,
+            R.drawable.bg_cover_velvet,
+            R.drawable.bg_cover_aurora,
+            R.drawable.bg_cover_horizon
         )
 
         fun sanitizeDrawableId(resId: Int?, fallback: Int): Int {

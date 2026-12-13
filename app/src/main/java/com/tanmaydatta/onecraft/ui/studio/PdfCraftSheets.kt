@@ -9,6 +9,9 @@
 package com.tanmaydatta.onecraft.ui.studio
 
 import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -81,14 +84,18 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TextSnippet
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -133,9 +140,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanmaydatta.onecraft.docs.PdfDigitalSignatureReport
 import com.tanmaydatta.onecraft.docs.PdfDocumentInfo
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -183,6 +192,8 @@ fun PdfReadingSettingsSheet(
     brightnessLevel: Float,
     autoBrightness: Boolean,
     nightMode: Boolean,
+    eInkMode: Boolean = false,
+    twoPageSpread: Boolean = false,
     pageByPage: Boolean,
     keepScreenOn: Boolean,
     paperPreset: PdfPaperPreset,
@@ -193,6 +204,8 @@ fun PdfReadingSettingsSheet(
     onBrightnessChange: (Float) -> Unit,
     onToggleAutoBrightness: () -> Unit,
     onToggleNightMode: (Boolean) -> Unit,
+    onToggleEInkMode: (Boolean) -> Unit = {},
+    onToggleTwoPageSpread: (Boolean) -> Unit = {},
     onTogglePageByPage: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onSelectPaperPreset: (PdfPaperPreset) -> Unit,
@@ -272,6 +285,26 @@ fun PdfReadingSettingsSheet(
                 checked = nightMode,
                 onCheckedChange = onToggleNightMode,
                 tag = "pdf_night_mode_switch"
+            )
+
+            // E-Ink high-contrast monochrome mode
+            ReadingSettingSwitchRow(
+                icon = Icons.Rounded.Contrast,
+                title = "E-Ink high-contrast mode",
+                subtitle = "Crisp monochrome paper contrast for eye comfort",
+                checked = eInkMode,
+                onCheckedChange = onToggleEInkMode,
+                tag = "pdf_eink_mode_switch"
+            )
+
+            // Two-Page Spread mode
+            ReadingSettingSwitchRow(
+                icon = Icons.Rounded.ChromeReaderMode,
+                title = "Two-page spread",
+                subtitle = "View facing pages side-by-side in book layout",
+                checked = twoPageSpread,
+                onCheckedChange = onToggleTwoPageSpread,
+                tag = "pdf_two_page_spread_switch"
             )
 
             // Page by page
@@ -388,6 +421,13 @@ private fun ReadingSettingSwitchRow(
     }
 }
 
+private enum class PdfOverflowTab(val label: String) {
+    ANNOTATE_SIGN("Annotate"),
+    ORGANIZE_EDIT("Organize"),
+    CONVERT_OCR("Convert"),
+    SECURITY_INFO("Security")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfMoreOverflowSheet(
@@ -422,92 +462,148 @@ fun PdfMoreOverflowSheet(
     onUnlockPdf: () -> Unit = {},
     onSearchableOcrPdf: () -> Unit = {},
     onExtractText: () -> Unit = {},
-    onComparePdfs: () -> Unit = {}
+    onComparePdfs: () -> Unit = {},
+    onEditTextMode: () -> Unit = {},
+    onAnnotateMode: () -> Unit = {},
+    onAcroFormFields: () -> Unit = {},
+    onSavedSignatures: () -> Unit = {},
+    onDigitalIdSign: () -> Unit = {}
 ) {
+    var selectedTab by remember { mutableStateOf(PdfOverflowTab.ANNOTATE_SIGN) }
+    val colorScheme = MaterialTheme.colorScheme
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        containerColor = colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp)
+                .testTag("pdf_4tab_tool_sheet")
         ) {
-            Text(
-                docInfo?.title ?: "PDF Options",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = SheetInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                "${docInfo?.pageCount ?: 0} pages • ${(docInfo?.fileSizeBytes ?: 0L) / 1024} KB",
-                fontSize = 12.sp,
-                color = SheetMuted
-            )
-            Spacer(Modifier.height(6.dp))
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                Text(
+                    text = docInfo?.title ?: "PdfCraft Tools",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${docInfo?.pageCount ?: 0} pages • ${(docInfo?.fileSizeBytes ?: 0L) / 1024} KB • Offline",
+                    fontSize = 12.sp,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
 
-            PdfSheetActionRow("Stirling PDF Offline Toolkit", Icons.Rounded.AutoFixHigh) { onDismiss(); onOpenStirlingToolkit() }
-            PdfSheetActionRow("Redact & Flatten PDF", Icons.Rounded.Block) { onDismiss(); onRedactPdf() }
-            PdfSheetActionRow("Sanitize PDF (Strip Metadata / JS)", Icons.Rounded.Shield) { onDismiss(); onSanitizePdf() }
-            PdfSheetActionRow("Bates Numbering & Watermark", Icons.Rounded.FormatListNumbered) { onDismiss(); onBatesStamp() }
-            PdfSheetActionRow("Offline QR Code Stamp", Icons.Rounded.QrCode2) { onDismiss(); onQrStamp() }
-            PdfSheetActionRow("Crop & Scale Pages (A4 / Letter)", Icons.Rounded.Crop) { onDismiss(); onCropScale() }
-            PdfSheetActionRow("Odd-Even Duplex Merge", Icons.Rounded.MergeType) { onDismiss(); onOddEvenMerge() }
-            PdfSheetActionRow("Unlock Password PDF", Icons.Rounded.LockOpen) { onDismiss(); onUnlockPdf() }
-            PdfSheetActionRow("Make Searchable OCR PDF", Icons.Rounded.DocumentScanner) { onDismiss(); onSearchableOcrPdf() }
-            PdfSheetActionRow("Extract Text to .txt", Icons.Rounded.TextSnippet) { onDismiss(); onExtractText() }
-            PdfSheetActionRow("Compare Two PDFs", Icons.Rounded.Compare) { onDismiss(); onComparePdfs() }
-            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab.ordinal,
+                containerColor = colorScheme.surfaceContainerLow
+            ) {
+                PdfOverflowTab.entries.forEach { tab ->
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        modifier = Modifier.testTag("pdf_tool_tab_${tab.name.lowercase()}"),
+                        text = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                fontSize = 12.sp,
+                                fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selectedTab == tab) colorScheme.primary else colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
 
-            PdfSheetActionRow("Save Edited Copy", Icons.Rounded.SaveAlt) { onDismiss(); onSaveAs() }
-            PdfSheetActionRow("Find in PDF", Icons.Rounded.Search) { onDismiss(); onFind() }
-            PdfSheetActionRow("Perform Offline OCR", Icons.Rounded.AutoAwesome) { onDismiss(); onRunOcr() }
-            PdfSheetActionRow("Manage Pages & Split", Icons.Rounded.GridView) { onDismiss(); onManagePages() }
-            PdfSheetActionRow("Merge with Another PDF", Icons.Rounded.Merge) { onDismiss(); onMergePdf() }
-            PdfSheetActionRow("Share PDF", Icons.Rounded.Share) { onDismiss(); onShare() }
-            PdfSheetActionRow("Print Document", Icons.Rounded.Print) { onDismiss(); onPrint() }
-            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                when (selectedTab) {
+                    PdfOverflowTab.ANNOTATE_SIGN -> {
+                        PdfSheetActionRow("Edit Text Boxes", Icons.Rounded.BorderColor) { onDismiss(); onEditTextMode() }
+                        PdfSheetActionRow("Annotate & Highlight", Icons.Rounded.Draw) { onDismiss(); onAnnotateMode() }
+                        PdfSheetActionRow("Fill Interactive Form (AcroForm)", Icons.Rounded.EditNote) { onDismiss(); onAcroFormFields() }
+                        PdfSheetActionRow("Reusable Signatures", Icons.Rounded.Verified) { onDismiss(); onSavedSignatures() }
+                        PdfSheetActionRow("Sign / Verify Digital ID (.p12 / .pfx)", Icons.Rounded.VerifiedUser) { onDismiss(); onDigitalIdSign() }
+                        PdfSheetActionRow("Offline QR Code Stamp", Icons.Rounded.QrCode2) { onDismiss(); onQrStamp() }
+                        PdfSheetActionRow("Save Edited Copy", Icons.Rounded.SaveAlt) { onDismiss(); onSaveAs() }
+                    }
 
-            PdfSheetActionRow("Convert PDF to Word (.docx)", Icons.Rounded.Description) { onDismiss(); onConvertToWord() }
-            PdfSheetActionRow("Convert PDF to PPT (.pptx)", Icons.Rounded.Slideshow) { onDismiss(); onConvertToPpt() }
-            PdfSheetActionRow("Convert PDF to Excel (.xlsx)", Icons.Rounded.GridOn) { onDismiss(); onConvertToExcel() }
-            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
+                    PdfOverflowTab.ORGANIZE_EDIT -> {
+                        PdfSheetActionRow("Manage Pages, Split & Reorder", Icons.Rounded.GridView) { onDismiss(); onManagePages() }
+                        PdfSheetActionRow("Merge with Another PDF", Icons.Rounded.Merge) { onDismiss(); onMergePdf() }
+                        PdfSheetActionRow("Odd-Even Duplex Merge", Icons.Rounded.MergeType) { onDismiss(); onOddEvenMerge() }
+                        PdfSheetActionRow("Crop & Scale Pages (A4 / Letter)", Icons.Rounded.Crop) { onDismiss(); onCropScale() }
+                        PdfSheetActionRow("Bates Numbering & Watermark", Icons.Rounded.FormatListNumbered) { onDismiss(); onBatesStamp() }
+                        PdfSheetActionRow("Quick Watermark", Icons.Rounded.WaterDrop) { onDismiss(); onWatermark() }
+                        PdfSheetActionRow("Toggle Page Numbers on Save", Icons.Rounded.FormatListNumbered) { onDismiss(); onTogglePageNumbers() }
+                    }
 
-            PdfSheetActionRow("Export as Long Image", Icons.Rounded.Image) { onDismiss(); onExportLongImage() }
-            PdfSheetActionRow("Export Page Images", Icons.Rounded.ContentCopy) { onDismiss(); onExportPageImages() }
-            PdfSheetActionRow("Extract Embedded Images", Icons.Rounded.Image) { onDismiss(); onExtractImages() }
-            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
+                    PdfOverflowTab.CONVERT_OCR -> {
+                        PdfSheetActionRow("Offline OCR (Latin & Devanagari)", Icons.Rounded.AutoAwesome) { onDismiss(); onRunOcr() }
+                        PdfSheetActionRow("Make Searchable OCR PDF", Icons.Rounded.DocumentScanner) { onDismiss(); onSearchableOcrPdf() }
+                        PdfSheetActionRow("Convert PDF to Word (.docx)", Icons.Rounded.Description) { onDismiss(); onConvertToWord() }
+                        PdfSheetActionRow("Convert PDF to PPT (.pptx)", Icons.Rounded.Slideshow) { onDismiss(); onConvertToPpt() }
+                        PdfSheetActionRow("Convert PDF to Excel (.xlsx)", Icons.Rounded.GridOn) { onDismiss(); onConvertToExcel() }
+                        PdfSheetActionRow("Extract Text to .txt", Icons.Rounded.TextSnippet) { onDismiss(); onExtractText() }
+                        PdfSheetActionRow("Export as Long Image", Icons.Rounded.Image) { onDismiss(); onExportLongImage() }
+                        PdfSheetActionRow("Export Page Images", Icons.Rounded.ContentCopy) { onDismiss(); onExportPageImages() }
+                        PdfSheetActionRow("Extract Embedded Images", Icons.Rounded.Image) { onDismiss(); onExtractImages() }
+                        PdfSheetActionRow("Compare Two PDFs (Visual + Text)", Icons.Rounded.Compare) { onDismiss(); onComparePdfs() }
+                    }
 
-            PdfSheetActionRow("Add Watermark", Icons.Rounded.WaterDrop) { onDismiss(); onWatermark() }
-            PdfSheetActionRow("Toggle Page Numbers on Save", Icons.Rounded.FormatListNumbered) { onDismiss(); onTogglePageNumbers() }
-            PdfSheetActionRow("Encrypt with Password (AES-128)", Icons.Rounded.Lock) { onDismiss(); onEncrypt() }
-            PdfSheetActionRow("Compress / Reduce File Size", Icons.Rounded.Compress) { onDismiss(); onReduceSize() }
-            PdfSheetActionRow("Document Information", Icons.Rounded.Info) { onDismiss(); onShowDocInfo() }
-            PdfSheetActionRow("Open With Other App", Icons.Rounded.OpenInNew) { onDismiss(); onOpenWithOtherApp() }
-            Spacer(Modifier.height(14.dp))
+                    PdfOverflowTab.SECURITY_INFO -> {
+                        PdfSheetActionRow("Redact & Flatten PDF", Icons.Rounded.Block) { onDismiss(); onRedactPdf() }
+                        PdfSheetActionRow("Sanitize PDF (Strip Metadata / JS)", Icons.Rounded.Shield) { onDismiss(); onSanitizePdf() }
+                        PdfSheetActionRow("Encrypt with Password (AES-128)", Icons.Rounded.Lock) { onDismiss(); onEncrypt() }
+                        PdfSheetActionRow("Unlock Password PDF", Icons.Rounded.LockOpen) { onDismiss(); onUnlockPdf() }
+                        PdfSheetActionRow("Compress / Reduce File Size", Icons.Rounded.Compress) { onDismiss(); onReduceSize() }
+                        PdfSheetActionRow("Stirling PDF Full Offline Toolkit", Icons.Rounded.AutoFixHigh) { onDismiss(); onOpenStirlingToolkit() }
+                        HorizontalDivider(color = colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+                        PdfSheetActionRow("Find in PDF", Icons.Rounded.Search) { onDismiss(); onFind() }
+                        PdfSheetActionRow("Document Properties & Info", Icons.Rounded.Info) { onDismiss(); onShowDocInfo() }
+                        PdfSheetActionRow("Share PDF", Icons.Rounded.Share) { onDismiss(); onShare() }
+                        PdfSheetActionRow("Print Document", Icons.Rounded.Print) { onDismiss(); onPrint() }
+                        PdfSheetActionRow("Open With Other App", Icons.Rounded.OpenInNew) { onDismiss(); onOpenWithOtherApp() }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun PdfSheetActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = SheetCoral)
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = SheetInk, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = colorScheme.primary)
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -1154,5 +1250,106 @@ fun PdfSymbolPickerDialog(
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = SheetMuted) } }
+    )
+}
+
+@Composable
+fun PdfDigitalIdSignDialog(
+    lastReport: PdfDigitalSignatureReport?,
+    onDismiss: () -> Unit,
+    onRunCertificateAction: (certUri: Uri, password: String, applyStampToPdf: Boolean) -> Unit
+) {
+    var selectedCertUri by remember { mutableStateOf<Uri?>(null) }
+    var certPassword by remember { mutableStateOf("") }
+    val certPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) selectedCertUri = uri
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Digital ID (.p12 / .pfx)", fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Verify a local X.509 PKCS#12 certificate or stamp a digital signature block onto this PDF 100% offline.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { certPicker.launch(arrayOf("application/x-pkcs12", "application/octet-stream", "*/*")) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pdf_pick_p12_cert_btn")
+                ) {
+                    Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = selectedCertUri?.lastPathSegment?.substringAfterLast('/') ?: "Select .p12 or .pfx Certificate",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedTextField(
+                    value = certPassword,
+                    onValueChange = { certPassword = it },
+                    label = { Text("Certificate passphrase") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pdf_p12_password_input")
+                )
+                if (lastReport != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (lastReport.isCurrentlyValid) "Certificate Verified ✓" else "Certificate Expired / Not Yet Valid",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (lastReport.isCurrentlyValid) Color(0xFF15803D) else MaterialTheme.colorScheme.error
+                            )
+                            Text("Subject: ${lastReport.subjectName}", fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Issuer: ${lastReport.issuerName}", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Valid: ${lastReport.validFrom} → ${lastReport.validUntil}", fontSize = 11.sp)
+                            Text("SHA-256: ${lastReport.sha256Fingerprint.take(35)}…", fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = selectedCertUri != null,
+                    onClick = {
+                        selectedCertUri?.let { onRunCertificateAction(it, certPassword, false) }
+                    },
+                    modifier = Modifier.testTag("pdf_p12_verify_only_btn")
+                ) { Text("Verify") }
+                Button(
+                    enabled = selectedCertUri != null,
+                    onClick = {
+                        selectedCertUri?.let { onRunCertificateAction(it, certPassword, true) }
+                    },
+                    modifier = Modifier.testTag("pdf_p12_sign_stamp_btn")
+                ) { Text("Sign PDF") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
     )
 }

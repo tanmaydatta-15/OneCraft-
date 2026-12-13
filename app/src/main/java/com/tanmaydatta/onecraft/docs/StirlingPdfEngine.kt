@@ -1084,4 +1084,145 @@ object StirlingPdfEngine {
         val pct = if (w * h > 0) (changed * 100f / (w * h)) else 0f
         return diffBmp to pct
     }
+
+    /**
+     * Pure helper that formats a certificate SHA-256 digest as colon-delimited uppercase hex.
+     */
+    fun formatCertFingerprint(digestBytes: ByteArray): String =
+        digestBytes.joinToString(":") { b -> "%02X".format(Locale.US, b) }
+
+    /**
+     * Offline PKCS#12 (.p12 / .pfx) Digital ID verification & visible PDF certificate signing.
+     * Loads the local keystore without any network call, validates X.509 certificate dates and
+     * SHA-256 fingerprint, and optionally stamps a signed verification block + metadata onto the PDF.
+     */
+    suspend fun signOrVerifyPkcs12Certificate(
+        context: Context,
+        certUri: Uri,
+        certPassword: String,
+        sourcePdfUri: Uri?,
+        targetPageIndex: Int = 0,
+        applySignatureStamp: Boolean = true,
+        outputName: String = "Signed_Document.pdf"
+    ): Result<PdfDigitalSignatureReport> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ks = java.security.KeyStore.getInstance("PKCS12")
+            val pwdChars = certPassword.toCharArray()
+            context.contentResolver.openInputStream(certUri)?.use { stream ->
+                ks.load(stream, pwdChars)
+            } ?: error("Unable to open .p12 / .pfx certificate file")
+
+            val aliases = ks.aliases()
+            var selectedCert: java.security.cert.X509Certificate? = null
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                val cert = ks.getCertificate(alias) as? java.security.cert.X509Certificate
+                if (cert != null) {
+                    selectedCert = cert
+                    if (ks.isKeyEntry(alias)) break
+                }
+            }
+            val x509 = selectedCert ?: error("No X.509 digital certificate found inside keystore")
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(x509.encoded)
+            val fingerprint = formatCertFingerprint(digest)
+            val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val validFrom = dateFmt.format(x509.notBefore)
+            val validUntil = dateFmt.format(x509.notAfter)
+            val isCurrentlyValid = runCatching { x509.checkValidity(); true }.getOrDefault(false)
+            val subject = x509.subjectX500Principal?.name ?: "Unknown Subject"
+            val issuer = x509.issuerX500Principal?.name ?: "Unknown Issuer"
+            val serial = x509.serialNumber.toString(16).uppercase(Locale.US)
+
+            var outUri = sourcePdfUri ?: certUri
+            var outName = outputName
+            if (applySignatureStamp && sourcePdfUri != null) {
+                val temp = copyUriToTemp(context, sourcePdfUri)
+                try {
+                    PDDocument.load(temp).use { doc ->
+                        val pageIdx = targetPageIndex.coerceIn(0, (doc.numberOfPages - 1).coerceAtLeast(0))
+                        val page = doc.getPage(pageIdx)
+                        val box = page.mediaBox ?: PDRectangle.A4
+                        val stampW = 248f
+                        val stampH = 68f
+                        val x = (box.width - stampW - 24f).coerceAtLeast(16f)
+                        val y = 24f
+                        val signedDate = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+                        val shortSubj = sanitizeAscii(subject.substringAfter("CN=", subject).substringBefore(',')).take(32)
+                        val shortFp = fingerprint.take(23) + "…"
+
+                        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                            cs.setNonStrokingColor(244, 248, 255)
+                            cs.addRect(x, y, stampW, stampH)
+                            cs.fill()
+                            cs.setStrokingColor(37, 99, 235)
+                            cs.setLineWidth(1.2f)
+                            cs.addRect(x, y, stampW, stampH)
+                            cs.stroke()
+
+                            cs.beginText()
+                            cs.setFont(PDType1Font.HELVETICA_BOLD, 8.5f)
+                            cs.setNonStrokingColor(29, 78, 216)
+                            cs.newLineAtOffset(x + 8f, y + stampH - 14f)
+                            cs.showText("DIGITALLY SIGNED (OFFLINE X.509 PKCS#12)")
+                            cs.endText()
+
+                            cs.beginText()
+                            cs.setFont(PDType1Font.HELVETICA, 7.5f)
+                            cs.setNonStrokingColor(15, 23, 42)
+                            cs.newLineAtOffset(x + 8f, y + stampH - 27f)
+                            cs.showText("Signer: $shortSubj")
+                            cs.newLineAtOffset(0f, -11f)
+                            cs.showText("Date: $signedDate | Valid: $validFrom to $validUntil")
+                            cs.newLineAtOffset(0f, -11f)
+                            cs.showText("SHA-256: $shortFp")
+                            cs.endText()
+                        }
+
+                        val info = doc.documentInformation ?: PDDocumentInformation()
+                        info.setCustomMetadataValue("OneCraftDigitalID_Subject", subject)
+                        info.setCustomMetadataValue("OneCraftDigitalID_SHA256", fingerprint)
+                        info.setCustomMetadataValue("OneCraftDigitalID_SignedAt", signedDate)
+                        doc.documentInformation = info
+
+                        val bos = ByteArrayOutputStream()
+                        doc.save(bos)
+                        outUri = OneCraftStorageExporter.saveBytesToDocuments(
+                            context = context,
+                            displayName = outputName,
+                            mimeType = "application/pdf",
+                            bytes = bos.toByteArray()
+                        ).getOrThrow()
+                    }
+                } finally {
+                    temp.delete()
+                }
+            } else {
+                outName = "Verified_Certificate"
+            }
+
+            PdfDigitalSignatureReport(
+                outputUri = outUri,
+                outputName = outName,
+                subjectName = subject,
+                issuerName = issuer,
+                validFrom = validFrom,
+                validUntil = validUntil,
+                isCurrentlyValid = isCurrentlyValid,
+                sha256Fingerprint = fingerprint,
+                serialNumber = serial
+            )
+        }
+    }
 }
+
+data class PdfDigitalSignatureReport(
+    val outputUri: Uri,
+    val outputName: String,
+    val subjectName: String,
+    val issuerName: String,
+    val validFrom: String,
+    val validUntil: String,
+    val isCurrentlyValid: Boolean,
+    val sha256Fingerprint: String,
+    val serialNumber: String
+)

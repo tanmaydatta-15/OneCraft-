@@ -328,8 +328,13 @@ data class OneCraftSettings(
     val docsLanguage: DocsLanguagePref = DocsLanguagePref.SYSTEM_DEFAULT,
     val defaultReaderDismissed: Boolean = false,
 
-    // In-App Browser Downloader Onboarding
-    val browserDownloadGuideSeen: Boolean = false
+    // In-App Browser Downloader Onboarding & Chrome-Style Browser/PDF Preferences
+    val browserDownloadGuideSeen: Boolean = false,
+    val browserSearchEngine: String = "Google",
+    val browserAddressBarBottom: Boolean = false,
+    val askWhereToSaveDownloads: Boolean = false,
+    val watchHistoryPaused: Boolean = false,
+    val pdfEInkMode: Boolean = false
 ) {
     fun toEqualizerState(): com.tanmaydatta.onecraft.playback.EqualizerState =
         com.tanmaydatta.onecraft.playback.EqualizerState(

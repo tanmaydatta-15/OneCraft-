@@ -89,11 +89,12 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.Share
+import android.net.Uri
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
-import coil.request.videoFramePercent
+import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import java.io.File
@@ -139,9 +140,19 @@ fun rememberVideoFrameImageRequest(
 ): ImageRequest {
     val context = LocalContext.current
     return remember(context, videoData, widthPx, heightPx) {
+        val normalizedData: Any? = when (videoData) {
+            is String -> when {
+                videoData.startsWith("file://") -> File(Uri.parse(videoData).path ?: videoData)
+                videoData.startsWith("content://") -> Uri.parse(videoData)
+                videoData.startsWith("/") -> File(videoData)
+                else -> videoData
+            }
+            else -> videoData
+        }
         ImageRequest.Builder(context)
-            .data(videoData)
-            .videoFramePercent(0.15)
+            .data(normalizedData)
+            .decoderFactory(VideoFrameDecoder.Factory())
+            .videoFrameMillis(1000L)
             .size(widthPx, heightPx)
             .precision(Precision.INEXACT)
             .crossfade(140)
@@ -152,7 +163,7 @@ fun rememberVideoFrameImageRequest(
 @Composable
 fun safeDrawableResId(
     resId: Int?,
-    fallback: Int = R.drawable.img_cover_midnight_1794995218900
+    fallback: Int = R.drawable.bg_cover_midnight
 ): Int {
     val context = LocalContext.current
     return remember(resId, fallback) {
@@ -443,8 +454,8 @@ fun TrackArtwork(
                     showWikipediaBadge = isVideo && showWikipediaPosterBadge
                 )
             }
-            track.artworkResId != null && track.artworkResId != R.drawable.img_cover_horizon_1794995219984 -> {
-                val resolvedResId = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+            track.artworkResId != null && track.artworkResId != R.drawable.bg_cover_horizon -> {
+                val resolvedResId = safeDrawableResId(track.artworkResId, R.drawable.bg_cover_midnight)
                 Image(
                     painter = painterResource(id = resolvedResId),
                     contentDescription = track.title,
@@ -1588,6 +1599,122 @@ fun OneCraftMiniPlayerBar(
                                 .background(MaterialTheme.colorScheme.onSurface)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * YouTube-style persistent floating corner video miniplayer (14.dp rounded dark card docked bottom-right
+ * above the navigation bar across Home, Docs, Explore, Library, and History).
+ */
+@Composable
+fun FloatingVideoMiniplayer(
+    playbackState: PlaybackUiState,
+    onExpand: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val track = playbackState.currentTrack ?: return
+    val duration = playbackState.durationMs.coerceAtLeast(1L)
+    val progress = (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val shape = RoundedCornerShape(14.dp)
+
+    Surface(
+        onClick = onExpand,
+        shape = shape,
+        color = Color(0xFF141414),
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = modifier
+            .width(196.dp)
+            .height(112.dp)
+            .testTag("floating_video_miniplayer")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            TrackArtwork(
+                track = track,
+                cornerRadius = 14.dp,
+                decodeSizePx = 384,
+                showVideoBadge = false,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.45f),
+                            0.45f to Color.Black.copy(alpha = 0.15f),
+                            1.0f to Color.Black.copy(alpha = 0.78f)
+                        )
+                    )
+            )
+            // Top-right close button
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(32.dp)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .testTag("floating_video_miniplayer_close")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close miniplayer",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            // Center play/pause button
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.60f))
+                    .clickable(onClick = onTogglePlayPause)
+                    .testTag("floating_video_miniplayer_play_pause"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            // Bottom title + progress strip
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+            ) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.22f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(3.dp)
+                            .background(Color(0xFFFF0033))
+                    )
                 }
             }
         }

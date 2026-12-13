@@ -28,6 +28,9 @@ interface OneCraftDao {
     @Query("UPDATE track_records SET playCount = playCount + 1, lastPlayedAt = :timestamp WHERE trackId = :trackId")
     suspend fun incrementPlayCount(trackId: String, timestamp: Long = System.currentTimeMillis())
 
+    @Query("UPDATE track_records SET playCount = 0, lastPlayedAt = 0")
+    suspend fun clearAllWatchHistory()
+
     @Query("UPDATE track_records SET source = :source, uriString = :uriString WHERE trackId = :trackId")
     suspend fun updateTrackSource(trackId: String, source: String, uriString: String)
 

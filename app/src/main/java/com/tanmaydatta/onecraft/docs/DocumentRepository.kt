@@ -64,36 +64,56 @@ class DocumentRepository(
         val existingByUri = existing.associateBy { it.uriString }
         val discovered = mutableListOf<Pair<String?, DocumentRecordEntity>>()
 
-        // 1. Scan OneCraft app Documents directories (always readable without permissions)
-        val candidateDirs = listOfNotNull(
-            File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "OneCraft"),
-            context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
-            File(context.filesDir, "documents")
-        )
+        // 1. Scan OneCraft app Documents directories + public external storage folders (Download, Documents, OneCraft, etc.)
+        val publicRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        val candidateDirs = buildList {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?.let {
+                add(File(it, "OneCraft"))
+                add(it)
+            }
+            add(File(context.filesDir, "documents"))
+            if (publicRoot != null && publicRoot.exists() && publicRoot.canRead()) {
+                add(File(publicRoot, Environment.DIRECTORY_DOWNLOADS))
+                add(File(publicRoot, "Downloads"))
+                add(File(publicRoot, Environment.DIRECTORY_DOCUMENTS))
+                add(File(publicRoot, "OneCraft"))
+                add(File(publicRoot, "WhatsApp/Media/WhatsApp Documents"))
+                add(File(publicRoot, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents"))
+                add(File(publicRoot, "Telegram/Telegram Documents"))
+            }
+        }.distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+
+        var fsCount = 0
         candidateDirs.forEach { dir ->
-            if (dir.exists()) {
-                dir.walkTopDown()
-                    .filter { it.isFile && isSupportedExtension(it.extension) }
-                    .forEach { file ->
-                        val canonical = runCatching { file.canonicalPath }.getOrNull() ?: file.absolutePath
-                        val uriStr = Uri.fromFile(file).toString()
-                        val ext = file.extension.lowercase(Locale.US)
-                        val prev = existingByUri[uriStr]
-                        discovered += canonical to DocumentRecordEntity(
-                            uriString = uriStr,
-                            displayName = file.name,
-                            extension = ext,
-                            category = categoryForExtension(ext),
-                            mimeType = mimeForExtension(ext),
-                            sizeBytes = file.length(),
-                            modifiedAtMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
-                            parentFolder = file.parentFile?.name ?: "OneCraft",
-                            isFavorite = prev?.isFavorite ?: false,
-                            isTrashed = prev?.isTrashed ?: false,
-                            trashedAtMs = prev?.trashedAtMs ?: 0L,
-                            lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
-                        )
-                    }
+            if (dir.exists() && dir.canRead() && fsCount < 800) {
+                runCatching {
+                    dir.walkTopDown()
+                        .maxDepth(5)
+                        .onEnter { sub -> !sub.name.startsWith(".") && sub.name != "Android" || sub == dir }
+                        .filter { it.isFile && it.canRead() && isSupportedExtension(it.extension) }
+                        .forEach { file ->
+                            if (fsCount >= 800) return@forEach
+                            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: file.absolutePath
+                            val uriStr = Uri.fromFile(file).toString()
+                            val ext = file.extension.lowercase(Locale.US)
+                            val prev = existingByUri[uriStr]
+                            discovered += canonical to DocumentRecordEntity(
+                                uriString = uriStr,
+                                displayName = file.name,
+                                extension = ext,
+                                category = categoryForExtension(ext),
+                                mimeType = mimeForExtension(ext),
+                                sizeBytes = file.length(),
+                                modifiedAtMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
+                                parentFolder = file.parentFile?.name ?: "OneCraft",
+                                isFavorite = prev?.isFavorite ?: false,
+                                isTrashed = prev?.isTrashed ?: false,
+                                trashedAtMs = prev?.trashedAtMs ?: 0L,
+                                lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
+                            )
+                            fsCount++
+                        }
+                }
             }
         }
 
@@ -127,7 +147,7 @@ class DocumentRepository(
                 val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
 
                 var safetyCount = 0
-                while (cursor.moveToNext() && safetyCount < 450) {
+                while (cursor.moveToNext() && safetyCount < 800) {
                     val id = if (idCol >= 0) cursor.getLong(idCol) else continue
                     val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
                     val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
@@ -400,6 +420,9 @@ class DocumentRepository(
         private val SUPPORTED_EXTENSIONS = setOf(
             "pdf", "docx", "doc", "rtf", "xlsx", "xls", "csv", "tsv", "pptx", "ppt", "txt", "md", "lrc"
         )
+
+        fun hasAllFilesAccess(): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
 
         fun isSupportedExtension(ext: String): Boolean =
             ext.lowercase(Locale.US) in SUPPORTED_EXTENSIONS

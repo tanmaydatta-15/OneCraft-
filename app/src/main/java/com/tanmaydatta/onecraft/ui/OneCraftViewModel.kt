@@ -51,7 +51,6 @@ import com.tanmaydatta.onecraft.data.model.PlaylistUi
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.data.repository.ArtistArtworkManager
 import com.tanmaydatta.onecraft.data.repository.OneCraftRepository
-import com.tanmaydatta.onecraft.data.repository.MediaCatalogSeed
 import com.tanmaydatta.onecraft.downloader.MediaDownloadManager
 import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.metadata.EditableAudioTags
@@ -181,7 +180,9 @@ data class OneCraftAppUiState(
     val showBrowserDownloaderScreen: Boolean = false,
     val browserDownloaderInitialUrl: String = "https://m.youtube.com",
     val showDownloadWalkthroughDialog: Boolean = false,
-    val inlineDownloadSheetUrl: String? = null
+    val inlineDownloadSheetUrl: String? = null,
+    val showHistoryScreen: Boolean = false,
+    val showDownloadsScreen: Boolean = false
 )
 
 class OneCraftViewModel(application: Application) : AndroidViewModel(application) {
@@ -204,7 +205,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     val playbackController = PlaybackController(
         context = application,
         onTrackStarted = { trackId ->
-            viewModelScope.launch { repository.recordPlay(trackId) }
+            if (!settings.value.watchHistoryPaused && !settings.value.downloadIncognitoMode) {
+                viewModelScope.launch { repository.recordPlay(trackId) }
+            }
         },
         onQueueEnded = {
             handleQueueEndedAutoPlay()
@@ -309,7 +312,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     val isEngineReady: StateFlow<Boolean> = OneCraftApplication.isEngineReady
 
-    val trendingArtists: List<ArtistChartItem> = MediaCatalogSeed.trendingArtists
+    val trendingArtists: List<ArtistChartItem> = emptyList()
 
     val filteredCharts: StateFlow<List<MediaTrack>> = combine(
         allTracks,
@@ -2757,10 +2760,50 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         playbackController.setPlaybackPitch(pitch)
     }
 
+    fun openHistory(open: Boolean) {
+        _uiState.update { it.copy(showHistoryScreen = open) }
+    }
+
+    fun openDownloadsManager(open: Boolean) {
+        _uiState.update { it.copy(showDownloadsScreen = open) }
+    }
+
+    fun setWatchHistoryPaused(paused: Boolean) {
+        viewModelScope.launch { preferences.setWatchHistoryPaused(paused) }
+        showStatus(if (paused) "Watch history paused" else "Watch history resumed")
+    }
+
+    fun clearWatchHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                db.oneCraftDao().clearAllWatchHistory()
+            }
+            showStatus("Watch history cleared")
+        }
+    }
+
+    fun setBrowserSearchEngine(engine: String) {
+        viewModelScope.launch { preferences.setBrowserSearchEngine(engine) }
+    }
+
+    fun setBrowserAddressBarBottom(bottom: Boolean) {
+        viewModelScope.launch { preferences.setBrowserAddressBarBottom(bottom) }
+    }
+
+    fun setAskWhereToSaveDownloads(ask: Boolean) {
+        viewModelScope.launch { preferences.setAskWhereToSaveDownloads(ask) }
+    }
+
+    fun setPdfEInkMode(enabled: Boolean) {
+        viewModelScope.launch { preferences.setPdfEInkMode(enabled) }
+    }
+
     fun openTopSheet(type: OneCraftTopSheetType?) {
         when (type) {
             OneCraftTopSheetType.CODECS -> _uiState.update { it.copy(showDeviceInfoDialog = true, activeTopSheet = null) }
             OneCraftTopSheetType.DOWNLOAD -> _uiState.update { it.copy(downloadSheetUrl = "", activeTopSheet = null) }
+            OneCraftTopSheetType.HISTORY -> _uiState.update { it.copy(showHistoryScreen = true, activeTopSheet = null) }
+            OneCraftTopSheetType.DOWNLOADS_QUEUE -> _uiState.update { it.copy(showDownloadsScreen = true, activeTopSheet = null) }
             else -> _uiState.update { it.copy(activeTopSheet = type) }
         }
     }

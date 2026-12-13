@@ -360,8 +360,8 @@ fun PlaylistEditorSheet(
                             ) {
                                 val fallbackArt = safeDrawableResId(
                                     track.artworkResId,
-                                    if (track.mediaType == MediaType.VIDEO) R.drawable.img_cover_horizon_1794995219984
-                                    else R.drawable.img_cover_midnight_1794995218900
+                                    if (track.mediaType == MediaType.VIDEO) R.drawable.bg_cover_horizon
+                                    else R.drawable.bg_cover_midnight
                                 )
                                 Box(
                                     modifier = Modifier

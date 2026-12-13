@@ -1208,26 +1208,64 @@ fun VideoPlayerScreen(
                         .navigationBarsPadding(),
                     contentPadding = PaddingValues(bottom = 32.dp)
                 ) {
-                    // 2-Line Bold Video Title + Creator Row
+                    // 2-Line Bold Video Title + Single-line Metadata + Channel Row with Subscribe/Bell Pill
                     item(key = "watch_meta") {
+                        var isSubscribed by remember(track.artist) { mutableStateOf(false) }
+                        var isDisliked by remember(track.id) { mutableStateOf(false) }
+                        val handleText = remember(track.artist) {
+                            "@" + cleanArtistLabel(track).replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "OneCraft" }
+                        }
+                        val watchDate = remember(track.dateAdded) {
+                            if (track.dateAdded > 0L) {
+                                java.text.SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+                                    .format(java.util.Date(track.dateAdded))
+                            } else "Offline"
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = track.title,
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 19.sp,
-                                    lineHeight = 24.sp
+                                    fontSize = 18.sp,
+                                    lineHeight = 23.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = Color(0xFFF1F1F1),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("video_player_title")
+                                modifier = Modifier
+                                    .clickable { showDescriptionSheet = true }
+                                    .testTag("video_player_title")
                             )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDescriptionSheet = true }
+                                    .testTag("video_player_more_meta_row"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$handleText • ${if (track.playCount > 0) "${track.playCount} views" else qualityLabel} • $watchDate ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFAAAAAA),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "...more",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF1F1F1)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1236,7 +1274,7 @@ fun VideoPlayerScreen(
                             ) {
                                 SmartSourceAvatar(
                                     track = track,
-                                    smartMetadata = currentSmartMetadata,
+                                    smartMetadata = null, // Lock real channel avatar from Wikipedia overwrites
                                     size = 36.dp,
                                     darkSurface = true
                                 )
@@ -1245,35 +1283,107 @@ fun VideoPlayerScreen(
                                         text = cleanArtistLabel(track),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
+                                        color = Color(0xFFF1F1F1),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "$qualityLabel • $codecBitrateLabel • ${track.source.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                        text = "$qualityLabel • $codecBitrateLabel",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFFAAAAAA),
                                         maxLines = 1
                                     )
                                 }
+                                Surface(
+                                    onClick = {
+                                        isSubscribed = !isSubscribed
+                                        statusHudLabel = if (isSubscribed) "Followed ${cleanArtistLabel(track)} locally" else "Unfollowed"
+                                    },
+                                    shape = CircleShape,
+                                    color = if (isSubscribed) Color(0xFF272727) else Color(0xFFF1F1F1),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .testTag("video_channel_subscribe_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isSubscribed) "Subscribed" else "Subscribe",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSubscribed) Color.White else Color.Black
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Horizontal Action Pills (Download, Audio Mode, Save to Playlist, Share, Loop, Like)
+                    // Horizontal Action Pills (Like | Dislike, Download, Audio Mode, Share, ✦ Summarise / Chapters, •••)
                     item(key = "watch_actions") {
+                        var disliked by remember(track.id) { mutableStateOf(false) }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            item("act_like") {
-                                YouTubeActionPill(
-                                    icon = if (track.isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                                    label = if (track.isLiked) "Liked" else "Like",
-                                    highlighted = track.isLiked,
-                                    onClick = { onToggleLike(track) },
-                                    testTag = "video_action_like"
-                                )
+                            item("act_like_dislike") {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFF272727),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clickable {
+                                                    disliked = false
+                                                    onToggleLike(track)
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                                .testTag("video_action_like"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (track.isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
+                                                contentDescription = "Like",
+                                                tint = if (track.isLiked) Color(0xFF3EA6FF) else Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (track.isLiked) "Liked" else "Like",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(18.dp)
+                                                .background(Color.White.copy(alpha = 0.18f))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clickable {
+                                                    disliked = !disliked
+                                                    if (disliked && track.isLiked) onToggleLike(track)
+                                                }
+                                                .padding(horizontal = 11.dp, vertical = 8.dp)
+                                                .testTag("video_action_dislike"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (disliked) "👎" else "Dislike",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (disliked) Color(0xFFFF6B6B) else Color(0xFFCCCCCC)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             item("act_download") {
                                 YouTubeActionPill(
@@ -1291,14 +1401,6 @@ fun VideoPlayerScreen(
                                     testTag = "video_action_audio_mode"
                                 )
                             }
-                            item("act_save") {
-                                YouTubeActionPill(
-                                    icon = Icons.Rounded.BookmarkBorder,
-                                    label = "Save to Playlist",
-                                    onClick = { onAddToPlaylist(track) },
-                                    testTag = "video_action_save"
-                                )
-                            }
                             item("act_share") {
                                 YouTubeActionPill(
                                     icon = Icons.Rounded.Share,
@@ -1307,15 +1409,43 @@ fun VideoPlayerScreen(
                                     testTag = "video_action_share"
                                 )
                             }
-                            item("act_loop") {
+                            item("act_summarise") {
+                                Surface(
+                                    onClick = { showDescriptionSheet = true },
+                                    shape = CircleShape,
+                                    color = Color(0xFF272727),
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .testTag("video_action_summarise")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "✦ Summarise / Chapters",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF8AB4F8)
+                                        )
+                                    }
+                                }
+                            }
+                            item("act_save") {
+                                YouTubeActionPill(
+                                    icon = Icons.Rounded.BookmarkBorder,
+                                    label = "Save",
+                                    onClick = { onAddToPlaylist(track) },
+                                    testTag = "video_action_save"
+                                )
+                            }
+                            item("act_more") {
                                 YouTubeActionPill(
                                     icon = if (loopVideo) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                    label = if (loopVideo) "Looping" else "Loop",
+                                    label = if (loopVideo) "Looping" else "•••",
                                     highlighted = loopVideo,
-                                    onClick = {
-                                        onSetRepeatMode(if (loopVideo) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE)
-                                        statusHudLabel = if (loopVideo) "Loop off" else "Loop on"
-                                    },
+                                    onClick = { settingsPage = VideoSettingsSheetPage.MAIN },
                                     testTag = "video_action_loop"
                                 )
                             }
@@ -1323,7 +1453,68 @@ fun VideoPlayerScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
-                    // Expandable About • Wikipedia & Info Card (#161616)
+                    // Dark #1E1E1E (14.dp radius) Notes & Comments Preview Card with swipeable dots
+                    item(key = "watch_notes_comments_preview") {
+                        var previewPage by remember(track.id) { mutableStateOf(0) }
+                        val previewPages = remember(activeChapter, chapters.size, qualityLabel, codecBitrateLabel, track.comment) {
+                            listOf(
+                                "Chapters (${chapters.size})" to "${activeChapter.title} (${formatDuration(activeChapter.startMs)}) • Tap to jump or summarise offline",
+                                "Notes & Comments" to (track.comment.ifBlank { "Offline local playback • $qualityLabel $codecBitrateLabel • Tap to open transcript & summary." })
+                            )
+                        }
+                        Surface(
+                            onClick = { showDescriptionSheet = true },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF1E1E1E),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .testTag("video_description_preview_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = previewPages[previewPage].first,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFF1F1F1),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        previewPages.indices.forEach { dotIdx ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(if (dotIdx == previewPage) 7.dp else 5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (dotIdx == previewPage) Color.White
+                                                        else Color.White.copy(alpha = 0.35f)
+                                                    )
+                                                    .clickable { previewPage = dotIdx }
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = previewPages[previewPage].second,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFCCCCCC),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Collapsible Wikipedia & Info Card with "Hide Info Card"
                     item(key = "watch_wikipedia_info") {
                         VideoWikipediaKnowledgeCard(
                             track = track,
@@ -1344,63 +1535,17 @@ fun VideoPlayerScreen(
                                 statusHudLabel = "Refreshing Wikipedia info..."
                             }
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    // Expandable Description & Chapters Preview Card (#161616)
-                    item(key = "watch_description_preview") {
-                        Surface(
-                            onClick = { showDescriptionSheet = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = YouTubeDescriptionBg,
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .testTag("video_description_preview_card")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Chapters & Transcript",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "Expand",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF3EA6FF),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Text(
-                                    text = "${activeChapter.title} (${formatDuration(activeChapter.startMs)}) • ${chapters.size} chapters • $qualityLabel $codecBitrateLabel",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFCCCCCC),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(18.dp))
-                    }
-
-                    // Up Next Videos Shelf
+                    // Up Next Videos Shelf (High contrast #F1F1F1 / #AAAAAA on #0F0F0F)
                     if (otherVideos.isNotEmpty()) {
                         item(key = "watch_up_next_header") {
                             Text(
                                 text = "Up Next",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = Color(0xFFF1F1F1),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                             )
                         }
@@ -1425,7 +1570,7 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Expandable Dark Bottom Sheet: Metrics + Clickable Chapters + Carousel + Synced Transcript
+        // Expandable Dark Bottom Sheet (#181818): Stat Cards, Description, Offline Summary, Chapters & Transcript
         if (showDescriptionSheet) {
             VideoDescriptionChaptersSheet(
                 track = track,
@@ -1438,6 +1583,9 @@ fun VideoPlayerScreen(
                 onSeekTo = { targetMs ->
                     onSeekTo(targetMs)
                     statusHudLabel = "Jumped to ${formatDuration(targetMs)}"
+                },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },
                 onDismiss = { showDescriptionSheet = false }
             )
