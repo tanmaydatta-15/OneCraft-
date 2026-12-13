@@ -1,18 +1,11 @@
-//! OneCraft Rust Note & Summarization Engine (`note_engine.rs`)
-//! - Offline scientific math solver (`eval_math_expression`, `solve_math_line`) for NoteCraft
-//! - Offline extractive text & video transcript summarizer (`summarize_text_offline`) for
-//!   the YouTube-style `"✦ Summarise the video"` sheet & NoteCraft digests
+//! OneCraft Rust Notes & Knowledge Engine (`onecraft-notes`)
+//! - Offline scientific math parser & multi-line markdown equation solver
+//! - Offline extractive TF sentence summarizer (zero cloud calls)
+//! - Hashtag extractor, checklist progress calculator, and salted SHA-256 PIN lock verifier
 
-use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct SummaryResult {
-    pub headline: String,
-    pub bullets: Vec<String>,
-    pub keywords: Vec<String>,
-    pub sentence_count: usize,
-}
+use onecraft_types::SummaryResult;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Evaluate a mathematical expression supporting `+`, `-`, `*`, `/`, `^`, `%`, parentheses,
 /// `pi`, `e`, and functions (`sqrt`, `sin`, `cos`, `tan`, `abs`, `log`, `ln`).
@@ -37,26 +30,39 @@ pub fn eval_math_expression(input: &str) -> Result<f64, String> {
     Ok(val)
 }
 
-/// Automatically solve lines ending with `=` such as `"25 * 4 + sqrt(81) ="`.
+/// Automatically solve a single line ending with `=` such as `"Total: 25 * 4 + sqrt(81) ="`.
 pub fn solve_math_line(line: &str) -> Option<String> {
     let trimmed = line.trim();
     if !trimmed.ends_with('=') {
         return None;
     }
-    let expr = trimmed.trim_end_matches('=').trim();
+    let without_eq = trimmed.trim_end_matches('=').trim();
+    if without_eq.is_empty() {
+        return None;
+    }
+    let (prefix, expr) = match without_eq.rfind(':') {
+        Some(idx) => (&without_eq[..=idx], without_eq[idx + 1..].trim()),
+        None => ("", without_eq),
+    };
     if expr.is_empty() {
         return None;
     }
     let value = eval_math_expression(expr).ok()?;
-    let formatted = if (value - value.round()).abs() < 1e-9 && value.abs() < 1e12 {
-        format!("{}", value.round() as i64)
+    let formatted = format_number(value);
+    if prefix.is_empty() {
+        Some(format!("{expr} = {formatted}"))
     } else {
-        format!("{:.4}", value)
-            .trim_end_matches('0')
-            .trim_end_matches('.')
-            .to_string()
-    };
-    Some(format!("{} = {}", expr, formatted))
+        Some(format!("{prefix} {expr} = {formatted}"))
+    }
+}
+
+/// Solve all math lines ending in `=` inside a multi-line note.
+pub fn solve_math_lines_in_text(markdown: &str) -> String {
+    markdown
+        .lines()
+        .map(|line| solve_math_line(line).unwrap_or_else(|| line.to_string()))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Offline extractive summarizer using normalized TF sentence scoring with positional boost.
@@ -64,15 +70,15 @@ pub fn solve_math_line(line: &str) -> Option<String> {
 pub fn summarize_text_offline(text: &str, max_bullets: usize) -> SummaryResult {
     let limit = max_bullets.clamp(1, 6);
     let stop_words: HashSet<&str> = [
-        "the", "and", "for", "that", "this", "with", "from", "have", "were", "been",
-        "are", "was", "will", "your", "about", "into", "their", "there", "what", "when",
-        "which", "would", "could", "should", "they", "them", "then", "than", "also", "just",
-        "very", "more", "most", "some", "such", "only", "over", "each", "like", "here",
+        "the", "and", "for", "that", "this", "with", "from", "have", "were", "been", "are", "was",
+        "will", "your", "about", "into", "their", "there", "what", "when", "which", "would",
+        "could", "should", "they", "them", "then", "than", "also", "just", "very", "more", "most",
+        "some", "such", "only", "over", "each", "like", "here",
     ]
     .into_iter()
     .collect();
 
-    let sentences: Vec<String> = split_sentences(text);
+    let sentences = split_sentences(text);
     if sentences.is_empty() {
         return SummaryResult {
             headline: "No transcript or notes available yet.".to_string(),
@@ -140,13 +146,84 @@ pub fn summarize_text_offline(text: &str, max_bullets: usize) -> SummaryResult {
     }
 }
 
+/// Extract normalized unique `#tags` from a NoteCraft document.
+pub fn extract_note_tags(text: &str) -> Vec<String> {
+    let mut tags = BTreeSet::new();
+    for token in text.split_whitespace() {
+        if let Some(stripped) = token.strip_prefix('#') {
+            let clean: String = stripped
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .collect();
+            if clean.len() >= 2 {
+                tags.insert(clean.to_ascii_lowercase());
+            }
+        }
+    }
+    tags.into_iter().collect()
+}
+
+/// Compute `(completed, total)` markdown/NoteCraft checklist counts (`- [x]` / `- [ ]`).
+pub fn compute_checklist_progress(text: &str) -> (usize, usize) {
+    let mut done = 0usize;
+    let mut total = 0usize;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with("- [x]") || t.starts_with("- [X]") || t.starts_with("[x]") || t.starts_with("[X]") {
+            done += 1;
+            total += 1;
+        } else if t.starts_with("- [ ]") || t.starts_with("[ ]") {
+            total += 1;
+        }
+    }
+    (done, total)
+}
+
+/// Compute a salted SHA-256 hex digest for offline NoteCraft section PIN locks.
+pub fn hash_pin_salted(pin: &str, salt: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(salt.as_bytes());
+    hasher.update(b":");
+    hasher.update(pin.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Constant-time-style verification of a salted NoteCraft section PIN.
+pub fn verify_pin_salted(pin: &str, salt: &str, expected_hex: &str) -> bool {
+    let computed = hash_pin_salted(pin, salt);
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if computed.len() != expected.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (a, b) in computed.bytes().zip(expected.bytes()) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
+fn format_number(value: f64) -> String {
+    if (value - value.round()).abs() < 1e-9 && value.abs() < 1e12 {
+        format!("{}", value.round() as i64)
+    } else {
+        format!("{value:.4}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
+    }
+}
+
 fn split_sentences(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     for ch in text.chars() {
         if ch == '\n' {
             let trimmed = current.trim();
-            if trimmed.len() >= 12 {
+            if trimmed.len() >= 10 {
                 out.push(trimmed.to_string());
             }
             current.clear();
@@ -154,7 +231,7 @@ fn split_sentences(text: &str) -> Vec<String> {
             current.push(ch);
             if matches!(ch, '.' | '!' | '?') {
                 let trimmed = current.trim();
-                if trimmed.len() >= 12 {
+                if trimmed.len() >= 10 {
                     out.push(trimmed.to_string());
                 }
                 current.clear();
@@ -215,7 +292,10 @@ fn tokenize_math(s: &str) -> Result<Vec<MathTok>, String> {
             while i < chars.len() && chars[i].is_ascii_alphanumeric() {
                 i += 1;
             }
-            let ident: String = chars[start..i].iter().collect::<String>().to_ascii_lowercase();
+            let ident: String = chars[start..i]
+                .iter()
+                .collect::<String>()
+                .to_ascii_lowercase();
             out.push(MathTok::Ident(ident));
         } else {
             match c {
@@ -227,7 +307,7 @@ fn tokenize_math(s: &str) -> Result<Vec<MathTok>, String> {
                 '%' => out.push(MathTok::Percent),
                 '(' => out.push(MathTok::LParen),
                 ')' => out.push(MathTok::RParen),
-                _ => return Err(format!("Unsupported symbol '{}'", c)),
+                _ => return Err(format!("Unsupported symbol '{c}'")),
             }
             i += 1;
         }
@@ -337,10 +417,10 @@ fn parse_primary(tokens: &[MathTok], pos: &mut usize) -> Result<f64, String> {
                             "tan" => Ok(arg.to_radians().tan()),
                             "log" | "log10" => Ok(arg.log10()),
                             "ln" => Ok(arg.ln()),
-                            _ => Err(format!("Unknown function '{}'", fn_name)),
+                            _ => Err(format!("Unknown function '{fn_name}'")),
                         }
                     } else {
-                        Err(format!("Unknown identifier '{}'", fn_name))
+                        Err(format!("Unknown identifier '{fn_name}'"))
                     }
                 }
             }
@@ -362,13 +442,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_math_solver() {
-        assert_eq!(eval_math_expression("2 + 3 * 4").unwrap(), 14.0);
-        assert_eq!(solve_math_line("25 * 4 + sqrt(81) =").unwrap(), "25 * 4 + sqrt(81) = 109");
+    fn math_solver_handles_expressions_and_prefixed_lines() {
+        assert_eq!(eval_math_expression("2 + 3 * 4^2").unwrap(), 50.0);
+        assert_eq!(
+            solve_math_line("Total: 15 * 4 =").unwrap(),
+            "Total: 15 * 4 = 60"
+        );
+        assert_eq!(
+            solve_math_lines_in_text("Budget\n25 * 4 + sqrt(81) ="),
+            "Budget\n25 * 4 + sqrt(81) = 109"
+        );
     }
 
     #[test]
-    fn test_offline_summarizer() {
+    fn offline_summarizer_tags_checklists_and_pin_lock() {
         let sample = "OneCraft plays local 4K AV1 and HEVC videos with hardware decoding. \
                       The built-in Chrome-style browser sniffs media streams without tracking. \
                       Offline PDF tools let you annotate, sign, and OCR documents without cloud accounts. \
@@ -377,5 +464,17 @@ mod tests {
         assert_eq!(res.bullets.len(), 2);
         assert!(!res.keywords.is_empty());
         assert_eq!(res.sentence_count, 4);
+
+        assert_eq!(
+            extract_note_tags("Plan #RustCore and #Offline_Docs #rustcore"),
+            vec!["offline_docs", "rustcore"]
+        );
+        assert_eq!(
+            compute_checklist_progress("- [x] Build Rust crates\n- [ ] Ship APK"),
+            (1, 2)
+        );
+        let digest = hash_pin_salted("4829", "onecraft-salt");
+        assert!(verify_pin_salted("4829", "onecraft-salt", &digest));
+        assert!(!verify_pin_salted("0000", "onecraft-salt", &digest));
     }
 }

@@ -1,0 +1,10 @@
+[package]
+name = "onecraft-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust offline document vault deduplicator, extension/MIME classifier, recycle-bin expiry, and storage formatter"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }

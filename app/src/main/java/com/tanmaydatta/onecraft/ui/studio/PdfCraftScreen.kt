@@ -174,28 +174,8 @@ private val PdfCanvasBackdrop = Color(0xFF4A4A4A)
 /**
  * Parses 1-based user page range strings such as "1, 3-5, 2" into sorted 0-based page indices.
  */
-fun parsePageRange(input: String, totalPages: Int): List<Int> {
-    if (totalPages <= 0) return emptyList()
-    val result = sortedSetOf<Int>()
-    input.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { token ->
-        if (token.contains("-")) {
-            val parts = token.split("-")
-            if (parts.size == 2) {
-                val a = parts[0].trim().toIntOrNull()
-                val b = parts[1].trim().toIntOrNull()
-                if (a != null && b != null) {
-                    val start = minOf(a, b).coerceIn(1, totalPages)
-                    val end = maxOf(a, b).coerceIn(1, totalPages)
-                    for (p in start..end) result.add(p - 1)
-                }
-            }
-        } else {
-            val p = token.toIntOrNull()
-            if (p != null && p in 1..totalPages) result.add(p - 1)
-        }
-    }
-    return result.toList()
-}
+fun parsePageRange(input: String, totalPages: Int): List<Int> =
+    com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge.parsePageRanges(input, totalPages)
 
 private enum class PdfSubMode(val title: String) {
     VIEW(""),

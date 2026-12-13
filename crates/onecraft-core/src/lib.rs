@@ -1,40 +1,99 @@
-//! OneCraft Rust Native Core (`onecraft-core` v3.2.0)
-//! Consolidated into 4 unit-tested offline domain engines:
-//! - `pdf_engine`: Bates numbering, page ranges, duplex interleaving, LCS diff, QR matrix
-//! - `office_engine`: GridCraft formulas, DeckCraft non-overlapping PPTX geometry, WYSIWYG stats
-//! - `note_engine`: Scientific math solver, offline extractive text & transcript summarizer
-//! - `media_engine`: Magic-byte validation, SHA-256, title cleaner, LRC/Romanizer, Tone Pad DSP, downloader planner
+//! OneCraft Unified Rust Core & Android JNI Bridge (`onecraft-core` -> `libonecraft_core.so`)
+//!
+//! Architecture modeled after `pdfcraft-android`:
+//! All domain logic lives in modular pure-Rust workspace crates under `crates/`,
+//! while Kotlin + Jetpack Compose under `app/` serves as the thin Android UI & OS adapter shell.
 
-pub mod media_engine;
-pub mod note_engine;
-pub mod office_engine;
-pub mod pdf_engine;
+pub use onecraft_browser;
+pub use onecraft_media;
+pub use onecraft_notes;
+pub use onecraft_office;
+pub use onecraft_pdf;
+pub use onecraft_storage;
+pub use onecraft_types;
 
 use jni::objects::{JByteArray, JClass, JFloatArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jshort, jstring};
+use jni::sys::{jboolean, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jshort, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
+use onecraft_types::{CrateModuleInfo, DocumentDedupKey, MediaSearchItem};
 use std::collections::HashMap;
 
-fn get_string(env: &mut JNIEnv, input: JString) -> String {
-    env.get_string(&input)
-        .map(|s| s.into())
-        .unwrap_or_default()
+pub const CORE_VERSION: &str = "onecraft-core v4.0.0 (Rust Multi-Crate Workspace)";
+
+/// Return the inventory of all 8 workspace crates powering OneCraft.
+pub fn workspace_modules() -> Vec<CrateModuleInfo> {
+    vec![
+        CrateModuleInfo {
+            id: "onecraft-types".to_string(),
+            crate_name: "onecraft_types".to_string(),
+            path: "crates/onecraft-types".to_string(),
+            summary: "Shared Domain Models, IPC DTOs & Error Types".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-pdf".to_string(),
+            crate_name: "onecraft_pdf".to_string(),
+            path: "crates/onecraft-pdf".to_string(),
+            summary: "Pure-Rust PDF Parser/Writer, Bates, Ranges, Duplex, Diff, Redaction & QR".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-office".to_string(),
+            crate_name: "onecraft_office".to_string(),
+            path: "crates/onecraft-office".to_string(),
+            summary: "WordCraft DOCX XML, GridCraft Formulas/CSV & DeckCraft PPTX EMU".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-notes".to_string(),
+            crate_name: "onecraft_notes".to_string(),
+            path: "crates/onecraft-notes".to_string(),
+            summary: "Scientific Math Solver, Extractive Summarizer, Tags & PIN Lock".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-media".to_string(),
+            crate_name: "onecraft_media".to_string(),
+            path: "crates/onecraft-media".to_string(),
+            summary: "Magic Bytes, Fuzzy Search, Title Cleaner, LRC/Romanizer, DSP & Codecs".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-browser".to_string(),
+            crate_name: "onecraft_browser".to_string(),
+            path: "crates/onecraft-browser".to_string(),
+            summary: "Omnibox URL Normalizer, Media Sniffer, Tracker Filter & Chunk Planner".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-storage".to_string(),
+            crate_name: "onecraft_storage".to_string(),
+            path: "crates/onecraft-storage".to_string(),
+            summary: "Canonical Document Deduplicator, MIME Classifier & Vault Expiry".to_string(),
+        },
+        CrateModuleInfo {
+            id: "onecraft-core".to_string(),
+            crate_name: "onecraft_core".to_string(),
+            path: "crates/onecraft-core".to_string(),
+            summary: "Unified Android JNI Bridge (libonecraft_core.so)".to_string(),
+        },
+    ]
 }
 
-fn new_jstring(env: &mut JNIEnv, value: &str) -> jstring {
-    env.new_string(value)
-        .map(|s| s.into_raw())
+fn read_jstring(env: &mut JNIEnv, s: JString) -> String {
+    env.get_string(&s).map(|v| v.into()).unwrap_or_default()
+}
+
+fn to_jstring(env: &JNIEnv, s: &str) -> jstring {
+    env.new_string(s)
+        .map(|v| v.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
+
+// ============================================================================
+// 0. Core Metadata & Workspace Inventory
+// ============================================================================
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeCoreVersion(
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    env.new_string("onecraft-core v3.2.0 (Rust Native)")
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    to_jstring(&env, CORE_VERSION)
 }
 
 #[no_mangle]
@@ -42,38 +101,41 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let json = r#"["pdf_engine","office_engine","note_engine","media_engine"]"#;
-    env.new_string(json)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    let json = serde_json::to_string(&workspace_modules()).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
 }
+
+// ============================================================================
+// 1. Media Core (`onecraft-media`)
+// ============================================================================
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeValidateMediaMagic(
     mut env: JNIEnv,
     _class: JClass,
-    _file_name: JString,
+    file_name: JString,
     header: JByteArray,
     size_bytes: jlong,
     duration_ms: jlong,
 ) -> jboolean {
-    if size_bytes < 100 * 1024 || (duration_ms > 0 && duration_ms < 2000) {
-        return 0;
-    }
+    let name = read_jstring(&mut env, file_name);
     let bytes = env.convert_byte_array(header).unwrap_or_default();
-    let res = media_engine::inspect_magic_bytes(&bytes);
-    if res.is_valid_media { 1 } else { 0 }
+    if onecraft_media::validate_media_candidate(&name, &bytes, size_bytes, duration_ms) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeDetectMagicContainer(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     header: JByteArray,
 ) -> jstring {
     let bytes = env.convert_byte_array(header).unwrap_or_default();
-    let res = media_engine::inspect_magic_bytes(&bytes);
-    new_jstring(&mut env, &res.format)
+    let format = onecraft_media::detect_magic_container(&bytes);
+    to_jstring(&env, &format)
 }
 
 #[no_mangle]
@@ -82,20 +144,20 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     _class: JClass,
     raw: JString,
 ) -> jstring {
-    let s = get_string(&mut env, raw);
-    let out = media_engine::sanitize_filename(&s, 120);
-    new_jstring(&mut env, &out)
+    let input = read_jstring(&mut env, raw);
+    let cleaned = onecraft_media::sanitize_filename(&input, 120);
+    to_jstring(&env, &cleaned)
 }
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeSha256Hex(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     bytes: JByteArray,
 ) -> jstring {
-    let data = env.convert_byte_array(bytes).unwrap_or_default();
-    let hex = media_engine::sha256_hex(&data);
-    new_jstring(&mut env, &hex)
+    let raw = env.convert_byte_array(bytes).unwrap_or_default();
+    let hex = onecraft_media::sha256_hex(&raw);
+    to_jstring(&env, &hex)
 }
 
 #[no_mangle]
@@ -105,10 +167,28 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     bytes: JByteArray,
     expected_hex: JString,
 ) -> jboolean {
-    let data = env.convert_byte_array(bytes).unwrap_or_default();
-    let expected = get_string(&mut env, expected_hex);
-    let actual = media_engine::sha256_hex(&data);
-    if actual.eq_ignore_ascii_case(expected.trim()) { 1 } else { 0 }
+    let raw = env.convert_byte_array(bytes).unwrap_or_default();
+    let expected = read_jstring(&mut env, expected_hex);
+    if onecraft_media::verify_sha256(&raw, &expected) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeRankMediaJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    query: JString,
+    items_json: JString,
+) -> jstring {
+    let q = read_jstring(&mut env, query);
+    let raw_json = read_jstring(&mut env, items_json);
+    let items: Vec<MediaSearchItem> = serde_json::from_str(&raw_json).unwrap_or_default();
+    let hits = onecraft_media::rank_media_items(&q, &items);
+    let json = serde_json::to_string(&hits).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
 }
 
 #[no_mangle]
@@ -116,12 +196,219 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     mut env: JNIEnv,
     _class: JClass,
     raw_title: JString,
-    _fallback_artist: JString,
+    fallback_artist: JString,
 ) -> jstring {
-    let raw = get_string(&mut env, raw_title);
-    let cleaned = media_engine::clean_media_title(&raw);
-    new_jstring(&mut env, &cleaned.clean_title)
+    let raw = read_jstring(&mut env, raw_title);
+    let artist = read_jstring(&mut env, fallback_artist);
+    let cleaned = onecraft_media::clean_media_title(&raw);
+    let out = if cleaned.clean_title.is_empty() && !artist.is_empty() {
+        artist
+    } else {
+        cleaned.clean_title
+    };
+    to_jstring(&env, &out)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeShouldSkipWikipedia(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw_title: JString,
+) -> jboolean {
+    let raw = read_jstring(&mut env, raw_title);
+    if onecraft_media::should_skip_wikipedia(&raw) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeParseLrcJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw_lrc: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, raw_lrc);
+    let lines = onecraft_media::parse_lrc_lines(&raw);
+    let json = serde_json::to_string(&lines).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeHasNonLatinScript(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jboolean {
+    let s = read_jstring(&mut env, text);
+    if onecraft_media::has_non_latin_script(&s) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeRomanizeLyrics(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jstring {
+    let s = read_jstring(&mut env, text);
+    let out = onecraft_media::romanize_text(&s);
+    to_jstring(&env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeSolveToneMatrix(
+    env: JNIEnv,
+    _class: JClass,
+    norm_x: jfloat,
+    norm_y: jfloat,
+) -> jfloatArray {
+    let bands = onecraft_media::solve_tone_matrix_10band(norm_x, norm_y);
+    match env.new_float_array(bands.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_float_array_region(&arr, 0, &bands);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeInterpolateBandMillibels(
+    env: JNIEnv,
+    _class: JClass,
+    target_freq_hz: jint,
+    ui_bands_db: JFloatArray,
+    min_level_mb: jshort,
+    max_level_mb: jshort,
+) -> jshort {
+    let len = env.get_array_length(&ui_bands_db).unwrap_or(0).max(0) as usize;
+    let mut buf = vec![0.0f32; len];
+    if len > 0 {
+        let _ = env.get_float_array_region(&ui_bands_db, 0, &mut buf);
+    }
+    onecraft_media::interpolate_band_millibels(target_freq_hz, &buf, min_level_mb, max_level_mb)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeScoreCodecJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    codec_name: JString,
+    is_hardware: jboolean,
+    max_height: jint,
+) -> jstring {
+    let name = read_jstring(&mut env, codec_name);
+    let score = onecraft_media::score_codec_capability(&name, is_hardware != 0, max_height);
+    let json = serde_json::to_string(&score).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
+// ============================================================================
+// 2. Browser & Downloader Planner (`onecraft-browser`)
+// ============================================================================
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativePlanParallelChunks(
+    env: JNIEnv,
+    _class: JClass,
+    total_bytes: jlong,
+    max_slice_bytes: jlong,
+) -> jlongArray {
+    let slices: Vec<jlong> = onecraft_browser::plan_parallel_slices_by_max(
+        total_bytes.max(0) as u64,
+        max_slice_bytes.max(1) as u64,
+    )
+    .into_iter()
+    .map(|v| v as jlong)
+    .collect();
+    match env.new_long_array(slices.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_long_array_region(&arr, 0, &slices);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeResolveOutputContainer(
+    mut env: JNIEnv,
+    _class: JClass,
+    requested: JString,
+    preset_ext: JString,
+    video_codec: JString,
+    audio_codec: JString,
+    audio_ext: JString,
+) -> jstring {
+    let req = read_jstring(&mut env, requested);
+    let p_ext = read_jstring(&mut env, preset_ext);
+    let vc = read_jstring(&mut env, video_codec);
+    let ac = read_jstring(&mut env, audio_codec);
+    let a_ext = read_jstring(&mut env, audio_ext);
+    let out = onecraft_browser::resolve_output_container_name(&req, &p_ext, &vc, &ac, &a_ext);
+    to_jstring(&env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeNormalizeBrowserUrl(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw: JString,
+) -> jstring {
+    let input = read_jstring(&mut env, raw);
+    let normalized = onecraft_browser::normalize_browser_url(&input, "DuckDuckGo");
+    to_jstring(&env, &normalized)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeNormalizeBrowserUrlWithEngine(
+    mut env: JNIEnv,
+    _class: JClass,
+    raw: JString,
+    search_engine: JString,
+) -> jstring {
+    let input = read_jstring(&mut env, raw);
+    let engine = read_jstring(&mut env, search_engine);
+    let normalized = onecraft_browser::normalize_browser_url(&input, &engine);
+    to_jstring(&env, &normalized)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeIsDetectableMediaUrl(
+    mut env: JNIEnv,
+    _class: JClass,
+    url: JString,
+) -> jboolean {
+    let u = read_jstring(&mut env, url);
+    if onecraft_browser::is_detectable_media_url(&u) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeIsBlockedTrackerHost(
+    mut env: JNIEnv,
+    _class: JClass,
+    host: JString,
+) -> jboolean {
+    let h = read_jstring(&mut env, host);
+    if onecraft_browser::is_blocked_tracker_host(&h) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+// ============================================================================
+// 3. Notes & Knowledge Engine (`onecraft-notes`)
+// ============================================================================
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeEvaluateMath(
@@ -129,8 +416,8 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     _class: JClass,
     expression: JString,
 ) -> jdouble {
-    let expr = get_string(&mut env, expression);
-    note_engine::eval_math_expression(&expr).unwrap_or(f64::NAN)
+    let expr = read_jstring(&mut env, expression);
+    onecraft_notes::eval_math_expression(&expr).unwrap_or(f64::NAN)
 }
 
 #[no_mangle]
@@ -139,13 +426,9 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     _class: JClass,
     markdown: JString,
 ) -> jstring {
-    let text = get_string(&mut env, markdown);
-    let solved = text
-        .lines()
-        .map(|l| note_engine::solve_math_line(l).unwrap_or_else(|| l.to_string()))
-        .collect::<Vec<_>>()
-        .join("\n");
-    new_jstring(&mut env, &solved)
+    let md = read_jstring(&mut env, markdown);
+    let solved = onecraft_notes::solve_math_lines_in_text(&md);
+    to_jstring(&env, &solved)
 }
 
 #[no_mangle]
@@ -155,11 +438,15 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     text: JString,
     max_bullets: jint,
 ) -> jstring {
-    let raw = get_string(&mut env, text);
-    let res = note_engine::summarize_text_offline(&raw, max_bullets.max(1) as usize);
-    let json = serde_json::to_string(&res).unwrap_or_else(|_| "{}".to_string());
-    new_jstring(&mut env, &json)
+    let input = read_jstring(&mut env, text);
+    let result = onecraft_notes::summarize_text_offline(&input, max_bullets.max(1) as usize);
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
 }
+
+// ============================================================================
+// 4. Office Engine (`onecraft-office`)
+// ============================================================================
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeEvalFormula(
@@ -168,11 +455,43 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     formula: JString,
     grid_json: JString,
 ) -> jdouble {
-    let expr = get_string(&mut env, formula);
-    let json = get_string(&mut env, grid_json);
-    let cells: HashMap<String, f64> = serde_json::from_str(&json).unwrap_or_default();
-    office_engine::evaluate_formula(&expr, &cells).unwrap_or(f64::NAN)
+    let expr = read_jstring(&mut env, formula);
+    let raw_cells = read_jstring(&mut env, grid_json);
+    let cells: HashMap<String, f64> = serde_json::from_str(&raw_cells).unwrap_or_default();
+    onecraft_office::evaluate_formula(&expr, &cells).unwrap_or(f64::NAN)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeBuildPptxSlideXml(
+    mut env: JNIEnv,
+    _class: JClass,
+    title: JString,
+    body_lines_json: JString,
+) -> jstring {
+    let t = read_jstring(&mut env, title);
+    let raw = read_jstring(&mut env, body_lines_json);
+    let lines: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+    let xml = onecraft_office::build_pptx_slide_xml(&t, &lines);
+    to_jstring(&env, &xml)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeBuildDocxXml(
+    mut env: JNIEnv,
+    _class: JClass,
+    title: JString,
+    paragraphs_json: JString,
+) -> jstring {
+    let t = read_jstring(&mut env, title);
+    let raw = read_jstring(&mut env, paragraphs_json);
+    let paragraphs: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+    let xml = onecraft_office::build_docx_document_xml(&t, &paragraphs);
+    to_jstring(&env, &xml)
+}
+
+// ============================================================================
+// 5. PDF Engine (`onecraft-pdf`)
+// ============================================================================
 
 #[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeFormatBatesNumber(
@@ -184,12 +503,37 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     zero_pad_digits: jint,
     page_index: jint,
 ) -> jstring {
-    let p = get_string(&mut env, prefix);
-    let s = get_string(&mut env, suffix);
-    let width = (zero_pad_digits as usize).clamp(1, 10);
-    let num = start_number.saturating_add(page_index);
-    let out = format!("{}{:0width$}{}", p, num, s, width = width);
-    new_jstring(&mut env, &out)
+    let pre = read_jstring(&mut env, prefix);
+    let suf = read_jstring(&mut env, suffix);
+    let out = onecraft_pdf::format_bates_number(
+        &pre,
+        &suf,
+        start_number,
+        zero_pad_digits.max(1) as usize,
+        page_index.max(0) as usize,
+    );
+    to_jstring(&env, &out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeParsePageRanges(
+    mut env: JNIEnv,
+    _class: JClass,
+    spec: JString,
+    total_pages: jint,
+) -> jintArray {
+    let s = read_jstring(&mut env, spec);
+    let indices: Vec<jint> = onecraft_pdf::parse_page_ranges(&s, total_pages.max(0) as usize)
+        .into_iter()
+        .map(|i| i as jint)
+        .collect();
+    match env.new_int_array(indices.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_int_array_region(&arr, 0, &indices);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 #[no_mangle]
@@ -200,7 +544,7 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     even_count: jint,
     reverse_even: jboolean,
 ) -> jintArray {
-    let pairs = pdf_engine::interleave_odd_even(
+    let pairs = onecraft_pdf::interleave_odd_even(
         odd_count.max(0) as usize,
         even_count.max(0) as usize,
         reverse_even != 0,
@@ -208,7 +552,7 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     let mut flat = Vec::with_capacity(pairs.len() * 2);
     for (is_odd, idx) in pairs {
         flat.push(if is_odd { 1 } else { 0 });
-        flat.push(idx as i32);
+        flat.push(idx as jint);
     }
     match env.new_int_array(flat.len() as i32) {
         Ok(arr) => {
@@ -220,18 +564,34 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeComputeLineDiffJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    lines_a_json: JString,
+    lines_b_json: JString,
+) -> jstring {
+    let a_raw = read_jstring(&mut env, lines_a_json);
+    let b_raw = read_jstring(&mut env, lines_b_json);
+    let lines_a: Vec<String> = serde_json::from_str(&a_raw).unwrap_or_default();
+    let lines_b: Vec<String> = serde_json::from_str(&b_raw).unwrap_or_default();
+    let diff = onecraft_pdf::diff_line_slices(&lines_a, &lines_b);
+    let json = serde_json::to_string(&diff).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeEncodeQrMatrix(
     mut env: JNIEnv,
     _class: JClass,
     text: JString,
 ) -> jbyteArray {
-    let payload = get_string(&mut env, text);
-    let qr = pdf_engine::encode_qr_matrix(&payload);
+    let payload = read_jstring(&mut env, text);
+    let qr = onecraft_pdf::encode_qr_matrix(&payload);
     let mut flat = Vec::with_capacity(1 + qr.size * qr.size);
     flat.push(qr.size as i8);
     for row in qr.modules {
         for cell in row {
-            flat.push(if cell != 0 { 1 } else { 0 });
+            flat.push(cell as i8);
         }
     }
     match env.new_byte_array(flat.len() as i32) {
@@ -244,57 +604,54 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeSolveToneMatrix(
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeInspectPdfBytesJson(
     env: JNIEnv,
     _class: JClass,
-    norm_x: jfloat,
-    norm_y: jfloat,
-) -> jfloatArray {
-    let mb = media_engine::compute_tone_pad_eq_mb(norm_x, norm_y, 10, 1200);
-    let db: Vec<f32> = mb.into_iter().map(|v| v as f32 / 100.0).collect();
-    match env.new_float_array(db.len() as i32) {
-        Ok(arr) => {
-            let _ = env.set_float_array_region(&arr, 0, &db);
-            arr.into_raw()
-        }
-        Err(_) => std::ptr::null_mut(),
-    }
+    pdf_bytes: JByteArray,
+) -> jstring {
+    let raw = env.convert_byte_array(pdf_bytes).unwrap_or_default();
+    let info = onecraft_pdf::inspect_pdf_bytes(&raw);
+    let json = serde_json::to_string(&info).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
+// ============================================================================
+// 6. Document Storage & Vault (`onecraft-storage`)
+// ============================================================================
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeDeduplicateDocumentsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    entries_json: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, entries_json);
+    let entries: Vec<DocumentDedupKey> = serde_json::from_str(&raw).unwrap_or_default();
+    let kept = onecraft_storage::deduplicate_document_keys(&entries);
+    let json = serde_json::to_string(&kept).unwrap_or_else(|_| "[]".to_string());
+    to_jstring(&env, &json)
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativePlanParallelChunks(
-    env: JNIEnv,
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeClassifyDocumentExtJson(
+    mut env: JNIEnv,
     _class: JClass,
-    total_bytes: jlong,
-    max_slice_bytes: jlong,
-) -> jlongArray {
-    let chunks = media_engine::plan_parallel_chunks(
-        total_bytes.max(0) as u64,
-        4,
-        max_slice_bytes.max(65_536) as u64,
-    );
-    let mut flat = Vec::with_capacity(chunks.len() * 2);
-    for c in chunks {
-        flat.push(c.start as i64);
-        flat.push(c.end as i64);
-    }
-    match env.new_long_array(flat.len() as i32) {
-        Ok(arr) => {
-            let _ = env.set_long_array_region(&arr, 0, &flat);
-            arr.into_raw()
-        }
-        Err(_) => std::ptr::null_mut(),
-    }
+    ext_or_name: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, ext_or_name);
+    let info = onecraft_storage::classify_document_extension(&raw);
+    let json = serde_json::to_string(&info).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
 }
 
-#[no_mangle]
-pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeInterpolateBandMillibels(
-    _env: JNIEnv,
-    _class: JClass,
-    _target_freq_hz: jint,
-    _ui_bands_db: JFloatArray,
-    min_level_mb: jshort,
-    max_level_mb: jshort,
-) -> jshort {
-    0i16.clamp(min_level_mb, max_level_mb)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_registers_all_eight_crates() {
+        let modules = workspace_modules();
+        assert_eq!(modules.len(), 8);
+        assert!(CORE_VERSION.contains("4.0.0"));
+    }
 }

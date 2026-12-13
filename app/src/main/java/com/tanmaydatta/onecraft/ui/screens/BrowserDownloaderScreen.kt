@@ -170,7 +170,7 @@ internal object BrowserUrlHelper {
     )
 
     fun normalizeAddressInput(raw: String, searchEngine: String = "Google"): String =
-        OneCraftCoreBridge.normalizeBrowserUrl(raw) {
+        OneCraftCoreBridge.normalizeBrowserUrl(raw, searchEngine) {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) "https://m.youtube.com"
             else when {

@@ -1,0 +1,11 @@
+[package]
+name = "onecraft-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust media validation, magic-byte inspection, SHA-256, fuzzy search, smart title cleaner, LRC/6-script Romanizer, 10-band DSP EQ, and codec scoring"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }
+sha2 = { workspace = true }

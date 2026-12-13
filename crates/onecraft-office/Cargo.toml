@@ -1,0 +1,11 @@
+[package]
+name = "onecraft-office"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust offline Office suite engine for WordCraft (DOCX), GridCraft (formulas & CSV), and DeckCraft (PPTX EMU geometry)"
+
+[dependencies]
+onecraft-notes = { path = "../onecraft-notes" }
+onecraft-types = { path = "../onecraft-types" }

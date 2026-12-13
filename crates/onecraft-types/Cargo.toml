@@ -1,0 +1,10 @@
+[package]
+name = "onecraft-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Shared domain models, DTOs, and error types for the OneCraft Rust core workspace"
+
+[dependencies]
+serde = { workspace = true }

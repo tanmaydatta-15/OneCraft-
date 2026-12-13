@@ -3,16 +3,16 @@
 <h1>O &nbsp;N &nbsp;E &nbsp;C &nbsp;R &nbsp;A &nbsp;F &nbsp;T</h1>
 
 <p>
-  <img src="assets/onecraft_logo.png" alt="OneCraft Crimson Falcon Crest" width="120" style="border-radius: 26px;" />
+  <img src="assets/onecraft_logo.png" alt="OneCraft Logo" width="120" style="border-radius: 26px;" />
 </p>
 
-<p><strong>Unified Offline-First Android Media, Downloader, Creative &amp; Document Suite</strong></p>
+<p><strong>An Android native offline-first PDF, Office, Media &amp; Browser Suite written in Rust with a Kotlin / Jetpack Compose UI</strong></p>
 
 <p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/version-v3.0.0-A1101D?style=for-the-badge" alt="Version v3.0.0" /></a>
+  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/version-v4.0.0-A1101D?style=for-the-badge" alt="Version v4.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
-  <img src="https://img.shields.io/badge/platform-Android%207.0%2B-34C759?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/core-Rust%20%2B%20Kotlin-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust + Kotlin" />
+  <img src="https://img.shields.io/badge/core-Rust%20Workspace%20(8%20Crates)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
+  <img src="https://img.shields.io/badge/ui-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin UI" />
 </p>
 
 <p>
@@ -22,142 +22,84 @@
   <img src="https://img.shields.io/badge/offline--first-100%25-34C759?style=flat-square" alt="100% Offline-First" />
 </p>
 
-<p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases/latest">
-    <img src="https://img.shields.io/badge/GET%20IT%20ON-GitHub%20Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub" />
-  </a>
-  <a href="https://github.com/ImranR98/Obtainium">
-    <img src="https://img.shields.io/badge/TRACK%20WITH-Obtainium-6C47FF?style=for-the-badge" alt="Obtainium" />
-  </a>
-  <a href="fastlane/metadata/android/en-US/full_description.txt">
-    <img src="https://img.shields.io/badge/METADATA-F--Droid%20Ready-1976D2?style=for-the-badge&logo=f-droid&logoColor=white" alt="F-Droid Ready" />
-  </a>
-</p>
-
-<p>
-  <a href="#workbench-status">Workbench Status</a> &bull;
-  <a href="#craft-studio-suite">Craft Studio</a> &bull;
-  <a href="#seal-grade-downloader">Downloader</a> &bull;
-  <a href="#rust-native-core">Rust Core</a> &bull;
-  <a href="#build-from-source">Build</a> &bull;
-  <a href="#acknowledgements">Acknowledgements</a>
-</p>
-
 </div>
 
 ---
 
-## Philosophy
+## Architecture: Rust Core Engine + Kotlin/Jetpack Compose UI
 
-**OneCraft** unites high-fidelity offline audio/video playback, a Seal-grade media downloader, a Rust native processing core, and an 8-workflow creative & office workbench inside a single, distraction-free Android app built with **Jetpack Compose**, **Material 3 Expressive**, and **Artefact Liquid Glass**.
+Modeled after **Rust-engine / Compose-UI** Android native architecture, **OneCraft** separates all core domain algorithms into an **8-crate Cargo workspace (`crates/`)** compiled to a single stripped `arm64-v8a` shared library (`libonecraft_core.so`), while `/app` provides a clean Material 3 **Kotlin + Jetpack Compose** user interface and Android platform bridge (`Media3`, `PDFBox`, `ML Kit`, `WebView`, `SAF`).
 
-- **100% Account-Free & Offline-First** — No Google/YouTube sign-in, no Spotify OAuth, no Discord RPC, no scrobbling, no cloud lock-in, and zero analytics.
-- **No Clutter** — Zero side navigation drawer and zero listening-wrapped gimmick screens. Everything lives cleanly inside four floating glass tabs (`Home`, `Explore`, `Library`, `Search`) and a customizable `+` spring-physics Studio Dock.
-
----
-
-<a id="workbench-status"></a>
-## Area & Workflow Status
-
-| Area | Status | Engine & Highlights |
-| :--- | :---: | :--- |
-| **Audio & Video Playback** | `Stable` | Media3 1.9 ExoPlayer, `dav1d` AV1 software decode, 32-bit float PCM, 13×9 Dynamic Tone Pad EQ, synced & Romanized lyrics |
-| **FilmCraft & CapCraft NLE** | `Active` | Multi-clip trim, aspect ratios (`16:9`/`9:16`/`1:1`/`4:5`), color grading, speed, captions, FFmpegKit AV1/HEVC/H.264 export |
-| **LightCraft Photo Studio** | `Active` | 8 non-destructive adjustments (Exposure, Contrast, Highlights, Shadows, Saturation, Temp, Sharpness, Vignette), EXIF scrubber, AVIF/JXL/WebP |
-| **ProCraft & ToonCraft** | `Active` | Multi-layer digital paint canvas, brush/opacity/size, undo/redo, onion-skin frame timeline & animation playback |
-| **PdfCraft Reader & Signer** | `Active` | Native Android `PdfRenderer`, freehand pen & signature overlay, PDF merge & split, zero-permission SAF export |
-| **WordCraft Writer** | `Active` | Distraction-free Markdown & `.lrc` synced lyric editor with live preview and `.md` / `.pdf` export |
-| **GridCraft Sheet** | `Active` | Spreadsheet editor with `=SUM`, `=AVG`, `=MIN`, `=MAX`, `=COUNT` formula evaluation & CSV import/export |
-| **Audio Forge & Voice Memo** | `Active` | Real-time microphone waveform recorder, FFmpegKit clip trimmer, Opus/FLAC/M4A/MP3 batch extractor |
-| **Seal-Grade Downloader** | `Active` | Granular format/codec picker, subtitle & clip selector, account-free Spotify resolver (30s preview + 1:1 HD cover), IG Carousel picker, `yt-dlp` Stable/Nightly auto-updater |
-| **Rust Native Core** | `Active` | `crates/onecraft-core` (`media_index`, `lyrics_engine`, `dsp_matrix`, `studio_engine`, `format_planner`) with pure-Kotlin zero-crash fallback |
-| **Security & System UX** | `Active` | Biometric + salted SHA-256 PIN App Lock, high-contrast Liquid Glass menus, Home Screen Widgets, `ACTION_VIEW` Quick Preview, `xdelta3` OTA delta updates |
-
----
-
-<a id="craft-studio-suite"></a>
-## Craft Studio Suite
-
-Open **Explore → Craft Studio Workbench** or tap the floating **`+` Studio Dock** to launch any tool directly:
-
-1. **FilmCraft & CapCraft** — Trim, crop, grade, caption, and transcode local videos with FFmpegKit full-gpl.
-2. **LightCraft Photo** — Non-destructive 8-slider photo studio with EXIF privacy stripping and next-gen AVIF / JPEG XL / WebP encoding.
-3. **ProCraft & ToonCraft** — Layer-based painting and onion-skin frame-by-frame animation studio.
-4. **PdfCraft** — Offline PDF reader, pen annotator, document signer, merger, and page splitter.
-5. **WordCraft** — Markdown notes and synced `.lrc` lyrics composer with live preview and PDF export.
-6. **GridCraft** — Formula-powered CSV/spreadsheet workbench.
-7. **Audio Forge & Voice** — Live waveform recorder, audio trimmer, and batch audio converter.
-
----
-
-<a id="seal-grade-downloader"></a>
-## Seal-Grade Universal Downloader
-
-- **Granular Format Selection Sheet**: Inspect every available Video + Audio, Audio-Only, and Video-Only stream with codec badges (`AV1`, `VP9`, `HEVC`, `H.264`, `OPUS`, `AAC`), estimated file sizes, subtitle language picker, and `HH:MM:SS` clip range.
-- **100% Account-Free Spotify Resolver**: Paste any `open.spotify.com/track/...` link or type a song name to resolve title, artist, 1:1 HD album art, play a 30-second inline preview, and download matched audio without ever signing in.
-- **Instagram Multi-Item Carousel Picker**: Select individual slides or batch-download all photos and reels from carousel posts.
-- **`yt-dlp` Stable & Nightly Auto-Updater**: Choose `Stable` or `Nightly` channel and schedule automatic background updates (`Every day`, `Every week`, `Every month`, `Never`) via WorkManager.
-
----
-
-<a id="rust-native-core"></a>
-## Rust Core + Kotlin UI Architecture (`crates/onecraft-core`)
-
-OneCraft separates its core processing logic into a modular **Rust native crate (`onecraft_core`)** bridged via JNI (`OneCraftCoreBridge.kt`) to the **Kotlin + Jetpack Compose UI**:
-
-```
-crates/onecraft-core/
-├── Cargo.toml
-└── src/
-    ├── lib.rs                # Unified JNI export layer (`libonecraft_core.so`)
-    ├── media_core.rs         # Magic-byte validation, SHA-256, filename sanitizer & fuzzy search
-    ├── title_cleaner.rs      # Smart release-tag & watermark title cleaner
-    ├── lyrics_engine.rs      # Synced LRC parser & offline 6-script lyrics Romanizer
-    ├── dsp_matrix.rs         # 10-band Tone Pad & log-frequency hardware EQ interpolator
-    ├── downloader_planner.rs # Parallel Range chunk planner, MKV/MP4 router & URL sniffer
-    └── docs_engine.rs        # Scientific math solver, GridCraft formulas, Stirling PDF & QR encoder
+```text
+OneCraft/
+├── Cargo.toml                 # 8-crate Rust workspace + LTO/size-optimized release profile
+├── rust-toolchain.toml        # Stable Rust + aarch64-linux-android + rustfmt + clippy
+├── rustfmt.toml / clippy.toml # Workspace formatting & lint configuration
+├── ATTRIBUTION.md             # Open-source crate & library credits
+├── crates/
+│   ├── onecraft-types/        # Shared domain models, IPC DTOs & unified error types
+│   ├── onecraft-pdf/          # Pure-Rust PDF 1.4 parser/writer, Bates, page ranges, duplex, LCS diff, redaction & QR
+│   ├── onecraft-office/       # WordCraft DOCX XML, GridCraft formulas/CSV & DeckCraft PPTX EMU layout
+│   ├── onecraft-notes/        # Scientific math parser, offline TF summarizer, tags, checklists & PIN lock
+│   ├── onecraft-media/        # Magic bytes, fuzzy ranker, title cleaner, LRC/Romanizer, 10-band DSP & codec scorer
+│   ├── onecraft-browser/      # Chrome omnibox URL normalizer, stream sniffer, tracker filter & chunk planner
+│   ├── onecraft-storage/      # Canonical document deduplicator, extension/MIME classifier & 30-day vault expiry
+│   └── onecraft-core/         # Unified Android JNI bridge cdylib -> libonecraft_core.so (35 JNI exports)
+└── app/                       # Thin Kotlin + Jetpack Compose Material 3 Android UI & platform shell
 ```
 
-When `libonecraft_core.so` is compiled via `cargo-ndk` (done automatically in GitHub Actions CI), all 6 modules execute natively in Rust; in environments without Rust/NDK installed, `OneCraftCoreBridge` transparently falls back to bit-identical pure-Kotlin implementations with zero crashes.
+---
+
+## Workspace Crates Overview
+
+| Crate | Responsibility |
+| :--- | :--- |
+| **`onecraft-types`** | Shared Rust domain types, JSON IPC contracts, and error definitions |
+| **`onecraft-pdf`** | Pure-Rust PDF header/page/encryption inspector, minimal PDF 1.4 generator, Bates stamps, page ranges, duplex interleaving, LCS diff, redaction matcher, certificate fingerprints & QR matrix |
+| **`onecraft-office`** | GridCraft formula evaluator (`=SUM`, `=AVERAGE`, `=MIN`, `=MAX`, `=COUNT`, `=IF`, `=ROUND`, `=ABS`) + RFC-4180 CSV, WordCraft DOCX XML & stats, DeckCraft non-overlapping PPTX EMU XML |
+| **`onecraft-notes`** | Recursive-descent scientific math solver, offline extractive TF summarizer (`✦ Summarise`), `#tag` extractor, checklist counter & salted SHA-256 PIN lock |
+| **`onecraft-media`** | Magic-byte container validator, SHA-256 verifier, fuzzy search ranker, release-tag title cleaner, LRC parser, Hangul/Devanagari/Cyrillic Romanizer, 10-band Tone Pad DSP & codec scorer |
+| **`onecraft-browser`** | Multi-engine omnibox URL normalizer, direct/platform media stream sniffer, offline ad/tracker host filter, parallel HTTP Range chunk planner & MP4/MKV container router |
+| **`onecraft-storage`** | Canonical-path + `(name, size)` document deduplicator, Docs category/MIME classifier & 30-day recycle bin retention |
+| **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exporting all 35 native bindings to `OneCraftCoreBridge.kt` |
 
 ---
 
-<a id="build-from-source"></a>
+## Key Features (100% Offline-First)
+
+- **Document Craft (`Docs` Hub):** Material 3 file hub with Android All Files Access, **PdfCraft** (E-Ink mode, Two-Page Spread, reading position resume, 4-tab toolbox, offline PKCS12 `.p12`/`.pfx` signing, bounding-box text editing, redaction, Stirling PDF tools), **WordCraft** (WYSIWYG `.docx`), **GridCraft** (`.xlsx`/`.csv` formulas), **DeckCraft** (`.pptx`), **ScanCraft** (bundled offline ML Kit OCR + scanner), and **NoteCraft**.
+- **Dark OLED Media Player & Hub:** YouTube-inspired OLED watch screen with Media3 hardware decode, `dav1d` AV1 software fallback, live captions, floating miniplayer, `✦ Summarise` offline digest, watch history, and 10-band Tone Pad EQ.
+- **In-App Browser & Universal Downloader:** Chrome-style multi-tab browser with tracker blocking, inline media stream sniffer, 4-step download guide, and `yt-dlp` / `NewPipeExtractor` offline download manager.
+
+---
+
 ## Build from Source
 
-### 1. Standard Android Build (Kotlin UI + Gradle)
+### 1. Test & Lint the Rust Core Workspace
 ```bash
-git clone https://github.com/tanmaydatta-15/OneCraft-.git
-cd OneCraft-
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+### 2. Cross-Compile `libonecraft_core.so` (`arm64-v8a`)
+```bash
+rustup target add aarch64-linux-android
+cargo install cargo-ndk --locked
+cargo ndk -t arm64-v8a -o app/src/main/jniLibs build \
+  --manifest-path crates/onecraft-core/Cargo.toml \
+  --release
+```
+
+### 3. Build the Kotlin / Jetpack Compose Android APK
+```bash
 ./gradlew :app:assembleDebug
 ```
 
-### 2. Test & Compile Rust Native Core (`arm64-v8a`)
-```bash
-cargo test --manifest-path crates/onecraft-core/Cargo.toml
-rustup target add aarch64-linux-android
-cargo install cargo-ndk
-cd crates/onecraft-core
-cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
-```
-
-### 3. Run JVM / Robolectric Tests
-```bash
-gradle --no-daemon :app:testDebugUnitTest
-```
+When `libonecraft_core.so` is packaged in `app/src/main/jniLibs/arm64-v8a/`, every domain call runs natively in Rust via JNI. In environments without `cargo-ndk` installed, `OneCraftCoreBridge` transparently uses bit-identical pure-Kotlin fallbacks so local Gradle builds and JVM unit tests always succeed cleanly.
 
 ---
 
-<a id="acknowledgements"></a>
-## Acknowledgements & Open Source Credits
+## License
 
-Crafted and maintained by **Tanmay Datta** (`@tanmaydatta-15`). OneCraft is licensed under the **GNU General Public License v3.0 (GPL-3.0)** and draws inspiration and open-source foundations from:
-
-- **[ArtCraft](https://github.com/artcraft-dev)** — Unified offline-first creative & office workbench inspiration
-- **[Artefact](https://github.com/Chethan616/Artefact)** — Liquid Glass surfaces, tactile spring physics & studio dock design language
-- **[BitChord](https://github.com/kushagrasinghx/BitChord)** — Floating glass pill navigation, 13×9 Dynamic Tone Pad EQ & synced lyrics UX (including upstream lyrics motion credit to **binimum**)
-- **[Seal](https://github.com/JunkFood02/Seal)** & **[YTDLnis](https://github.com/deniscerri/ytdlnis)** — Granular format selector, `yt-dlp` updater & downloader workflows
-- **[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor)**, **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** & **[youtubedl-android](https://github.com/yausername/youtubedl-android)** — Multi-route media extraction
-- **[NextPlayer](https://github.com/anilbeesetti/nextplayer)** & **NextLib (`dav1d`)** — Gesture video playback & software AV1 decoding
-- **[FFmpegKit full-gpl](https://github.com/arthenica/ffmpeg-kit)** — Native muxing, transcoding, AV1/HEVC/Opus/FLAC/MP3 encoding
-- **AndroidX Media3, Biometric, Room, DataStore, WorkManager, Jetpack Compose, Coil & OkHttp**
+OneCraft is licensed under the **GNU General Public License v3.0 (`GPL-3.0-only`)**. See [`LICENSE`](LICENSE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) for full details.

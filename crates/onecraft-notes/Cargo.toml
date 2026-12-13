@@ -1,0 +1,11 @@
+[package]
+name = "onecraft-notes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Offline NoteCraft scientific math solver, extractive summarizer, tags, checklists, and section lock verifier"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }
+sha2 = { workspace = true }

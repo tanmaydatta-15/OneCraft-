@@ -1,3 +1,32 @@
 [workspace]
-members = ["crates/onecraft-core"]
+members = [
+    "crates/onecraft-types",
+    "crates/onecraft-pdf",
+    "crates/onecraft-office",
+    "crates/onecraft-notes",
+    "crates/onecraft-media",
+    "crates/onecraft-browser",
+    "crates/onecraft-storage",
+    "crates/onecraft-core",
+]
 resolver = "2"
+
+[workspace.package]
+version = "4.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+authors = ["Tanmay Datta <tanmaydatta-15@users.noreply.github.com>"]
+repository = "https://github.com/tanmaydatta-15/OneCraft-"
+
+[workspace.dependencies]
+jni = "0.21"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

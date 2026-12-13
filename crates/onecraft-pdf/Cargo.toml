@@ -1,0 +1,10 @@
+[package]
+name = "onecraft-pdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust offline PDF parser, minimal PDF 1.4 writer, Bates numbering, page ranges, duplex interleaving, LCS diff, redaction matcher, and QR encoder"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }

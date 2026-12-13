@@ -6,6 +6,7 @@ import com.tanmaydatta.onecraft.docs.OfflineQrMatrixEncoder
 import com.tanmaydatta.onecraft.docs.StirlingPdfEngine
 import com.tanmaydatta.onecraft.metadata.LyricsTransliterator
 import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
+import com.tanmaydatta.onecraft.nativecore.NativeDocumentDedupKey
 import com.tanmaydatta.onecraft.nativecore.NativeMediaSearchInput
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import org.junit.Assert.assertEquals
@@ -16,18 +17,28 @@ import org.junit.Test
 class RustCoreBridgeTest {
 
     @Test
-    fun coreBridge_exposesFourConsolidatedRustEnginesAndVersion() {
+    fun coreBridge_exposesEightCrateRustWorkspaceAndVersion() {
         val modules = OneCraftCoreBridge.coreModules()
-        assertEquals(4, modules.size)
-        assertTrue(OneCraftCoreBridge.coreVersion().contains("3.2.0"))
+        assertEquals(8, modules.size)
+        assertTrue(OneCraftCoreBridge.coreVersion().contains("4.0.0"))
         assertEquals(
-            setOf("pdf_engine", "office_engine", "note_engine", "media_engine"),
+            setOf(
+                "onecraft-types",
+                "onecraft-pdf",
+                "onecraft-office",
+                "onecraft-notes",
+                "onecraft-media",
+                "onecraft-browser",
+                "onecraft-storage",
+                "onecraft-core"
+            ),
             modules.map { it.id }.toSet()
         )
+        assertTrue(modules.all { it.path.startsWith("crates/onecraft-") })
     }
 
     @Test
-    fun coreBridge_mediaValidationMagicSha256AndFuzzyRank() {
+    fun coreBridge_mediaValidationMagicSha256FuzzyRankAndCodecScore() {
         val mp4Header = byteArrayOf(0, 0, 0, 0x18, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte())
         assertEquals("MP4/ISOBMFF", OneCraftCoreBridge.detectMagicContainer(mp4Header))
         assertTrue(OneCraftCoreBridge.validateMediaCandidate("video.mp4", mp4Header, 500_000L, 10_000L))
@@ -46,10 +57,14 @@ class RustCoreBridgeTest {
         )
         assertEquals(1, ranked.size)
         assertEquals("1", ranked.first().id)
+
+        val av1Score = OneCraftCoreBridge.scoreHardwareCodec("AV1", isHardware = true, maxHeight = 2160)
+        assertEquals(100, av1Score.score)
+        assertEquals("Flagship", av1Score.tier)
     }
 
     @Test
-    fun coreBridge_lrcParserAndTransliteratorAndTitleCleaner() {
+    fun coreBridge_lrcParserTransliteratorAndTitleCleaner() {
         val parsed = OneCraftCoreBridge.parseLrc("[00:15.50]Line Two\n[00:02.00]Line One")
         assertEquals(2, parsed.size)
         assertEquals(2_000L, parsed[0].timeMs)
@@ -65,17 +80,50 @@ class RustCoreBridgeTest {
     }
 
     @Test
-    fun coreBridge_mathSpreadsheetBatesAndQrDelegation() {
+    fun coreBridge_pdfRangesInspectorBatesQrAndOfficeXml() {
+        assertEquals(listOf(0, 1, 2, 4, 7, 8, 9), OneCraftCoreBridge.parsePageRanges("1-3, 5, 10-8", 12))
+        val fakePdf = "%PDF-1.7\n1 0 obj << /Type /Pages /Count 2 >> endobj\n2 0 obj << /Type /Page >> endobj\n3 0 obj << /Type /Page >> endobj\n%%EOF".toByteArray()
+        val pdfInfo = OneCraftCoreBridge.inspectPdfHeaderBytes(fakePdf)
+        assertTrue(pdfInfo.validPdf)
+        assertEquals("1.7", pdfInfo.version)
+        assertEquals(2, pdfInfo.estimatedPages)
+        assertTrue(pdfInfo.hasEof)
+        assertFalse(pdfInfo.encrypted)
+
         assertEquals(50.0, MathExpressionSolver.evaluate("2 + 3 * 4^2")!!, 1e-6)
         assertEquals("Total: 15 * 4 = 60", MathExpressionSolver.solveAllLines("Total: 15 * 4 ="))
         assertEquals(60.0, OneCraftCoreBridge.evaluateSpreadsheetFormula("=SUM(A1:A3)", mapOf("A1" to 10.0, "A2" to 20.0, "A3" to 30.0))!!, 1e-6)
         assertEquals("DOC-000001", StirlingPdfEngine.formatBatesNumber(BatesStampConfig(), 0))
         val qr = OfflineQrMatrixEncoder.encode("OneCraft Rust Core")
         assertTrue(qr.size in setOf(25, 29, 33))
+
+        val pptxXml = OneCraftCoreBridge.buildPptxSlideXml("Q4 & Launch", listOf("Rust Core"))
+        assertTrue(pptxXml.contains("""y="457200""""))
+        assertTrue(pptxXml.contains("""y="1828800""""))
+        assertTrue(pptxXml.contains("Q4 &amp; Launch"))
+
+        val docxXml = OneCraftCoreBridge.buildDocxXml("OneCraft", listOf("Offline <DOCX>"))
+        assertTrue(docxXml.contains("Offline &lt;DOCX&gt;"))
     }
 
     @Test
-    fun coreBridge_offlineSummarizerAndCertificateFingerprint() {
+    fun coreBridge_browserTrackerStorageDedupAndSummarizer() {
+        assertEquals("https://example.com", OneCraftCoreBridge.normalizeBrowserUrl("example.com", "Google"))
+        assertEquals("https://duckduckgo.com/?q=rust+android", OneCraftCoreBridge.normalizeBrowserUrl("rust android", "DuckDuckGo"))
+        assertTrue(OneCraftCoreBridge.isBlockedTrackerHost("pagead2.googlesyndication.com"))
+        assertFalse(OneCraftCoreBridge.isBlockedTrackerHost("github.com"))
+
+        assertEquals("PDF", OneCraftCoreBridge.classifyDocumentExtension("spec.pdf").category)
+        assertEquals("EXCEL", OneCraftCoreBridge.classifyDocumentExtension("budget.xlsx").category)
+        val kept = OneCraftCoreBridge.deduplicateDocumentKeys(
+            listOf(
+                NativeDocumentDedupKey("old", "/storage/emulated/0/Download/Spec.pdf", "Spec.pdf", 4096L, 100L),
+                NativeDocumentDedupKey("new", "/storage/emulated/0/Download/Spec.pdf", "Spec.pdf", 4096L, 200L),
+                NativeDocumentDedupKey("sheet", "/storage/emulated/0/Documents/Budget.xlsx", "Budget.xlsx", 8192L, 150L)
+            )
+        )
+        assertEquals(listOf("new", "sheet"), kept)
+
         val sample = """
             OneCraft runs completely offline on Android with zero accounts or cloud servers.
             The unified Rust core accelerates PDF Bates numbering, spreadsheet formulas, and media validation.

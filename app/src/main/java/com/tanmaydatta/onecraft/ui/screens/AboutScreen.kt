@@ -79,21 +79,19 @@ private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-
 
 private enum class AboutModalType(val title: String, val body: String) {
     CHANGELOG(
-        title = "OneCraft v3.0.0 Changelog",
-        body = "• Full Offline Document Craft Hub: PdfCraft Studio (ML Kit OCR, 4-tab toolbox, page manager, AES encryption, TTS read aloud), WordCraft DOCX/Markdown editor, GridCraft XLSX/CSV spreadsheets + charts, DeckCraft PPTX presenter, ScanCraft ML Kit scanner & NoteCraft offline OneNote\n" +
-            "• Rust Native Core (crates/onecraft-core) + JNI Bridge for high-speed search, lyrics parsing, DSP & format planning\n" +
-            "• yt-dlp & NewPipeExtractor Downloader with MP4+M4A Best Quality Merge, embedded cover art, channel naming & yt-dlp auto-updater\n" +
-            "• Biometric + PIN App Lock, Home Screen Widgets, floating ACTION_VIEW Quick Preview & high-contrast OLED Video Player\n" +
+        title = "OneCraft v4.0.0 Changelog",
+        body = "• Full Multi-Crate Rust Workspace Architecture (8 crates under crates/: onecraft-types, onecraft-pdf, onecraft-office, onecraft-notes, onecraft-media, onecraft-browser, onecraft-storage, onecraft-core) with Kotlin + Jetpack Compose UI shell\n" +
+            "• Full Offline Document Craft Hub: PdfCraft Studio (ML Kit OCR, E-Ink mode, Two-Page Spread, offline PKCS12 signing, 4-tab toolbox, page manager, AES encryption, TTS read aloud), WordCraft DOCX, GridCraft XLSX/CSV, DeckCraft PPTX, ScanCraft & NoteCraft\n" +
+            "• Dark OLED Media Player + floating Miniplayer + offline Rust extractive summarizer + Chrome-style browser & yt-dlp / NewPipeExtractor Downloader\n" +
             "• 100% offline/local-first, zero accounts, zero telemetry, GPL-3.0 open-source"
     ),
     STACK(
-        title = "OneCraft Rust + Kotlin Stack",
-        body = "• Rust Native Core (crates/onecraft-core -> libonecraft_core.so) powering Media Core, Title Cleaner, LRC/6-Script Romanizer, 10-Band DSP Matrix, Downloader Planner, Math/GridCraft, Stirling PDF & QR\n" +
-            "• Kotlin + Jetpack Compose UI layer bridged via JNI (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
-            "• AndroidX Media3 1.9.0 ExoPlayer + NextLib FFmpeg + MediaSessionService\n" +
+        title = "OneCraft Rust Core + Kotlin UI Stack",
+        body = "• 8-Crate Rust Workspace (crates/onecraft-* -> libonecraft_core.so) powering PDF parser/writer/Bates/QR, WordCraft/GridCraft/DeckCraft XML & formulas, NoteCraft math/summarizer, Media DSP/lyrics/codecs, Browser sniffer/tracker filter & Storage deduplicator\n" +
+            "• Thin Kotlin + Jetpack Compose Material 3 UI layer bridged via 35 JNI exports (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
+            "• AndroidX Media3 ExoPlayer + NextLib FFmpeg + MediaSessionService\n" +
             "• NewPipeExtractor + yt-dlp-android universal extractor + bundled FFmpeg\n" +
-            "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR + OOXML Office Engine\n" +
-            "• Artefact Liquid Glass & Material 3 Expressive UI"
+            "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR"
     ),
     DONATE(
         title = "Support OneCraft",
@@ -378,7 +376,7 @@ fun AboutScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "crates/onecraft-core/src/${mod.id}.rs",
+                                            text = mod.path,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

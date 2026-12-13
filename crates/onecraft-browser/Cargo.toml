@@ -1,0 +1,10 @@
+[package]
+name = "onecraft-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust offline Chrome-style omnibox normalizer, media stream sniffer, tracker filter, parallel chunk planner, and container router"
+
+[dependencies]
+onecraft-types = { path = "../onecraft-types" }
