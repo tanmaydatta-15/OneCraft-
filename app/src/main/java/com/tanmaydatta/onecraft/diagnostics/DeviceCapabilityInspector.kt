@@ -9,6 +9,9 @@ import android.view.Display
 import androidx.core.content.pm.PackageInfoCompat
 import com.tanmaydatta.onecraft.BuildConfig
 import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
+import com.tanmaydatta.onecraft.nativecore.NativeCodecRadarInput
+import com.tanmaydatta.onecraft.nativecore.NativeCodecRadarSummary
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -24,6 +27,40 @@ enum class FiletypeCategory(val label: String) {
     IMAGE("Image")
 }
 
+data class HdrDisplayProfile(
+    val supportedStandards: List<String> = emptyList(),
+    val maxLuminanceNits: Float? = null,
+    val maxAverageLuminanceNits: Float? = null,
+    val minLuminanceNits: Float? = null,
+    val isWideColorGamut: Boolean = false
+) {
+    val isHdrCapable: Boolean get() = supportedStandards.isNotEmpty()
+}
+
+data class RawMediaCodecInfoEntry(
+    val name: String,
+    val canonicalName: String,
+    val mimeType: String,
+    val isEncoder: Boolean,
+    val isVideo: Boolean,
+    val isHardwareAccelerated: Boolean,
+    val isVendor: Boolean,
+    val isAlias: Boolean,
+    val maxWidth: Int = 0,
+    val maxHeight: Int = 0,
+    val maxResolutionLabel: String? = null,
+    val maxFrameRate: Int? = null,
+    val bitrateRangeLabel: String? = null,
+    val maxInstances: Int? = null,
+    val supports8k: Boolean = false,
+    val supports4k60: Boolean = false,
+    val supports4k30: Boolean = false,
+    val supports1440p60: Boolean = false,
+    val supports1080p60: Boolean = false,
+    val hdrProfiles: List<String> = emptyList(),
+    val supports10Bit: Boolean = false
+)
+
 data class CodecCapability(
     val displayName: String,
     val shortBadge: String,
@@ -36,12 +73,21 @@ data class CodecCapability(
     val hardwareDecoders: List<String> = emptyList(),
     val softwareDecoders: List<String> = emptyList(),
     val maxResolutionLabel: String? = null,
+    val maxWidth: Int = 0,
+    val maxHeight: Int = 0,
     val maxFrameRate: Int? = null,
+    val maxInstances: Int? = null,
     val primaryEncoderName: String? = null,
     val hardwareEncoders: List<String> = emptyList(),
     val softwareEncoders: List<String> = emptyList(),
     val bitrateRangeLabel: String? = null,
     val supports10Bit: Boolean = false,
+    val hdrProfiles: List<String> = emptyList(),
+    val supports8k: Boolean = false,
+    val supports4k60: Boolean = false,
+    val supports4k30: Boolean = false,
+    val supports1440p60: Boolean = false,
+    val supports1080p60: Boolean = false,
     val fileExtensions: List<String> = emptyList()
 )
 
@@ -67,7 +113,12 @@ data class DeviceDiagnosticsReport(
     val displayDensityDpi: Int,
     val refreshRateHz: Int,
     val hdrCapabilities: String,
+    val hdrDisplayProfile: HdrDisplayProfile = HdrDisplayProfile(),
     val codecs: List<CodecCapability>,
+    val rawMediaCodecs: List<RawMediaCodecInfoEntry> = emptyList(),
+    val radarSummary: NativeCodecRadarSummary = OneCraftCoreBridge.computeCodecRadarSummary(
+        NativeCodecRadarInput(false, 0, false, 0, false, 0, false, 0, 0, 0, 0, 0)
+    ),
     val media3Av1ExtensionAvailable: Boolean,
     val appVersionLabel: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
     val appBuildType: String = BuildConfig.BUILD_TYPE,
@@ -344,15 +395,26 @@ object DeviceCapabilityInspector {
                 hardwareDecoders = hwDecoders.map { it.name }.distinct(),
                 softwareDecoders = swDecoderNames,
                 maxResolutionLabel = videoDetail.maxResolutionLabel,
+                maxWidth = videoDetail.maxWidth,
+                maxHeight = videoDetail.maxHeight,
                 maxFrameRate = videoDetail.maxFrameRate,
+                maxInstances = videoDetail.maxInstances,
                 primaryEncoderName = primaryEncoder,
                 hardwareEncoders = hwEncoders.map { it.name }.distinct(),
                 softwareEncoders = swEncoderNames,
                 bitrateRangeLabel = videoDetail.bitrateLabel ?: audioBitrate,
                 supports10Bit = videoDetail.supports10Bit,
+                hdrProfiles = videoDetail.hdrProfiles,
+                supports8k = videoDetail.supports8k,
+                supports4k60 = videoDetail.supports4k60,
+                supports4k30 = videoDetail.supports4k30,
+                supports1440p60 = videoDetail.supports1440p60,
+                supports1080p60 = videoDetail.supports1080p60,
                 fileExtensions = spec.fileExtensions
             )
         }
+
+        val rawCodecEntries = buildRawMediaCodecEntries(allCodecs)
 
         val filetypeMatrix = buildFiletypeMatrix(
             codecs = codecReports,
@@ -365,7 +427,29 @@ object DeviceCapabilityInspector {
         val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
         val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
 
-        val (widthPx, heightPx, refreshHz, hdrSummary) = extractDisplayDetails(defaultDisplay, dm.widthPixels, dm.heightPixels)
+        val displayDetails = extractDisplayDetails(defaultDisplay, dm.widthPixels, dm.heightPixels)
+
+        val byMime = codecReports.associateBy { it.mimeType }
+        val av1Cap = byMime["video/av01"]
+        val hevcCap = byMime["video/hevc"]
+        val vp9Cap = byMime["video/x-vnd.on2.vp9"]
+        val h264Cap = byMime["video/avc"]
+        val radarSummary = OneCraftCoreBridge.computeCodecRadarSummary(
+            NativeCodecRadarInput(
+                av1Hw = av1Cap?.decodeSupport == CodecSupportLevel.HARDWARE,
+                av1MaxHeight = av1Cap?.maxHeight ?: 0,
+                hevcHw = hevcCap?.decodeSupport == CodecSupportLevel.HARDWARE,
+                hevcMaxHeight = hevcCap?.maxHeight ?: 0,
+                vp9Hw = vp9Cap?.decodeSupport == CodecSupportLevel.HARDWARE,
+                vp9MaxHeight = vp9Cap?.maxHeight ?: 0,
+                h264Hw = h264Cap?.decodeSupport == CodecSupportLevel.HARDWARE,
+                h264MaxHeight = h264Cap?.maxHeight ?: 0,
+                hdrStandardsCount = displayDetails.hdrProfile.supportedStandards.size,
+                tenBitDecodersCount = codecReports.count { !it.isAudio && (it.supports10Bit || it.hdrProfiles.isNotEmpty()) },
+                audioCodecsSupported = codecReports.count { it.isAudio && it.decodeSupport != CodecSupportLevel.UNAVAILABLE },
+                maxVideoFps = codecReports.mapNotNull { it.maxFrameRate }.maxOrNull() ?: 60
+            )
+        )
 
         val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         val vName = pkgInfo?.versionName ?: BuildConfig.VERSION_NAME
@@ -379,11 +463,14 @@ object DeviceCapabilityInspector {
             buildNumber = Build.DISPLAY.ifBlank { Build.ID },
             kernelVersion = readKernelVersion(),
             supportedAbis = Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "unknown" },
-            displayResolution = "${widthPx} × ${heightPx}",
+            displayResolution = "${displayDetails.width} × ${displayDetails.height}",
             displayDensityDpi = dm.densityDpi,
-            refreshRateHz = refreshHz,
-            hdrCapabilities = hdrSummary,
+            refreshRateHz = displayDetails.refreshRateHz,
+            hdrCapabilities = displayDetails.hdrLabel,
+            hdrDisplayProfile = displayDetails.hdrProfile,
             codecs = codecReports,
+            rawMediaCodecs = rawCodecEntries,
+            radarSummary = radarSummary,
             media3Av1ExtensionAvailable = media3Av1Present,
             appVersionLabel = "$vName ($vCode)",
             appBuildType = "github ${BuildConfig.BUILD_TYPE}",
@@ -596,11 +683,73 @@ object DeviceCapabilityInspector {
         return !isSoftwareName
     }
 
+    private fun buildRawMediaCodecEntries(allCodecs: List<MediaCodecInfo>): List<RawMediaCodecInfoEntry> {
+        val entries = mutableListOf<RawMediaCodecInfoEntry>()
+        for (info in allCodecs) {
+            val isAlias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isAlias else false
+            if (isAlias) continue
+            val isVendor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isVendor else isHardwareAccelerated(info)
+            val canonical = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.canonicalName else info.name
+            val isHw = isHardwareAccelerated(info)
+            for (mime in info.supportedTypes) {
+                val isVideo = mime.startsWith("video/", ignoreCase = true)
+                val isAudio = mime.startsWith("audio/", ignoreCase = true)
+                if (!isVideo && !isAudio) continue
+                val vDetail = if (isVideo) extractVideoCapabilities(info, mime) else VideoCapabilityDetail()
+                val aBitrate = if (isAudio) extractAudioBitrateLabel(info, mime) else null
+                val maxInst = if (!isVideo) {
+                    runCatching { info.getCapabilitiesForType(mime)?.maxSupportedInstances?.takeIf { it > 0 } }.getOrNull()
+                } else {
+                    vDetail.maxInstances
+                }
+                entries += RawMediaCodecInfoEntry(
+                    name = info.name,
+                    canonicalName = canonical,
+                    mimeType = mime.lowercase(),
+                    isEncoder = info.isEncoder,
+                    isVideo = isVideo,
+                    isHardwareAccelerated = isHw,
+                    isVendor = isVendor,
+                    isAlias = false,
+                    maxWidth = vDetail.maxWidth,
+                    maxHeight = vDetail.maxHeight,
+                    maxResolutionLabel = vDetail.maxResolutionLabel,
+                    maxFrameRate = vDetail.maxFrameRate,
+                    bitrateRangeLabel = vDetail.bitrateLabel ?: aBitrate,
+                    maxInstances = maxInst,
+                    supports8k = vDetail.supports8k,
+                    supports4k60 = vDetail.supports4k60,
+                    supports4k30 = vDetail.supports4k30,
+                    supports1440p60 = vDetail.supports1440p60,
+                    supports1080p60 = vDetail.supports1080p60,
+                    hdrProfiles = vDetail.hdrProfiles,
+                    supports10Bit = vDetail.supports10Bit
+                )
+            }
+        }
+        return entries.sortedWith(
+            compareByDescending<RawMediaCodecInfoEntry> { !it.isEncoder }
+                .thenByDescending { it.isVideo }
+                .thenByDescending { it.isHardwareAccelerated }
+                .thenByDescending { it.maxHeight }
+                .thenBy { it.name }
+        )
+    }
+
     private data class VideoCapabilityDetail(
         val maxResolutionLabel: String? = null,
+        val maxWidth: Int = 0,
+        val maxHeight: Int = 0,
         val maxFrameRate: Int? = null,
         val bitrateLabel: String? = null,
-        val supports10Bit: Boolean = false
+        val maxInstances: Int? = null,
+        val supports10Bit: Boolean = false,
+        val hdrProfiles: List<String> = emptyList(),
+        val supports8k: Boolean = false,
+        val supports4k60: Boolean = false,
+        val supports4k30: Boolean = false,
+        val supports1440p60: Boolean = false,
+        val supports1080p60: Boolean = false
     )
 
     private fun extractVideoCapabilities(info: MediaCodecInfo, mimeType: String): VideoCapabilityDetail {
@@ -611,34 +760,99 @@ object DeviceCapabilityInspector {
             val maxH = vCaps.supportedHeights.upper
             val maxFps = vCaps.supportedFrameRates.upper
             val bitrateLabel = formatBitrateRange(vCaps.bitrateRange.upper)
+            val maxInstances = caps.maxSupportedInstances.takeIf { it > 0 }
             val tier = when {
-                maxW >= 7680 || maxH >= 4320 -> "8K"
+                maxW >= 7680 || maxH >= 4320 -> "8K UHD"
                 maxW >= 3840 || maxH >= 2160 -> "4K UHD"
                 maxW >= 2560 || maxH >= 1440 -> "1440p QHD"
                 maxW >= 1920 || maxH >= 1080 -> "1080p FHD"
                 else -> "${maxW}×${maxH}"
             }
             val label = "$tier (${maxW}×${maxH})"
-            val has10Bit = caps.profileLevels.orEmpty().any { pl ->
+            val supports8k = runCatching { vCaps.isSizeSupported(7680, 4320) || vCaps.isSizeSupported(4320, 7680) }.getOrDefault(false)
+            val supports4k60 = runCatching { vCaps.areSizeAndRateSupported(3840, 2160, 60.0) }.getOrDefault(false)
+            val supports4k30 = supports4k60 || runCatching { vCaps.areSizeAndRateSupported(3840, 2160, 30.0) || vCaps.isSizeSupported(3840, 2160) }.getOrDefault(false)
+            val supports1440p60 = runCatching { vCaps.areSizeAndRateSupported(2560, 1440, 60.0) }.getOrDefault(false)
+            val supports1080p60 = runCatching { vCaps.areSizeAndRateSupported(1920, 1080, 60.0) }.getOrDefault(false)
+
+            val hdrProfiles = linkedSetOf<String>()
+            var has10Bit = false
+            caps.profileLevels.orEmpty().forEach { pl ->
                 when (mimeType.lowercase()) {
-                    "video/hevc" -> pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
-                    "video/av01" -> pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10 ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10 ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus
-                    "video/x-vnd.on2.vp9" -> pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2 ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR ||
-                        pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus
-                    "video/dolby-vision" -> true
-                    else -> false
+                    "video/hevc" -> {
+                        if (pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) {
+                            has10Bit = true
+                        }
+                        if (pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) {
+                            has10Bit = true
+                            hdrProfiles += "HDR10"
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+                        ) {
+                            has10Bit = true
+                            hdrProfiles += "HDR10+"
+                        }
+                    }
+                    "video/av01" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            if (pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10) {
+                                has10Bit = true
+                            }
+                            if (pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10) {
+                                has10Bit = true
+                                hdrProfiles += "HDR10"
+                            }
+                            if (pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus) {
+                                has10Bit = true
+                                hdrProfiles += "HDR10+"
+                            }
+                        }
+                    }
+                    "video/x-vnd.on2.vp9" -> {
+                        if (pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2 ||
+                            pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile3
+                        ) {
+                            has10Bit = true
+                        }
+                        if (pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR ||
+                            pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile3HDR
+                        ) {
+                            has10Bit = true
+                            hdrProfiles += "HDR10 / HLG"
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            (pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus ||
+                                pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile3HDR10Plus)
+                        ) {
+                            has10Bit = true
+                            hdrProfiles += "HDR10+"
+                        }
+                    }
+                    "video/dolby-vision" -> {
+                        has10Bit = true
+                        hdrProfiles += "Dolby Vision"
+                    }
                 }
             }
+            if (has10Bit && hdrProfiles.isEmpty()) {
+                hdrProfiles += "10-bit"
+            }
+
             VideoCapabilityDetail(
                 maxResolutionLabel = label,
+                maxWidth = maxW,
+                maxHeight = maxH,
                 maxFrameRate = maxFps.takeIf { it in 1..240 },
                 bitrateLabel = bitrateLabel,
-                supports10Bit = has10Bit
+                maxInstances = maxInstances,
+                supports10Bit = has10Bit,
+                hdrProfiles = hdrProfiles.toList(),
+                supports8k = supports8k,
+                supports4k60 = supports4k60,
+                supports4k30 = supports4k30,
+                supports1440p60 = supports1440p60,
+                supports1080p60 = supports1080p60
             )
         }.getOrDefault(VideoCapabilityDetail())
     }
@@ -654,7 +868,8 @@ object DeviceCapabilityInspector {
         val width: Int,
         val height: Int,
         val refreshRateHz: Int,
-        val hdrLabel: String
+        val hdrLabel: String,
+        val hdrProfile: HdrDisplayProfile
     )
 
     private fun extractDisplayDetails(
@@ -668,12 +883,27 @@ object DeviceCapabilityInspector {
         val hz = (mode?.refreshRate ?: display?.refreshRate ?: 60f).roundToInt().coerceAtLeast(30)
 
         val hdrLabels = mutableListOf<String>()
+        var maxLum: Float? = null
+        var maxAvgLum: Float? = null
+        var minLum: Float? = null
+        var wideGamut = false
+
         if (display != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                wideGamut = runCatching { display.isWideColorGamut }.getOrDefault(false)
+            }
+            @Suppress("DEPRECATION")
+            val hdrCaps = runCatching { display.hdrCapabilities }.getOrNull()
+            if (hdrCaps != null) {
+                maxLum = hdrCaps.desiredMaxLuminance.takeIf { it > 0f && it.isFinite() }
+                maxAvgLum = hdrCaps.desiredMaxAverageLuminance.takeIf { it > 0f && it.isFinite() }
+                minLum = hdrCaps.desiredMinLuminance.takeIf { it >= 0f && it.isFinite() }
+            }
             @Suppress("DEPRECATION")
             val supportedTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                display.mode?.supportedHdrTypes ?: display.hdrCapabilities?.supportedHdrTypes
+                display.mode?.supportedHdrTypes ?: hdrCaps?.supportedHdrTypes
             } else {
-                display.hdrCapabilities?.supportedHdrTypes
+                hdrCaps?.supportedHdrTypes
             } ?: IntArray(0)
 
             supportedTypes.forEach { type ->
@@ -685,8 +915,21 @@ object DeviceCapabilityInspector {
                 }
             }
         }
-        val hdrText = if (hdrLabels.isEmpty()) "SDR only (No HDR)" else hdrLabels.distinct().joinToString(" • ")
-        return DisplayDetails(w, h, hz, hdrText)
+        val distinctHdr = hdrLabels.distinct()
+        val hdrText = if (distinctHdr.isEmpty()) "SDR only (No HDR)" else distinctHdr.joinToString(" • ")
+        return DisplayDetails(
+            width = w,
+            height = h,
+            refreshRateHz = hz,
+            hdrLabel = hdrText,
+            hdrProfile = HdrDisplayProfile(
+                supportedStandards = distinctHdr,
+                maxLuminanceNits = maxLum,
+                maxAverageLuminanceNits = maxAvgLum,
+                minLuminanceNits = minLum,
+                isWideColorGamut = wideGamut
+            )
+        )
     }
 
     private fun readKernelVersion(): String {

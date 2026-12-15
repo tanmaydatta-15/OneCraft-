@@ -115,6 +115,35 @@ data class NativeTranscodePlan(
     val losslessStreamCopy: Boolean
 )
 
+data class NativeCodecRadarInput(
+    val av1Hw: Boolean,
+    val av1MaxHeight: Int,
+    val hevcHw: Boolean,
+    val hevcMaxHeight: Int,
+    val vp9Hw: Boolean,
+    val vp9MaxHeight: Int,
+    val h264Hw: Boolean,
+    val h264MaxHeight: Int,
+    val hdrStandardsCount: Int,
+    val tenBitDecodersCount: Int,
+    val audioCodecsSupported: Int,
+    val maxVideoFps: Int
+)
+
+data class NativeCodecRadarAxis(
+    val key: String,
+    val label: String,
+    val score: Int,
+    val detail: String
+)
+
+data class NativeCodecRadarSummary(
+    val overallScore: Int,
+    val tier: String,
+    val headline: String,
+    val axes: List<NativeCodecRadarAxis>
+)
+
 object OneCraftCoreBridge {
     @Volatile
     var isNativeLoaded: Boolean = false
@@ -127,7 +156,7 @@ object OneCraftCoreBridge {
         }.getOrDefault(false)
     }
 
-    // --- Rust JNI Declarations (47 exports in `crates/onecraft-core/src/lib.rs`) ---
+    // --- Rust JNI Declarations (48 exports in `crates/onecraft-core/src/lib.rs`) ---
     private external fun nativeCoreVersion(): String
     private external fun nativeCoreModulesJson(): String
     private external fun nativeValidateMediaMagic(fileName: String, header: ByteArray, sizeBytes: Long, durationMs: Long): Boolean
@@ -175,6 +204,7 @@ object OneCraftCoreBridge {
     private external fun nativeEstimateVideoConversionJson(requestJson: String): String
     private external fun nativeBuildVideoConvertPlanJson(inputPath: String, outputPath: String, requestJson: String): String
     private external fun nativePlanPdfVerticalWindow(currentPage: Int, totalPages: Int, radius: Int): IntArray
+    private external fun nativeComputeCodecRadarJson(inputJson: String): String
 
     fun coreVersion(): String =
         if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v4.1.0 (9-Crate Rust Workspace)")
@@ -882,6 +912,91 @@ object OneCraftCoreBridge {
 
     private fun serializeVideoConvertRequest(req: NativeVideoConvertRequest): String =
         """{"source_name":${quoteJson(req.sourceName)},"source_width":${req.sourceWidth},"source_height":${req.sourceHeight},"source_duration_ms":${req.sourceDurationMs},"source_size_bytes":${req.sourceSizeBytes},"target_height":${req.targetHeight},"target_codec":${quoteJson(req.targetCodec)},"target_container":${quoteJson(req.targetContainer)},"bitrate_mbps":${req.bitrateMbps},"target_fps":${req.targetFps},"rotation_deg":${req.rotationDeg},"trim_start_ms":${req.trimStartMs},"trim_end_ms":${req.trimEndMs},"strip_audio":${req.stripAudio},"remux_only":${req.remuxOnly}}"""
+
+    /**
+     * Computes a 6-axis Hardware Codec Radar profile (`onecraft-media::compute_codec_radar_summary`)
+     * across AV1, HEVC, VP9, H.264, HDR, and Audio from live `MediaCodecInfo` telemetry.
+     */
+    fun computeCodecRadarSummary(input: NativeCodecRadarInput): NativeCodecRadarSummary {
+        if (isNativeLoaded) {
+            runCatching {
+                val reqJson = """{"av1_hw":${input.av1Hw},"av1_max_height":${input.av1MaxHeight.coerceAtLeast(0)},"hevc_hw":${input.hevcHw},"hevc_max_height":${input.hevcMaxHeight.coerceAtLeast(0)},"vp9_hw":${input.vp9Hw},"vp9_max_height":${input.vp9MaxHeight.coerceAtLeast(0)},"h264_hw":${input.h264Hw},"h264_max_height":${input.h264MaxHeight.coerceAtLeast(0)},"hdr_standards_count":${input.hdrStandardsCount.coerceIn(0, 255)},"ten_bit_decoders_count":${input.tenBitDecodersCount.coerceIn(0, 255)},"audio_codecs_supported":${input.audioCodecsSupported.coerceIn(0, 255)},"max_video_fps":${input.maxVideoFps.coerceAtLeast(0)}}"""
+                val obj = org.json.JSONObject(nativeComputeCodecRadarJson(reqJson))
+                val axesArr = obj.optJSONArray("axes")
+                if (axesArr != null && axesArr.length() == 6) {
+                    val axes = List(axesArr.length()) { i ->
+                        val a = axesArr.getJSONObject(i)
+                        NativeCodecRadarAxis(
+                            key = a.optString("key"),
+                            label = a.optString("label"),
+                            score = a.optInt("score"),
+                            detail = a.optString("detail")
+                        )
+                    }
+                    return NativeCodecRadarSummary(
+                        overallScore = obj.optInt("overall_score"),
+                        tier = obj.optString("tier", "Modern Hardware"),
+                        headline = obj.optString("headline"),
+                        axes = axes
+                    )
+                }
+            }
+        }
+        fun scoreVideoAxis(isHw: Boolean, maxH: Int, baseHw: Int, baseSw: Int): Int {
+            val resBonus = when {
+                maxH >= 4320 -> 16
+                maxH >= 2160 -> 12
+                maxH >= 1440 -> 8
+                maxH >= 1080 -> 4
+                else -> 0
+            }
+            return ((if (isHw) baseHw else baseSw) + resBonus).coerceAtMost(100)
+        }
+        fun resLabel(maxH: Int): String = when {
+            maxH >= 4320 -> "8K"
+            maxH >= 2160 -> "4K"
+            maxH >= 1440 -> "1440p"
+            maxH >= 1080 -> "1080p"
+            maxH > 0 -> "SD/HD"
+            else -> "SW"
+        }
+        val av1 = scoreVideoAxis(input.av1Hw, input.av1MaxHeight, 84, 52)
+        val hevc = scoreVideoAxis(input.hevcHw, input.hevcMaxHeight, 84, 48)
+        val vp9 = scoreVideoAxis(input.vp9Hw, input.vp9MaxHeight, 82, 46)
+        val h264 = scoreVideoAxis(input.h264Hw, input.h264MaxHeight, 84, 50)
+        val hdr = (20 + input.hdrStandardsCount.coerceIn(0, 4) * 14 + input.tenBitDecodersCount.coerceIn(0, 4) * 6).coerceAtMost(100)
+        val audio = (35 + input.audioCodecsSupported.coerceIn(0, 8) * 7 + if (input.maxVideoFps >= 60) 9 else 0).coerceAtMost(100)
+
+        val axes = listOf(
+            NativeCodecRadarAxis("av1", "AV1", av1, "${if (input.av1Hw) "HW" else "dav1d"} • ${resLabel(input.av1MaxHeight)}"),
+            NativeCodecRadarAxis("hevc", "HEVC", hevc, "${if (input.hevcHw) "HW" else "SW"} • ${resLabel(input.hevcMaxHeight)}"),
+            NativeCodecRadarAxis("vp9", "VP9", vp9, "${if (input.vp9Hw) "HW" else "SW"} • ${resLabel(input.vp9MaxHeight)}"),
+            NativeCodecRadarAxis("h264", "H.264", h264, "${if (input.h264Hw) "HW" else "SW"} • ${resLabel(input.h264MaxHeight)}"),
+            NativeCodecRadarAxis(
+                "hdr",
+                "HDR",
+                hdr,
+                if (input.hdrStandardsCount > 0) "${input.hdrStandardsCount} HDR • ${input.tenBitDecodersCount} 10-bit" else "SDR Display"
+            ),
+            NativeCodecRadarAxis("audio", "Audio", audio, "${input.audioCodecsSupported} codecs")
+        )
+        val overall = (axes.sumOf { it.score } / axes.size).coerceAtMost(100)
+        val tier = when (overall) {
+            in 88..100 -> "Flagship Silicon"
+            in 72..87 -> "Modern Hardware"
+            in 55..71 -> "Balanced Hybrid"
+            else -> "Baseline Decode"
+        }
+        val headline = when {
+            input.av1Hw && input.hdrStandardsCount >= 2 ->
+                "Full hardware AV1/HEVC decode with multi-standard HDR display pipeline."
+            input.hevcHw && input.vp9Hw ->
+                "Hardware 4K HEVC & VP9 active; Media3 dav1d accelerates AV1 offline."
+            else ->
+                "Hybrid hardware + NextLib/FFmpeg software fallback active for full format playback."
+        }
+        return NativeCodecRadarSummary(overall, tier, headline, axes)
+    }
 
     // =========================================================================
     // 6. PDF, Office, Notes & Storage Engines (`onecraft-pdf`, `onecraft-office`, `onecraft-notes`, `onecraft-storage`)

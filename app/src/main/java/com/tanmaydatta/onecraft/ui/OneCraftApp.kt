@@ -103,6 +103,7 @@ import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
+import com.tanmaydatta.onecraft.ui.screens.CodecRadarScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
@@ -1072,9 +1073,14 @@ fun OneCraftApp(
                 )
             }
 
-            if (uiState.showDeviceInfoDialog) {
-                CodecDiagnosticSheet(
-                    onDismiss = { viewModel.openDeviceInfo(false) }
+            AnimatedVisibility(
+                visible = uiState.showDeviceInfoDialog && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                CodecRadarScreen(
+                    onBack = { viewModel.openDeviceInfo(false) }
                 )
             }
 

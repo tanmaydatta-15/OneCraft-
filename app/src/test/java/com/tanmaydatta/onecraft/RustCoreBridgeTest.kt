@@ -6,6 +6,7 @@ import com.tanmaydatta.onecraft.docs.OfflineQrMatrixEncoder
 import com.tanmaydatta.onecraft.docs.StirlingPdfEngine
 import com.tanmaydatta.onecraft.metadata.LyricsTransliterator
 import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
+import com.tanmaydatta.onecraft.nativecore.NativeCodecRadarInput
 import com.tanmaydatta.onecraft.nativecore.NativeDocumentDedupKey
 import com.tanmaydatta.onecraft.nativecore.NativeMediaSearchInput
 import com.tanmaydatta.onecraft.nativecore.NativeVideoConvertRequest
@@ -214,5 +215,44 @@ class RustCoreBridgeTest {
         val window = OneCraftCoreBridge.planPdfVerticalWindow(currentPage = 10, totalPages = 50, radius = 3)
         assertEquals(listOf(10, 11, 9, 12, 8, 13, 7), window)
         assertEquals(listOf(0, 1, 2), OneCraftCoreBridge.planPdfVerticalWindow(currentPage = 0, totalPages = 3, radius = 4))
+
+        val flagshipRadar = OneCraftCoreBridge.computeCodecRadarSummary(
+            NativeCodecRadarInput(
+                av1Hw = true,
+                av1MaxHeight = 4320,
+                hevcHw = true,
+                hevcMaxHeight = 4320,
+                vp9Hw = true,
+                vp9MaxHeight = 2160,
+                h264Hw = true,
+                h264MaxHeight = 2160,
+                hdrStandardsCount = 4,
+                tenBitDecodersCount = 3,
+                audioCodecsSupported = 8,
+                maxVideoFps = 120
+            )
+        )
+        assertEquals(6, flagshipRadar.axes.size)
+        assertTrue(flagshipRadar.overallScore >= 92)
+        assertEquals("Flagship Silicon", flagshipRadar.tier)
+
+        val hybridRadar = OneCraftCoreBridge.computeCodecRadarSummary(
+            NativeCodecRadarInput(
+                av1Hw = false,
+                av1MaxHeight = 1080,
+                hevcHw = true,
+                hevcMaxHeight = 2160,
+                vp9Hw = true,
+                vp9MaxHeight = 2160,
+                h264Hw = true,
+                h264MaxHeight = 2160,
+                hdrStandardsCount = 0,
+                tenBitDecodersCount = 1,
+                audioCodecsSupported = 5,
+                maxVideoFps = 60
+            )
+        )
+        assertTrue(hybridRadar.overallScore < flagshipRadar.overallScore)
+        assertEquals("SDR Display", hybridRadar.axes.first { it.key == "hdr" }.detail)
     }
 }

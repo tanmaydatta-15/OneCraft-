@@ -15,8 +15,9 @@ pub mod lyrics;
 pub mod metadata;
 
 pub use codecs::{
-    build_audio_extract_args, build_fast_trim_args, build_mp4_mux_args, score_codec_capability,
-    TranscodePlan,
+    build_audio_extract_args, build_fast_trim_args, build_mp4_mux_args,
+    compute_codec_radar_summary, score_codec_capability, CodecRadarAxis, CodecRadarInput,
+    CodecRadarSummary, TranscodePlan,
 };
 pub use converter::{
     build_video_convert_plan, compute_effective_duration_ms, compute_even_scaled_dimensions,
