@@ -2219,13 +2219,18 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         bitrateMbps: Float,
         skipIfNotSmaller: Boolean,
         removeAudio: Boolean = settings.value.stripVideoAudioByDefault,
-        remuxOnly: Boolean = false
+        remuxOnly: Boolean = false,
+        targetFps: Int = 0,
+        rotationDeg: Int = 0,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = 0L,
+        dismissOnStart: Boolean = true
     ) {
-        dismissConverterSheets()
+        if (dismissOnStart) dismissConverterSheets()
         val label = if (remuxOnly) {
             "Remuxing container to ${container.ext.uppercase()}..."
         } else {
-            "Encoding video (${preset.heightPx}p ${codec.shortBadge} -> ${container.ext.uppercase()})..."
+            "Converting video (${preset.heightPx}p ${codec.shortBadge} -> ${container.ext.uppercase()})..."
         }
         showStatus(label)
         viewModelScope.launch {
@@ -2237,10 +2242,19 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 bitrateMbps = bitrateMbps,
                 skipIfNotSmaller = skipIfNotSmaller,
                 removeAudio = removeAudio,
-                remuxOnly = remuxOnly
+                remuxOnly = remuxOnly,
+                targetFps = targetFps,
+                rotationDeg = rotationDeg,
+                trimStartMs = trimStartMs,
+                trimEndMs = trimEndMs
             )
             showStatus("Video export finished — see Library > Exported")
         }
+    }
+
+    fun cancelConversionJob(jobId: String) {
+        converterEngine.cancelActiveJob(jobId)
+        showStatus("Conversion cancelled")
     }
 
     fun startAudioExtract(

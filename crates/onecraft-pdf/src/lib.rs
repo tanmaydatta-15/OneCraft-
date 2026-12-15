@@ -26,8 +26,9 @@ pub use operations::{
 pub use parser::{extract_text_operators, inspect_pdf_bytes, parse_xref_offsets, PdfObjectSummary};
 pub use qr::{encode_qr_matrix, qr_to_ascii, qr_to_svg};
 pub use reader_state::{
-    compute_eink_contrast_lut, compute_spread_pairs, PdfReaderSession, PdfUndoCommand,
-    PdfUndoStack, SpreadPair,
+    compute_eink_contrast_lut, compute_spread_pairs, compute_vertical_scroll_page,
+    plan_vertical_prefetch_window, PdfReaderSession, PdfUndoCommand, PdfUndoStack,
+    PdfVerticalScrollWindow, SpreadPair,
 };
 pub use security::{
     build_signature_appearance, decode_pdf_permissions, encode_pdf_permissions,

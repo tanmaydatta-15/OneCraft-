@@ -103,6 +103,7 @@ import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
+import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
 import com.tanmaydatta.onecraft.ui.screens.DocsHubScreen
@@ -385,9 +386,9 @@ fun OneCraftApp(
                                         onToggleLike = viewModel::toggleLike,
                                         onConvertOrExtract = { track ->
                                             if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                viewModel.openAudioExtractor()
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             }
                                         },
                                         onShareTrack = viewModel::shareTrack,
@@ -475,9 +476,9 @@ fun OneCraftApp(
                                         onToggleLike = viewModel::toggleLike,
                                         onConvertOrExtract = { track ->
                                             if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                viewModel.openAudioExtractor()
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             }
                                         },
                                         onShareTrack = viewModel::shareTrack,
@@ -510,9 +511,9 @@ fun OneCraftApp(
                                         onToggleLike = viewModel::toggleLike,
                                         onConvertOrExtract = { track ->
                                             if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                viewModel.openAudioExtractor()
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             }
                                         },
                                         onShowSongInfo = viewModel::openSongInfo,
@@ -543,6 +544,7 @@ fun OneCraftApp(
                                         StudioToolId.NOTECRAFT_NOTES -> viewModel.openCraftStudio(CraftStudioTool.NOTE_CRAFT)
                                         StudioToolId.GRIDCRAFT_SHEET -> viewModel.openCraftStudio(CraftStudioTool.GRID_CRAFT)
                                         StudioToolId.DECKCRAFT_SLIDES -> viewModel.openCraftStudio(CraftStudioTool.DECK_CRAFT)
+                                        StudioToolId.VIDEO_CONVERTER -> viewModel.openVideoConverter()
                                         StudioToolId.EXTRACT_AUDIO -> viewModel.openAudioExtractor()
                                         StudioToolId.EQUALIZER -> viewModel.openEqualizer(true)
                                         StudioToolId.CODEC_RADAR -> viewModel.openDeviceInfo(true)
@@ -1015,8 +1017,15 @@ fun OneCraftApp(
                 )
             }
 
-            if (uiState.showVideoConverterSheet) {
-                VideoCompressorSheet(
+            AnimatedVisibility(
+                visible = uiState.showVideoConverterSheet && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                VideoConverterScreen(
+                    localVideos = tracks,
+                    conversionJobs = conversionJobs,
                     preselectedUri = uiState.preselectedConverterUri,
                     preselectedTitle = uiState.preselectedConverterTitle,
                     inspectedMetrics = uiState.inspectedVideoMetrics,
@@ -1027,8 +1036,29 @@ fun OneCraftApp(
                     defaultStripAudio = settings.stripVideoAudioByDefault,
                     defaultSkipSmall = settings.skipSmallCompressionSavings,
                     onInspectVideo = viewModel::inspectVideoForSheet,
-                    onDismiss = viewModel::dismissConverterSheets,
-                    onStartCompress = viewModel::startVideoCompress
+                    onStartConvert = { uri, preset, codec, container, bitrate, skipSmall, stripAudio, remuxOnly, fps, rotationDeg, trimStart, trimEnd ->
+                        viewModel.startVideoCompress(
+                            uri = uri,
+                            preset = preset,
+                            codec = codec,
+                            container = container,
+                            bitrateMbps = bitrate,
+                            skipIfNotSmaller = skipSmall,
+                            removeAudio = stripAudio,
+                            remuxOnly = remuxOnly,
+                            targetFps = fps,
+                            rotationDeg = rotationDeg,
+                            trimStartMs = trimStart,
+                            trimEndMs = trimEnd,
+                            dismissOnStart = false
+                        )
+                    },
+                    onCancelJob = viewModel::cancelConversionJob,
+                    onOpenAudioExtractor = { uri, title ->
+                        viewModel.dismissConverterSheets()
+                        viewModel.openAudioExtractor(uri, title)
+                    },
+                    onBack = viewModel::dismissConverterSheets
                 )
             }
 
@@ -1274,8 +1304,12 @@ private fun ExpandedPlayerOverlayHost(
             onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
             onConvertOrExtract = { track ->
                 viewModel.setPlayerExpanded(false)
-                onSwitchToExploreTab()
-                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                if (track.mediaType == MediaType.VIDEO) {
+                    viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
+                } else {
+                    onSwitchToExploreTab()
+                    viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                }
             },
             onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
             onSelectQueueTrack = { track ->

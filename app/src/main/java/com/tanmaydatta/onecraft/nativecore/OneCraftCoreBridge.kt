@@ -78,6 +78,43 @@ data class NativeDocumentDedupKey(
     val modifiedAt: Long
 )
 
+data class NativeVideoConvertRequest(
+    val sourceName: String,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val sourceDurationMs: Long,
+    val sourceSizeBytes: Long,
+    val targetHeight: Int,
+    val targetCodec: String,
+    val targetContainer: String,
+    val bitrateMbps: Float,
+    val targetFps: Int = 0,
+    val rotationDeg: Int = 0,
+    val trimStartMs: Long = 0L,
+    val trimEndMs: Long = 0L,
+    val stripAudio: Boolean = false,
+    val remuxOnly: Boolean = false
+)
+
+data class NativeVideoConvertEstimate(
+    val targetWidth: Int,
+    val targetHeight: Int,
+    val effectiveDurationMs: Long,
+    val estimatedBytes: Long,
+    val savingsPercent: Int,
+    val normalizedContainer: String,
+    val normalizedCodec: String,
+    val useHardwareMedia3: Boolean,
+    val recommendedFilename: String,
+    val warnings: List<String> = emptyList()
+)
+
+data class NativeTranscodePlan(
+    val args: List<String>,
+    val outputExtension: String,
+    val losslessStreamCopy: Boolean
+)
+
 object OneCraftCoreBridge {
     @Volatile
     var isNativeLoaded: Boolean = false
@@ -90,7 +127,7 @@ object OneCraftCoreBridge {
         }.getOrDefault(false)
     }
 
-    // --- Rust JNI Declarations (44 exports in `crates/onecraft-core/src/lib.rs`) ---
+    // --- Rust JNI Declarations (47 exports in `crates/onecraft-core/src/lib.rs`) ---
     private external fun nativeCoreVersion(): String
     private external fun nativeCoreModulesJson(): String
     private external fun nativeValidateMediaMagic(fileName: String, header: ByteArray, sizeBytes: Long, durationMs: Long): Boolean
@@ -135,6 +172,9 @@ object OneCraftCoreBridge {
     private external fun nativeClassifyDocumentExtJson(extOrName: String): String
     private external fun nativeApplyVcdiffPatch(sourceBytes: ByteArray, patchBytes: ByteArray): ByteArray?
     private external fun nativeResolveDeepLinkJson(uriOrPath: String, mimeType: String): String
+    private external fun nativeEstimateVideoConversionJson(requestJson: String): String
+    private external fun nativeBuildVideoConvertPlanJson(inputPath: String, outputPath: String, requestJson: String): String
+    private external fun nativePlanPdfVerticalWindow(currentPage: Int, totalPages: Int, radius: Int): IntArray
 
     fun coreVersion(): String =
         if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v4.1.0 (9-Crate Rust Workspace)")
@@ -160,14 +200,14 @@ object OneCraftCoreBridge {
         }
         return listOf(
             RustCoreModuleInfo("onecraft-types", "Shared Domain Models, IPC DTOs & Error Types", runtime, "crates/onecraft-types"),
-            RustCoreModuleInfo("onecraft-pdf", "Pure-Rust PDF Parser/Writer, Deck, N-Up, Redaction, Diff, QR & Reader State", runtime, "crates/onecraft-pdf"),
+            RustCoreModuleInfo("onecraft-pdf", "Pure-Rust PDF Parser/Writer, Vertical Scroll, N-Up, Redaction, Diff & QR", runtime, "crates/onecraft-pdf"),
             RustCoreModuleInfo("onecraft-office", "WordCraft DOCX, GridCraft 20+ Formulas/CSV/XLSX, DeckCraft PPTX & Templates", runtime, "crates/onecraft-office"),
             RustCoreModuleInfo("onecraft-notes", "Scientific Math Solver, Extractive Summarizer, Tags & Section PIN Lock", runtime, "crates/onecraft-notes"),
-            RustCoreModuleInfo("onecraft-media", "MP4/FLAC/ID3 Parser, 6-Script Lyrics/SRT/VTT, Biquad DSP, 15 EQ Presets & Codecs", runtime, "crates/onecraft-media"),
+            RustCoreModuleInfo("onecraft-media", "Video Converter Planner, MP4/FLAC/ID3 Parser, 6-Script Lyrics, Biquad DSP & Codecs", runtime, "crates/onecraft-media"),
             RustCoreModuleInfo("onecraft-browser", "Omnibox, Tracker Stripper, Adblock, HLS Sniffer, Downloader Planner & Tabs", runtime, "crates/onecraft-browser"),
             RustCoreModuleInfo("onecraft-storage", "Canonical Vault Dedup, Pure-Rust RFC 3284 VCDIFF OTA Patcher & App Lock", runtime, "crates/onecraft-storage"),
             RustCoreModuleInfo("onecraft-app-state", "Navigation Router, Deep Links, Unified Offline Settings & Player Queue State", runtime, "crates/onecraft-app-state"),
-            RustCoreModuleInfo("onecraft-core", "Unified Android JNI Bridge (libonecraft_core.so • 44 Exports)", runtime, "crates/onecraft-core")
+            RustCoreModuleInfo("onecraft-core", "Unified Android JNI Bridge (libonecraft_core.so • 47 Exports)", runtime, "crates/onecraft-core")
         )
     }
 
@@ -635,6 +675,213 @@ object OneCraftCoreBridge {
         }
         return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>$sb</sheetData></worksheet>"""
     }
+
+    /**
+     * Prioritized vertical-scroll page prefetch order (`onecraft-pdf::plan_vertical_prefetch_window`)
+     * returning current page, then +1, -1, +2, -2, ... within `radius`.
+     */
+    fun planPdfVerticalWindow(currentPage: Int, totalPages: Int, radius: Int = 4): List<Int> {
+        if (totalPages <= 0) return emptyList()
+        if (isNativeLoaded) {
+            runCatching { return nativePlanPdfVerticalWindow(currentPage, totalPages, radius).toList() }
+        }
+        val clamped = currentPage.coerceIn(0, totalPages - 1)
+        val r = radius.coerceIn(1, 10)
+        val out = ArrayList<Int>(r * 2 + 1)
+        out += clamped
+        for (step in 1..r) {
+            if (clamped + step < totalPages) out += clamped + step
+            if (clamped - step >= 0) out += clamped - step
+        }
+        return out
+    }
+
+    /**
+     * Estimates video conversion dimensions, file size, storage savings, codec/container compatibility,
+     * and Media3 hardware acceleration eligibility (`onecraft-media::estimate_video_conversion`).
+     */
+    fun estimateVideoConversion(req: NativeVideoConvertRequest): NativeVideoConvertEstimate {
+        if (isNativeLoaded) {
+            runCatching {
+                val json = nativeEstimateVideoConversionJson(serializeVideoConvertRequest(req))
+                val obj = org.json.JSONObject(json)
+                if (obj.has("target_height")) {
+                    val warnArr = obj.optJSONArray("warnings")
+                    val warnings = List(warnArr?.length() ?: 0) { warnArr!!.optString(it) }
+                    return NativeVideoConvertEstimate(
+                        targetWidth = obj.optInt("target_width"),
+                        targetHeight = obj.optInt("target_height"),
+                        effectiveDurationMs = obj.optLong("effective_duration_ms"),
+                        estimatedBytes = obj.optLong("estimated_bytes"),
+                        savingsPercent = obj.optInt("savings_percent"),
+                        normalizedContainer = obj.optString("normalized_container", "mp4"),
+                        normalizedCodec = obj.optString("normalized_codec", "h264"),
+                        useHardwareMedia3 = obj.optBoolean("use_hardware_media3", false),
+                        recommendedFilename = obj.optString("recommended_filename"),
+                        warnings = warnings
+                    )
+                }
+            }
+        }
+        fun snapEven(px: Int): Int {
+            val c = px.coerceAtLeast(64)
+            return if (c % 2 == 0) c else c - 1
+        }
+        val warnings = mutableListOf<String>()
+        val cont = when (req.targetContainer.trim().lowercase()) {
+            "mkv", "matroska" -> "mkv"
+            "webm" -> "webm"
+            "mov" -> "mov"
+            else -> "mp4"
+        }
+        var cod = when (req.targetCodec.trim().lowercase()) {
+            "hevc", "h265", "h.265" -> "hevc"
+            "av1", "av01" -> "av1"
+            "vp9" -> "vp9"
+            else -> "h264"
+        }
+        if (cont == "webm" && (cod == "h264" || cod == "hevc")) {
+            warnings += "WebM requires VP9 or AV1; switched video codec to VP9."
+            cod = "vp9"
+        }
+        if (cont == "mov" && (cod == "vp9" || cod == "av1")) {
+            warnings += "MOV works best with H.264/HEVC; switched video codec to H.264."
+            cod = "h264"
+        }
+        val start = req.trimStartMs.coerceAtLeast(0L).coerceAtMost((req.sourceDurationMs - 500L).coerceAtLeast(0L))
+        val end = if (req.trimEndMs <= 0L || req.trimEndMs > req.sourceDurationMs) {
+            req.sourceDurationMs
+        } else {
+            req.trimEndMs.coerceAtLeast(start + 500L).coerceAtMost(req.sourceDurationMs)
+        }
+        val effectiveMs = if (req.sourceDurationMs > 0L) (end - start).coerceAtLeast(0L) else 0L
+        val rawPair = if (req.remuxOnly) {
+            snapEven(req.sourceWidth.coerceAtLeast(64)) to snapEven(req.sourceHeight.coerceAtLeast(64))
+        } else if (req.sourceWidth <= 0 || req.sourceHeight <= 0) {
+            val h = if (req.targetHeight <= 0) 720 else snapEven(req.targetHeight)
+            snapEven(kotlin.math.round(h * 16.0 / 9.0).toInt()) to h
+        } else if (req.targetHeight <= 0 || req.targetHeight >= req.sourceHeight) {
+            snapEven(req.sourceWidth) to snapEven(req.sourceHeight)
+        } else {
+            val h = snapEven(req.targetHeight)
+            val w = snapEven(kotlin.math.round(h.toDouble() * req.sourceWidth / req.sourceHeight).toInt())
+            w to h
+        }
+        val rotNorm = ((req.rotationDeg % 360) + 360) % 360
+        val (outW, outH) = if (rotNorm == 90 || rotNorm == 270) rawPair.second to rawPair.first else rawPair
+        val estBytes = if (req.remuxOnly) {
+            if (req.sourceDurationMs > 0L && effectiveMs < req.sourceDurationMs) {
+                kotlin.math.round(req.sourceSizeBytes.toDouble() * effectiveMs / req.sourceDurationMs).toLong()
+            } else req.sourceSizeBytes
+        } else if (effectiveMs > 0L) {
+            val secs = effectiveMs / 1000.0
+            val vBps = req.bitrateMbps.coerceIn(0.3f, 25.0f) * 1_000_000.0
+            val aBps = if (req.stripAudio) 0.0 else 128_000.0
+            kotlin.math.round((secs * (vBps + aBps) / 8.0) * 1.03).toLong()
+        } else req.sourceSizeBytes
+        val savings = if (req.sourceSizeBytes > 0L && estBytes > 0L) {
+            kotlin.math.round(((req.sourceSizeBytes - estBytes).toDouble() / req.sourceSizeBytes) * 100.0)
+                .toInt().coerceIn(-100, 95)
+        } else 0
+        val hasTrim = req.trimStartMs > 0L || (req.trimEndMs > 0L && req.trimEndMs < req.sourceDurationMs)
+        val useHw = !req.remuxOnly && cont == "mp4" && (cod == "h264" || cod == "hevc") &&
+            req.targetFps == 0 && rotNorm == 0 && !hasTrim
+        if (cod == "av1" && !req.remuxOnly) {
+            warnings += "AV1 software encoding takes longer on older chips; HEVC/H.264 is faster."
+        }
+        val base = sanitizeFilename(req.sourceName.substringBeforeLast('.', req.sourceName))
+        val suffix = if (req.remuxOnly) "remux" else "${outH}p_$cod"
+        return NativeVideoConvertEstimate(
+            targetWidth = outW,
+            targetHeight = outH,
+            effectiveDurationMs = effectiveMs,
+            estimatedBytes = estBytes,
+            savingsPercent = savings,
+            normalizedContainer = cont,
+            normalizedCodec = cod,
+            useHardwareMedia3 = useHw,
+            recommendedFilename = "OneCraft_${base}_$suffix.$cont",
+            warnings = warnings
+        )
+    }
+
+    /**
+     * Builds the offline FFmpeg CLI argument plan (`onecraft-media::build_video_convert_plan`).
+     */
+    fun buildVideoConvertPlan(
+        inputPath: String,
+        outputPath: String,
+        req: NativeVideoConvertRequest
+    ): NativeTranscodePlan {
+        if (isNativeLoaded) {
+            runCatching {
+                val json = nativeBuildVideoConvertPlanJson(inputPath, outputPath, serializeVideoConvertRequest(req))
+                val obj = org.json.JSONObject(json)
+                val arr = obj.optJSONArray("args")
+                if (arr != null && arr.length() > 0) {
+                    return NativeTranscodePlan(
+                        args = List(arr.length()) { arr.optString(it) },
+                        outputExtension = obj.optString("output_extension", "mp4"),
+                        losslessStreamCopy = obj.optBoolean("lossless_stream_copy", false)
+                    )
+                }
+            }
+        }
+        val est = estimateVideoConversion(req)
+        val args = mutableListOf("-y")
+        val hasTrim = req.trimStartMs > 0L ||
+            (req.trimEndMs > 0L && req.sourceDurationMs > 0L && req.trimEndMs < req.sourceDurationMs)
+        if (hasTrim) {
+            args += listOf("-ss", String.format(java.util.Locale.US, "%.3f", req.trimStartMs / 1000.0))
+            if (req.trimEndMs > req.trimStartMs) {
+                args += listOf("-t", String.format(java.util.Locale.US, "%.3f", (req.trimEndMs - req.trimStartMs) / 1000.0))
+            }
+        }
+        args += listOf("-i", inputPath)
+        if (req.remuxOnly) {
+            if (req.stripAudio) args += listOf("-c:v", "copy", "-an") else args += listOf("-c", "copy")
+            if (est.normalizedContainer == "mp4" || est.normalizedContainer == "mov") {
+                args += listOf("-movflags", "+faststart")
+            }
+            args += outputPath
+            return NativeTranscodePlan(args, est.normalizedContainer, true)
+        }
+        val vfilters = mutableListOf<String>()
+        if (req.targetHeight > 0) {
+            val h = if (req.targetHeight.coerceAtLeast(64) % 2 == 0) req.targetHeight.coerceAtLeast(64) else req.targetHeight.coerceAtLeast(64) - 1
+            vfilters += "scale=-2:$h"
+        }
+        when (((req.rotationDeg % 360) + 360) % 360) {
+            90 -> vfilters += "transpose=1"
+            180 -> vfilters += "transpose=1,transpose=1"
+            270 -> vfilters += "transpose=2"
+        }
+        if (vfilters.isNotEmpty()) args += listOf("-vf", vfilters.joinToString(","))
+        if (req.targetFps in 15..120) args += listOf("-r", req.targetFps.toString())
+        val brKbps = kotlin.math.round(req.bitrateMbps.coerceIn(0.4f, 20.0f) * 1000f).toInt()
+        val brArg = "${brKbps}k"
+        when (est.normalizedCodec) {
+            "hevc" -> args += listOf("-c:v", "libx265", "-preset", "fast", "-b:v", brArg, "-tag:v", "hvc1")
+            "av1" -> args += listOf("-c:v", "libsvtav1", "-preset", "8", "-b:v", brArg)
+            "vp9" -> args += listOf("-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "4", "-b:v", brArg)
+            else -> args += listOf("-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-b:v", brArg)
+        }
+        if (req.stripAudio) {
+            args += "-an"
+        } else if (est.normalizedContainer == "webm" || est.normalizedContainer == "mkv") {
+            args += listOf("-c:a", "libopus", "-b:a", "128k")
+        } else {
+            args += listOf("-c:a", "aac", "-b:a", "128k")
+        }
+        if (est.normalizedContainer == "mp4" || est.normalizedContainer == "mov") {
+            args += listOf("-movflags", "+faststart")
+        }
+        args += outputPath
+        return NativeTranscodePlan(args, est.normalizedContainer, false)
+    }
+
+    private fun serializeVideoConvertRequest(req: NativeVideoConvertRequest): String =
+        """{"source_name":${quoteJson(req.sourceName)},"source_width":${req.sourceWidth},"source_height":${req.sourceHeight},"source_duration_ms":${req.sourceDurationMs},"source_size_bytes":${req.sourceSizeBytes},"target_height":${req.targetHeight},"target_codec":${quoteJson(req.targetCodec)},"target_container":${quoteJson(req.targetContainer)},"bitrate_mbps":${req.bitrateMbps},"target_fps":${req.targetFps},"rotation_deg":${req.rotationDeg},"trim_start_ms":${req.trimStartMs},"trim_end_ms":${req.trimEndMs},"strip_audio":${req.stripAudio},"remux_only":${req.remuxOnly}}"""
 
     // =========================================================================
     // 6. PDF, Office, Notes & Storage Engines (`onecraft-pdf`, `onecraft-office`, `onecraft-notes`, `onecraft-storage`)

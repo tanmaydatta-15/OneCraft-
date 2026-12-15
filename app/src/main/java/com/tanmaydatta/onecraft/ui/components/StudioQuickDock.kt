@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Slideshow
@@ -126,6 +127,13 @@ enum class StudioToolId(
         shortDescription = "PPTX slide builder, presenter & PDF export",
         icon = Icons.Rounded.Slideshow,
         accentColor = Color(0xFFEA580C)
+    ),
+    VIDEO_CONVERTER(
+        id = "video_convert",
+        label = "Video Converter",
+        shortDescription = "Offline MP4 / MKV / WebM • H.264 / HEVC / AV1 / VP9",
+        icon = Icons.Rounded.MovieFilter,
+        accentColor = Color(0xFF0EA5E9)
     ),
     EXTRACT_AUDIO(
         id = "audio",

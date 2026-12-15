@@ -147,6 +147,33 @@ fun ExploreScreen(
     val mediaEngineCards = remember {
         listOf(
             ExploreGradientCardModel(
+                id = "video_converter",
+                title = "Video Converter",
+                subtitle = "MP4 • MKV • WebM • HEVC • AV1 • Trim",
+                icon = Icons.Rounded.MovieFilter,
+                startColor = Color(0xFF0EA5E9),
+                endColor = Color(0xFF1D4ED8),
+                testTag = "explore_card_video_converter"
+            ),
+            ExploreGradientCardModel(
+                id = "audio_extractor",
+                title = "Audio Extractor",
+                subtitle = "Video → Opus • FLAC • M4A • MP3",
+                icon = Icons.Rounded.AudioFile,
+                startColor = Color(0xFF10B981),
+                endColor = Color(0xFF065F46),
+                testTag = "explore_card_audio_extractor"
+            ),
+            ExploreGradientCardModel(
+                id = "photo_converter",
+                title = "Photo Converter",
+                subtitle = "Batch WebP • JPEG • PNG compress",
+                icon = Icons.Rounded.Image,
+                startColor = Color(0xFFEC4899),
+                endColor = Color(0xFF9D174D),
+                testTag = "explore_card_photo_converter"
+            ),
+            ExploreGradientCardModel(
                 id = "browser",
                 title = "Web Browser",
                 subtitle = "Play & sniff video • Rename & save",
@@ -316,6 +343,9 @@ fun ExploreScreen(
                                 endColor = card.endColor,
                                 onClick = {
                                     when (card.id) {
+                                        "video_converter" -> onOpenVideoCompressor()
+                                        "audio_extractor" -> onOpenAudioExtractor()
+                                        "photo_converter" -> onOpenPhotoConverter()
                                         "browser" -> onOpenBrowserDownloader()
                                         "download" -> onOpenDownloader()
                                         "codecs" -> onOpenCodecDiagnostics()
@@ -326,6 +356,9 @@ fun ExploreScreen(
                                     .weight(1f)
                                     .testTag(card.testTag)
                             )
+                        }
+                        if (rowCards.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

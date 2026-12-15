@@ -35,6 +35,8 @@ import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.data.repository.OneCraftRepository
 import com.tanmaydatta.onecraft.diagnostics.DeviceCapabilityInspector
+import com.tanmaydatta.onecraft.nativecore.NativeVideoConvertRequest
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -217,7 +219,11 @@ class MediaConverterEngine(
         bitrateMbps: Float = preset.bitrateBps / 1_000_000f,
         skipIfNotSmaller: Boolean = false,
         removeAudio: Boolean = false,
-        remuxOnly: Boolean = false
+        remuxOnly: Boolean = false,
+        targetFps: Int = 0,
+        rotationDeg: Int = 0,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = 0L
     ) {
         val jobId = "video_${UUID.randomUUID()}"
         val name = queryDisplayName(uri) ?: "OneCraftVideo"
@@ -234,18 +240,62 @@ class MediaConverterEngine(
             codec
         }
 
+        val rustCodecKey = when (effectiveCodec) {
+            VideoCodecOption.AV1 -> "av1"
+            VideoCodecOption.HEVC -> "hevc"
+            VideoCodecOption.VP9 -> "vp9"
+            VideoCodecOption.H264,
+            VideoCodecOption.AUTO -> "h264"
+        }
+        val convertRequest = NativeVideoConvertRequest(
+            sourceName = name,
+            sourceWidth = metrics.width,
+            sourceHeight = metrics.height,
+            sourceDurationMs = metrics.durationMs,
+            sourceSizeBytes = sizeBefore,
+            targetHeight = preset.heightPx,
+            targetCodec = rustCodecKey,
+            targetContainer = container.ext,
+            bitrateMbps = bitrateMbps,
+            targetFps = targetFps,
+            rotationDeg = rotationDeg,
+            trimStartMs = trimStartMs,
+            trimEndMs = trimEndMs,
+            stripAudio = removeAudio,
+            remuxOnly = remuxOnly
+        )
+        val rustEstimate = OneCraftCoreBridge.estimateVideoConversion(convertRequest)
+        val resolvedContainer = when (rustEstimate.normalizedContainer) {
+            "mkv" -> VideoContainerOption.MKV
+            "webm" -> VideoContainerOption.WEBM
+            else -> VideoContainerOption.MP4
+        }
+        val resolvedCodec = when (rustEstimate.normalizedCodec) {
+            "av1" -> VideoCodecOption.AV1
+            "hevc" -> VideoCodecOption.HEVC
+            "vp9" -> VideoCodecOption.VP9
+            else -> VideoCodecOption.H264
+        }
+        val effectiveDurationMs = rustEstimate.effectiveDurationMs.takeIf { it > 0L } ?: metrics.durationMs
+
         val modeDesc = if (remuxOnly) {
-            "Lossless Remux -> ${container.ext.uppercase()}"
+            buildString {
+                append("Lossless Remux -> ${resolvedContainer.ext.uppercase()}")
+                if (removeAudio) append(" • Muted")
+                if (trimStartMs > 0L || trimEndMs > 0L) append(" • Trimmed")
+            }
         } else {
             buildString {
-                append("${preset.label} • ${String.format("%.1f", bitrateMbps)} Mbps ${effectiveCodec.shortBadge} • ${container.ext.uppercase()}")
+                append("${rustEstimate.targetHeight}p • ${String.format(java.util.Locale.US, "%.1f", bitrateMbps)} Mbps ${resolvedCodec.shortBadge} • ${resolvedContainer.ext.uppercase()}")
+                if (targetFps in 15..120) append(" • ${targetFps}fps")
+                if (rotationDeg % 360 != 0) append(" • ${((rotationDeg % 360) + 360) % 360}°")
                 if (removeAudio) append(" • Muted")
             }
         }
 
         val baseJob = ConversionJobUi(
             id = jobId,
-            title = "${name.substringBeforeLast('.')} (${if (remuxOnly) container.ext.uppercase() else "${preset.heightPx}p ${effectiveCodec.shortBadge}"})",
+            title = "${name.substringBeforeLast('.')} (${if (remuxOnly) resolvedContainer.ext.uppercase() else "${rustEstimate.targetHeight}p ${resolvedCodec.shortBadge}"})",
             type = ConversionType.VIDEO_COMPRESS,
             detailLabel = modeDesc,
             progress = 0.05f,
@@ -256,12 +306,17 @@ class MediaConverterEngine(
         repository.upsertConversionJob(baseJob)
 
         val tempInput = File(context.cacheDir, "conv_in_${System.currentTimeMillis()}.${name.substringAfterLast('.', "mp4")}")
-        val tempOutput = File(context.cacheDir, "conv_out_${System.currentTimeMillis()}.${container.ext}")
+        val tempOutput = File(context.cacheDir, "conv_out_${System.currentTimeMillis()}.${resolvedContainer.ext}")
         try {
-            val useFfmpeg = remuxOnly ||
-                container != VideoContainerOption.MP4 ||
-                effectiveCodec == VideoCodecOption.AV1 ||
-                effectiveCodec == VideoCodecOption.VP9
+            val useFfmpeg = !rustEstimate.useHardwareMedia3 ||
+                remuxOnly ||
+                resolvedContainer != VideoContainerOption.MP4 ||
+                resolvedCodec == VideoCodecOption.AV1 ||
+                resolvedCodec == VideoCodecOption.VP9 ||
+                targetFps in 15..120 ||
+                (rotationDeg % 360) != 0 ||
+                trimStartMs > 0L ||
+                (trimEndMs > 0L && (metrics.durationMs <= 0L || trimEndMs < metrics.durationMs))
 
             coroutineScope {
                 var lastEmitMs = 0L
@@ -276,30 +331,18 @@ class MediaConverterEngine(
                 }
                 if (useFfmpeg) {
                     copyUriToFile(uri, tempInput)
-                    if (remuxOnly) {
-                        FfmpegKitEngine.remuxContainer(
-                            taskId = jobId,
-                            inputFile = tempInput,
-                            outputFile = tempOutput,
-                            targetContainer = container,
-                            expectedDurationMs = metrics.durationMs,
-                            onProgress = emitProgress
-                        ).getOrThrow()
-                    } else {
-                        FfmpegKitEngine.transcodeVideo(
-                            taskId = jobId,
-                            inputFile = tempInput,
-                            outputFile = tempOutput,
-                            targetHeightPx = preset.heightPx,
-                            bitrateMbps = bitrateMbps,
-                            codec = effectiveCodec,
-                            container = container,
-                            removeAudio = removeAudio,
-                            preferOpusAudio = container != VideoContainerOption.MP4,
-                            expectedDurationMs = metrics.durationMs,
-                            onProgress = emitProgress
-                        ).getOrThrow()
-                    }
+                    val plan = OneCraftCoreBridge.buildVideoConvertPlan(
+                        inputPath = tempInput.absolutePath,
+                        outputPath = tempOutput.absolutePath,
+                        req = convertRequest
+                    )
+                    FfmpegKitEngine.executePlannedArgs(
+                        taskId = jobId,
+                        args = plan.args,
+                        outputFile = tempOutput,
+                        expectedDurationMs = effectiveDurationMs,
+                        onProgress = emitProgress
+                    ).getOrThrow()
                 } else {
                     val targetBitrateBps = (bitrateMbps * 1_000_000f).roundToInt().coerceIn(500_000, 20_000_000)
                     val transformerResult = runCatching {
@@ -308,9 +351,9 @@ class MediaConverterEngine(
                             outputFile = tempOutput,
                             removeVideo = false,
                             removeAudio = removeAudio,
-                            targetHeight = preset.heightPx,
+                            targetHeight = rustEstimate.targetHeight,
                             targetBitrate = targetBitrateBps,
-                            videoMimeType = effectiveCodec.mimeType,
+                            videoMimeType = resolvedCodec.mimeType,
                             onProgress = { p ->
                                 repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
                             }
@@ -318,16 +361,16 @@ class MediaConverterEngine(
                     }
                     if (transformerResult.isFailure || !tempOutput.exists() || tempOutput.length() <= 512L) {
                         copyUriToFile(uri, tempInput)
-                        FfmpegKitEngine.transcodeVideo(
+                        val fallbackPlan = OneCraftCoreBridge.buildVideoConvertPlan(
+                            inputPath = tempInput.absolutePath,
+                            outputPath = tempOutput.absolutePath,
+                            req = convertRequest
+                        )
+                        FfmpegKitEngine.executePlannedArgs(
                             taskId = jobId,
-                            inputFile = tempInput,
+                            args = fallbackPlan.args,
                             outputFile = tempOutput,
-                            targetHeightPx = preset.heightPx,
-                            bitrateMbps = bitrateMbps,
-                            codec = effectiveCodec,
-                            container = container,
-                            removeAudio = removeAudio,
-                            expectedDurationMs = metrics.durationMs,
+                            expectedDurationMs = effectiveDurationMs,
                             onProgress = emitProgress
                         ).getOrThrow()
                     }
@@ -348,16 +391,18 @@ class MediaConverterEngine(
                 return
             }
 
-            val suffix = if (remuxOnly) "remux" else "${preset.heightPx}p_${effectiveCodec.shortBadge.replace(".", "")}"
-            val outName = "OneCraft_${name.substringBeforeLast('.')}_$suffix.${container.ext}"
+            val outName = rustEstimate.recommendedFilename.ifBlank {
+                val suffix = if (remuxOnly) "remux" else "${rustEstimate.targetHeight}p_${resolvedCodec.shortBadge.replace(".", "")}"
+                "OneCraft_${name.substringBeforeLast('.')}_$suffix.${resolvedContainer.ext}"
+            }
             val savedUri = withContext(Dispatchers.IO) {
-                saveFileToMediaStoreVideo(outName, container.mimeType, tempOutput)
+                saveFileToMediaStoreVideo(outName, resolvedContainer.mimeType, tempOutput)
             }
             val badgeLabel = if (remuxOnly) {
                 val probed = FfmpegKitEngine.probeMedia(tempOutput)
-                listOfNotNull(probed.videoCodecBadge, container.ext.uppercase()).distinct().joinToString(" • ")
+                listOfNotNull(probed.videoCodecBadge, resolvedContainer.ext.uppercase()).distinct().joinToString(" • ")
             } else {
-                "${effectiveCodec.shortBadge} • ${container.ext.uppercase()}"
+                "${resolvedCodec.shortBadge} • ${resolvedContainer.ext.uppercase()}"
             }
             repository.registerExportedMedia(
                 trackId = "exp_vid_${System.currentTimeMillis()}",
@@ -365,7 +410,7 @@ class MediaConverterEngine(
                 artist = "Exported Video • $badgeLabel",
                 uriString = savedUri.toString(),
                 mediaType = MediaType.VIDEO,
-                mimeType = container.mimeType,
+                mimeType = resolvedContainer.mimeType,
                 sizeBytes = sizeAfter
             )
             repository.upsertConversionJob(

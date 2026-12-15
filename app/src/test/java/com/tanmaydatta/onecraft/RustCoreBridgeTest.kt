@@ -8,6 +8,7 @@ import com.tanmaydatta.onecraft.metadata.LyricsTransliterator
 import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
 import com.tanmaydatta.onecraft.nativecore.NativeDocumentDedupKey
 import com.tanmaydatta.onecraft.nativecore.NativeMediaSearchInput
+import com.tanmaydatta.onecraft.nativecore.NativeVideoConvertRequest
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,5 +156,63 @@ class RustCoreBridgeTest {
 
         val fp = StirlingPdfEngine.formatCertFingerprint(byteArrayOf(0x0A, 0xFF.toByte(), 0x10))
         assertEquals("0A:FF:10", fp)
+    }
+
+    @Test
+    fun coreBridge_videoConverterEstimatorPlannerAndPdfVerticalWindow() {
+        val mp4Req = NativeVideoConvertRequest(
+            sourceName = "Holiday Clip.mov",
+            sourceWidth = 1920,
+            sourceHeight = 1080,
+            sourceDurationMs = 60_000L,
+            sourceSizeBytes = 90_000_000L,
+            targetHeight = 720,
+            targetCodec = "h264",
+            targetContainer = "mp4",
+            bitrateMbps = 3.0f
+        )
+        val est = OneCraftCoreBridge.estimateVideoConversion(mp4Req)
+        assertEquals(1280, est.targetWidth)
+        assertEquals(720, est.targetHeight)
+        assertTrue(est.useHardwareMedia3)
+        assertTrue(est.savingsPercent > 50)
+        assertEquals("mp4", est.normalizedContainer)
+        assertEquals("h264", est.normalizedCodec)
+
+        val webmReq = mp4Req.copy(
+            targetContainer = "webm",
+            targetCodec = "h264",
+            targetFps = 30,
+            rotationDeg = 90,
+            trimStartMs = 5_000L,
+            trimEndMs = 25_000L
+        )
+        val webmEst = OneCraftCoreBridge.estimateVideoConversion(webmReq)
+        assertEquals("vp9", webmEst.normalizedCodec)
+        assertEquals(20_000L, webmEst.effectiveDurationMs)
+        assertFalse(webmEst.useHardwareMedia3)
+        assertTrue(webmEst.warnings.isNotEmpty())
+        assertEquals(720, webmEst.targetWidth)
+        assertEquals(1280, webmEst.targetHeight)
+
+        val plan = OneCraftCoreBridge.buildVideoConvertPlan("/tmp/in.mov", "/tmp/out.webm", webmReq)
+        assertFalse(plan.losslessStreamCopy)
+        assertTrue(plan.args.contains("-ss"))
+        assertTrue(plan.args.contains("libvpx-vp9"))
+        assertTrue(plan.args.contains("scale=-2:720,transpose=1"))
+        assertTrue(plan.args.contains("30"))
+
+        val remuxPlan = OneCraftCoreBridge.buildVideoConvertPlan(
+            "/tmp/in.mkv",
+            "/tmp/out.mp4",
+            mp4Req.copy(remuxOnly = true)
+        )
+        assertTrue(remuxPlan.losslessStreamCopy)
+        assertTrue(remuxPlan.args.contains("copy"))
+        assertTrue(remuxPlan.args.contains("+faststart"))
+
+        val window = OneCraftCoreBridge.planPdfVerticalWindow(currentPage = 10, totalPages = 50, radius = 3)
+        assertEquals(listOf(10, 11, 9, 12, 8, 13, 7), window)
+        assertEquals(listOf(0, 1, 2), OneCraftCoreBridge.planPdfVerticalWindow(currentPage = 0, totalPages = 3, radius = 4))
     }
 }

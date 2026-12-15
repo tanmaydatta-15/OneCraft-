@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,6 +120,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,9 +220,12 @@ fun PdfCraftScreen(
     val renderedPages = remember { mutableStateMapOf<Int, Bitmap>() }
     val overlayImageBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
     var currentPagePos by remember { mutableIntStateOf(0) }
+    val pdfVerticalListState = rememberLazyListState()
+    var showJumpToPageDialog by remember { mutableStateOf(false) }
+    var jumpToPageDraft by remember { mutableStateOf("") }
 
-    // Reading settings state (Reading Settings sheet)
-    var continuousScroll by remember { mutableStateOf(false) }
+    // Reading settings state (Reading Settings sheet) — vertical scrolling is always default
+    var continuousScroll by remember { mutableStateOf(true) }
     var reflowMode by remember { mutableStateOf(false) }
     var reflowText by remember { mutableStateOf("") }
     var zoomScale by remember { mutableFloatStateOf(1f) }
@@ -495,6 +502,7 @@ fun PdfCraftScreen(
                     .coerceIn(0, (info.pageCount - 1).coerceAtLeast(0))
                 currentPagePos = restoredPos
                 if (restoredPos > 0) {
+                    runCatching { pdfVerticalListState.scrollToItem(restoredPos) }
                     Toast.makeText(context, "Resumed at page ${restoredPos + 1} of ${info.pageCount}", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -502,6 +510,33 @@ fun PdfCraftScreen(
                 Toast.makeText(context, "Could not inspect PDF: ${it.message}", Toast.LENGTH_SHORT).show()
             }
         busyMessage = null
+    }
+
+    // Track visible page smoothly while vertically scrolling the PDF
+    LaunchedEffect(pdfVerticalListState, pageOrder.size, twoPageSpread) {
+        if (pageOrder.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val info = pdfVerticalListState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) {
+                pdfVerticalListState.firstVisibleItemIndex
+            } else {
+                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                val centered = visible.minByOrNull { item ->
+                    kotlin.math.abs((item.offset + item.size / 2) - viewportCenter)
+                } ?: visible.first()
+                centered.index
+            }
+        }
+            .distinctUntilChanged()
+            .collect { rowIdx ->
+                val mappedPage = if (twoPageSpread) {
+                    (rowIdx * 2).coerceIn(0, pageOrder.lastIndex)
+                } else {
+                    rowIdx.coerceIn(0, pageOrder.lastIndex)
+                }
+                currentPagePos = mappedPage
+            }
     }
 
     // Persist reading position per document URI automatically
@@ -645,20 +680,27 @@ fun PdfCraftScreen(
         }
     }
 
-    // Render current page + neighbors lazily
-    LaunchedEffect(currentUri, currentPagePos, pageOrder, continuousScroll, twoPageSpread) {
+    // Render prioritized sliding vertical-scroll window via Rust planner + evict distant bitmaps
+    LaunchedEffect(currentUri, currentPagePos, pageOrder, twoPageSpread) {
         val uri = currentUri ?: return@LaunchedEffect
         if (pageOrder.isEmpty()) return@LaunchedEffect
-        val indicesToRender = if (continuousScroll) {
-            pageOrder.take(18)
-        } else {
-            val cur = pageOrder.getOrNull(currentPagePos)
-            val prev = pageOrder.getOrNull(currentPagePos - 1)
-            val next = pageOrder.getOrNull(currentPagePos + 1)
-            val next2 = if (twoPageSpread) pageOrder.getOrNull(currentPagePos + 2) else null
-            listOfNotNull(cur, next, next2, prev)
+        val prefetchPositions = OneCraftCoreBridge.planPdfVerticalWindow(
+            currentPage = currentPagePos,
+            totalPages = pageOrder.size,
+            radius = if (twoPageSpread) 6 else 4
+        )
+        val keepOrigIndices = OneCraftCoreBridge.planPdfVerticalWindow(
+            currentPage = currentPagePos,
+            totalPages = pageOrder.size,
+            radius = 10
+        ).mapNotNull { pageOrder.getOrNull(it) }.toSet()
+
+        if (!showManagePages && renderedPages.size > 22) {
+            val toEvict = renderedPages.keys.filter { it !in keepOrigIndices }
+            toEvict.forEach { renderedPages.remove(it) }
         }
-        indicesToRender.forEach { origIdx ->
+
+        prefetchPositions.mapNotNull { pageOrder.getOrNull(it) }.forEach { origIdx ->
             if (!renderedPages.containsKey(origIdx)) {
                 val bmp = PdfToolsEngine.renderPdfPageBitmap(context, uri, origIdx, maxWidthPx = 1150)
                 if (bmp != null) renderedPages[origIdx] = bmp
@@ -666,11 +708,15 @@ fun PdfCraftScreen(
         }
     }
 
-    // Extract dashed bounding boxes lazily when Edit text mode is active
-    LaunchedEffect(subMode, currentUri, currentPagePos, pageOrder, continuousScroll) {
+    // Extract dashed bounding boxes lazily for the active vertical viewport when Edit text mode is active
+    LaunchedEffect(subMode, currentUri, currentPagePos, pageOrder) {
         val uri = currentUri ?: return@LaunchedEffect
         if (subMode != PdfSubMode.EDIT_TEXT || pageOrder.isEmpty()) return@LaunchedEffect
-        val targetOrigs = if (continuousScroll) pageOrder.take(10) else listOfNotNull(pageOrder.getOrNull(currentPagePos))
+        val targetOrigs = OneCraftCoreBridge.planPdfVerticalWindow(
+            currentPage = currentPagePos,
+            totalPages = pageOrder.size,
+            radius = 2
+        ).mapNotNull { pageOrder.getOrNull(it) }
         targetOrigs.forEach { origIdx ->
             if (!textBoxesByPage.containsKey(origIdx)) {
                 val boxes = PdfToolsEngine.extractTextBoundingBoxes(context, uri, origIdx)
@@ -1164,7 +1210,10 @@ fun PdfCraftScreen(
                                     findCursor = 0
                                     findMatches.firstOrNull()?.let { matchedOrig ->
                                         val pos = pageOrder.indexOf(matchedOrig)
-                                        if (pos >= 0) currentPagePos = pos
+                                        if (pos >= 0) {
+                                            currentPagePos = pos
+                                            pdfVerticalListState.animateScrollToItem(if (twoPageSpread) pos / 2 else pos)
+                                        }
                                     }
                                 }
                             },
@@ -1182,7 +1231,12 @@ fun PdfCraftScreen(
                             onClick = {
                                 findCursor = (findCursor + 1) % findMatches.size
                                 val pos = pageOrder.indexOf(findMatches[findCursor])
-                                if (pos >= 0) currentPagePos = pos
+                                if (pos >= 0) {
+                                    currentPagePos = pos
+                                    scope.launch {
+                                        pdfVerticalListState.animateScrollToItem(if (twoPageSpread) pos / 2 else pos)
+                                    }
+                                }
                             }
                         ) {
                             Icon(Icons.Rounded.ChevronRight, contentDescription = "Next match", tint = PdfInk)
@@ -1571,258 +1625,240 @@ fun PdfCraftScreen(
                         color = if (nightMode || paperPreset.isDarkPaper) Color(0xFFE2E8F0) else Color(0xFF1E293B)
                     )
                 }
-            } else if (continuousScroll) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        itemsIndexed(pageOrder) { pos, origIdx ->
-                            PdfInteractivePageView(
-                                pagePos = pos,
-                                bitmap = renderedPages[origIdx],
-                                rotationDeg = pageRotations[origIdx] ?: 0,
-                                zoomScale = zoomScale,
-                                pageColorFilter = activePageColorFilter,
-                                activeTool = activeTool,
-                                editTextMode = subMode == PdfSubMode.EDIT_TEXT,
-                                textBoxes = textBoxesByPage[origIdx].orEmpty(),
-                                pageTextEdits = textEdits.filter { it.pageIndex == pos },
-                                inkColor = inkColor,
-                                pageStrokes = strokes.filter { it.pageIndex == pos },
-                                pageOverlays = overlays.filter { it.pageIndex == pos },
-                                pageRedactions = redactionBoxes.filter { it.pageIndex == pos },
-                                activeRedactDrag = if (pos == currentPagePos) activeRedactDrag else null,
-                                overlayBitmaps = overlayImageBitmaps,
-                                activeDragPoints = if (pos == currentPagePos) activeDragPoints else emptyList(),
-                                onPageActive = { currentPagePos = pos },
-                                onDragPointsChange = { activeDragPoints = it },
-                                onRedactDragChange = { activeRedactDrag = it },
-                                onCommitRedaction = { box ->
-                                    redactionBoxes.add(box)
-                                    undoStack.add(PdfUndoOp.AddRedaction(box))
-                                    redoStack.clear()
-                                },
-                                onCommitStroke = { st ->
-                                    strokes.add(st)
-                                    undoStack.add(PdfUndoOp.AddStroke(st))
-                                    redoStack.clear()
-                                },
-                                onEraseNear = { nx, ny ->
-                                    strokes.removeAll { s ->
-                                        s.pageIndex == pos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
-                                    }
-                                },
-                                onTapTextBlock = { box ->
-                                    currentPagePos = pos
-                                    val existing = textEdits.lastOrNull { it.pageIndex == pos && it.box.id == box.id }
-                                    editingBoxTarget = pos to box
-                                    editingBoxDraft = existing?.newText ?: box.text
-                                },
-                                onTapOverlay = { nx, ny ->
-                                    currentPagePos = pos
-                                    when (activeTool) {
-                                        PdfActiveTool.TEXT_BOX, PdfActiveTool.STICKY_NOTE -> {
-                                            pendingTextTapNorm = nx to ny
-                                            textDialogInput = ""
-                                        }
-                                        PdfActiveTool.WHITEOUT -> {
-                                            val item = PdfOverlayItem(pos, "WHITEOUT", "", nx, ny, 0.24f, 0.06f, Color.White.toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        PdfActiveTool.HIGHLIGHT_AREA -> {
-                                            val item = PdfOverlayItem(pos, "HIGHLIGHT_AREA", "", nx, ny, 0.30f, 0.05f, Color(0xFFFFF176).toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        PdfActiveTool.SHAPE_RECT -> {
-                                            val item = PdfOverlayItem(pos, "SHAPE", "", nx, ny, 0.26f, 0.12f, inkColor.toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        else -> Unit
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    // Bottom-left dark translucent "1 / N" pill
-                    OneReadPageCounterPill(
-                        currentPagePos = currentPagePos,
-                        totalPages = pageOrder.size,
-                        onPrev = { if (currentPagePos > 0) currentPagePos -= 1 },
-                        onNext = { if (currentPagePos < pageOrder.lastIndex) currentPagePos += 1 },
-                        onZoomOut = { zoomScale = (zoomScale - 0.2f).coerceAtLeast(0.8f) },
-                        onZoomIn = { zoomScale = (zoomScale + 0.2f).coerceAtMost(2.4f) },
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 14.dp, bottom = 14.dp)
-                    )
-                }
             } else {
-                // Single-Page or Two-Page Spread View on backdrop with bottom-left "1 / N" floating dark pill
-                val origIdx = pageOrder.getOrNull(currentPagePos) ?: 0
-                val secondPos = if (twoPageSpread && currentPagePos + 1 < pageOrder.size) currentPagePos + 1 else null
-                val secondOrigIdx = secondPos?.let { pageOrder.getOrNull(it) }
+                // Continuous vertical-scrolling PDF viewport (single-page stream or vertically scrollable two-page spreads — no prev/next buttons)
+                val scrollSpacing = if (continuousScroll) 12.dp else 24.dp
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (twoPageSpread && secondPos != null && secondOrigIdx != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pdf_two_page_spread_row"),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    PdfInteractivePageView(
-                                        pagePos = currentPagePos,
-                                        bitmap = renderedPages[origIdx],
-                                        rotationDeg = pageRotations[origIdx] ?: 0,
-                                        zoomScale = zoomScale,
-                                        pageColorFilter = activePageColorFilter,
-                                        activeTool = activeTool,
-                                        editTextMode = subMode == PdfSubMode.EDIT_TEXT,
-                                        textBoxes = textBoxesByPage[origIdx].orEmpty(),
-                                        pageTextEdits = textEdits.filter { it.pageIndex == currentPagePos },
-                                        inkColor = inkColor,
-                                        pageStrokes = strokes.filter { it.pageIndex == currentPagePos },
-                                        pageOverlays = overlays.filter { it.pageIndex == currentPagePos },
-                                        pageRedactions = redactionBoxes.filter { it.pageIndex == currentPagePos },
-                                        activeRedactDrag = activeRedactDrag,
-                                        overlayBitmaps = overlayImageBitmaps,
-                                        activeDragPoints = activeDragPoints,
-                                        onPageActive = {},
-                                        onDragPointsChange = { activeDragPoints = it },
-                                        onRedactDragChange = { activeRedactDrag = it },
-                                        onCommitRedaction = { box ->
-                                            redactionBoxes.add(box); undoStack.add(PdfUndoOp.AddRedaction(box)); redoStack.clear()
-                                        },
-                                        onCommitStroke = { st ->
-                                            strokes.add(st); undoStack.add(PdfUndoOp.AddStroke(st)); redoStack.clear()
-                                        },
-                                        onEraseNear = { nx, ny ->
-                                            strokes.removeAll { s ->
-                                                s.pageIndex == currentPagePos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                    if (twoPageSpread) {
+                        val spreadRows = remember(pageOrder) { pageOrder.chunked(2) }
+                        LazyColumn(
+                            state = pdfVerticalListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("pdf_vertical_scroll_list"),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(scrollSpacing)
+                        ) {
+                            itemsIndexed(spreadRows, key = { rowIdx, pair -> "spread_${rowIdx}_${pair.first()}" }) { rowIdx, pair ->
+                                val leftPos = rowIdx * 2
+                                val leftOrig = pair[0]
+                                val rightPos = if (pair.size > 1) leftPos + 1 else null
+                                val rightOrig = pair.getOrNull(1)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("pdf_two_page_spread_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        PdfInteractivePageView(
+                                            pagePos = leftPos,
+                                            bitmap = renderedPages[leftOrig],
+                                            rotationDeg = pageRotations[leftOrig] ?: 0,
+                                            zoomScale = zoomScale,
+                                            pageColorFilter = activePageColorFilter,
+                                            activeTool = activeTool,
+                                            editTextMode = subMode == PdfSubMode.EDIT_TEXT,
+                                            textBoxes = textBoxesByPage[leftOrig].orEmpty(),
+                                            pageTextEdits = textEdits.filter { it.pageIndex == leftPos },
+                                            inkColor = inkColor,
+                                            pageStrokes = strokes.filter { it.pageIndex == leftPos },
+                                            pageOverlays = overlays.filter { it.pageIndex == leftPos },
+                                            pageRedactions = redactionBoxes.filter { it.pageIndex == leftPos },
+                                            activeRedactDrag = if (leftPos == currentPagePos) activeRedactDrag else null,
+                                            overlayBitmaps = overlayImageBitmaps,
+                                            activeDragPoints = if (leftPos == currentPagePos) activeDragPoints else emptyList(),
+                                            onPageActive = { currentPagePos = leftPos },
+                                            onDragPointsChange = { activeDragPoints = it },
+                                            onRedactDragChange = { activeRedactDrag = it },
+                                            onCommitRedaction = { box ->
+                                                redactionBoxes.add(box); undoStack.add(PdfUndoOp.AddRedaction(box)); redoStack.clear()
+                                            },
+                                            onCommitStroke = { st ->
+                                                strokes.add(st); undoStack.add(PdfUndoOp.AddStroke(st)); redoStack.clear()
+                                            },
+                                            onEraseNear = { nx, ny ->
+                                                strokes.removeAll { s ->
+                                                    s.pageIndex == leftPos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                                                }
+                                            },
+                                            onTapTextBlock = { box ->
+                                                currentPagePos = leftPos
+                                                val existing = textEdits.lastOrNull { it.pageIndex == leftPos && it.box.id == box.id }
+                                                editingBoxTarget = leftPos to box
+                                                editingBoxDraft = existing?.newText ?: box.text
+                                            },
+                                            onTapOverlay = { nx, ny ->
+                                                currentPagePos = leftPos
+                                                if (activeTool == PdfActiveTool.TEXT_BOX || activeTool == PdfActiveTool.STICKY_NOTE) {
+                                                    pendingTextTapNorm = nx to ny; textDialogInput = ""
+                                                }
                                             }
-                                        },
-                                        onTapTextBlock = { box ->
-                                            val existing = textEdits.lastOrNull { it.pageIndex == currentPagePos && it.box.id == box.id }
-                                            editingBoxTarget = currentPagePos to box
-                                            editingBoxDraft = existing?.newText ?: box.text
-                                        },
-                                        onTapOverlay = { nx, ny ->
-                                            if (activeTool == PdfActiveTool.TEXT_BOX || activeTool == PdfActiveTool.STICKY_NOTE) {
-                                                pendingTextTapNorm = nx to ny; textDialogInput = ""
-                                            }
+                                        )
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (rightPos != null && rightOrig != null) {
+                                            PdfInteractivePageView(
+                                                pagePos = rightPos,
+                                                bitmap = renderedPages[rightOrig],
+                                                rotationDeg = pageRotations[rightOrig] ?: 0,
+                                                zoomScale = zoomScale,
+                                                pageColorFilter = activePageColorFilter,
+                                                activeTool = activeTool,
+                                                editTextMode = subMode == PdfSubMode.EDIT_TEXT,
+                                                textBoxes = textBoxesByPage[rightOrig].orEmpty(),
+                                                pageTextEdits = textEdits.filter { it.pageIndex == rightPos },
+                                                inkColor = inkColor,
+                                                pageStrokes = strokes.filter { it.pageIndex == rightPos },
+                                                pageOverlays = overlays.filter { it.pageIndex == rightPos },
+                                                pageRedactions = redactionBoxes.filter { it.pageIndex == rightPos },
+                                                overlayBitmaps = overlayImageBitmaps,
+                                                activeDragPoints = if (rightPos == currentPagePos) activeDragPoints else emptyList(),
+                                                onPageActive = { currentPagePos = rightPos },
+                                                onDragPointsChange = { activeDragPoints = it },
+                                                onCommitStroke = { st ->
+                                                    strokes.add(st); undoStack.add(PdfUndoOp.AddStroke(st)); redoStack.clear()
+                                                },
+                                                onEraseNear = { nx, ny ->
+                                                    strokes.removeAll { s ->
+                                                        s.pageIndex == rightPos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                                                    }
+                                                },
+                                                onTapTextBlock = { box ->
+                                                    currentPagePos = rightPos
+                                                    val existing = textEdits.lastOrNull { it.pageIndex == rightPos && it.box.id == box.id }
+                                                    editingBoxTarget = rightPos to box
+                                                    editingBoxDraft = existing?.newText ?: box.text
+                                                },
+                                                onTapOverlay = { nx, ny ->
+                                                    currentPagePos = rightPos
+                                                    if (activeTool == PdfActiveTool.TEXT_BOX || activeTool == PdfActiveTool.STICKY_NOTE) {
+                                                        pendingTextTapNorm = nx to ny; textDialogInput = ""
+                                                    }
+                                                }
+                                            )
                                         }
-                                    )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    PdfInteractivePageView(
-                                        pagePos = secondPos,
-                                        bitmap = renderedPages[secondOrigIdx],
-                                        rotationDeg = pageRotations[secondOrigIdx] ?: 0,
-                                        zoomScale = zoomScale,
-                                        pageColorFilter = activePageColorFilter,
-                                        activeTool = PdfActiveTool.NONE,
-                                        editTextMode = false,
-                                        textBoxes = emptyList(),
-                                        pageTextEdits = textEdits.filter { it.pageIndex == secondPos },
-                                        inkColor = inkColor,
-                                        pageStrokes = strokes.filter { it.pageIndex == secondPos },
-                                        pageOverlays = overlays.filter { it.pageIndex == secondPos },
-                                        pageRedactions = redactionBoxes.filter { it.pageIndex == secondPos },
-                                        overlayBitmaps = overlayImageBitmaps,
-                                        activeDragPoints = emptyList(),
-                                        onPageActive = {},
-                                        onDragPointsChange = {},
-                                        onCommitStroke = {},
-                                        onEraseNear = { _, _ -> },
-                                        onTapTextBlock = {},
-                                        onTapOverlay = { _, _ -> }
-                                    )
+                                    }
                                 }
                             }
-                        } else {
-                            PdfInteractivePageView(
-                                pagePos = currentPagePos,
-                                bitmap = renderedPages[origIdx],
-                                rotationDeg = pageRotations[origIdx] ?: 0,
-                                zoomScale = zoomScale,
-                                pageColorFilter = activePageColorFilter,
-                                activeTool = activeTool,
-                                editTextMode = subMode == PdfSubMode.EDIT_TEXT,
-                                textBoxes = textBoxesByPage[origIdx].orEmpty(),
-                                pageTextEdits = textEdits.filter { it.pageIndex == currentPagePos },
-                                inkColor = inkColor,
-                                pageStrokes = strokes.filter { it.pageIndex == currentPagePos },
-                                pageOverlays = overlays.filter { it.pageIndex == currentPagePos },
-                                pageRedactions = redactionBoxes.filter { it.pageIndex == currentPagePos },
-                                activeRedactDrag = activeRedactDrag,
-                                overlayBitmaps = overlayImageBitmaps,
-                                activeDragPoints = activeDragPoints,
-                                onPageActive = {},
-                                onDragPointsChange = { activeDragPoints = it },
-                                onRedactDragChange = { activeRedactDrag = it },
-                                onCommitRedaction = { box ->
-                                    redactionBoxes.add(box)
-                                    undoStack.add(PdfUndoOp.AddRedaction(box))
-                                    redoStack.clear()
-                                },
-                                onCommitStroke = { st ->
-                                    strokes.add(st)
-                                    undoStack.add(PdfUndoOp.AddStroke(st))
-                                    redoStack.clear()
-                                },
-                                onEraseNear = { nx, ny ->
-                                    strokes.removeAll { s ->
-                                        s.pageIndex == currentPagePos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = pdfVerticalListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("pdf_vertical_scroll_list"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(scrollSpacing)
+                        ) {
+                            itemsIndexed(pageOrder, key = { pos, origIdx -> "page_${pos}_$origIdx" }) { pos, origIdx ->
+                                PdfInteractivePageView(
+                                    pagePos = pos,
+                                    bitmap = renderedPages[origIdx],
+                                    rotationDeg = pageRotations[origIdx] ?: 0,
+                                    zoomScale = zoomScale,
+                                    pageColorFilter = activePageColorFilter,
+                                    activeTool = activeTool,
+                                    editTextMode = subMode == PdfSubMode.EDIT_TEXT,
+                                    textBoxes = textBoxesByPage[origIdx].orEmpty(),
+                                    pageTextEdits = textEdits.filter { it.pageIndex == pos },
+                                    inkColor = inkColor,
+                                    pageStrokes = strokes.filter { it.pageIndex == pos },
+                                    pageOverlays = overlays.filter { it.pageIndex == pos },
+                                    pageRedactions = redactionBoxes.filter { it.pageIndex == pos },
+                                    activeRedactDrag = if (pos == currentPagePos) activeRedactDrag else null,
+                                    overlayBitmaps = overlayImageBitmaps,
+                                    activeDragPoints = if (pos == currentPagePos) activeDragPoints else emptyList(),
+                                    onPageActive = { currentPagePos = pos },
+                                    onDragPointsChange = { activeDragPoints = it },
+                                    onRedactDragChange = { activeRedactDrag = it },
+                                    onCommitRedaction = { box ->
+                                        redactionBoxes.add(box)
+                                        undoStack.add(PdfUndoOp.AddRedaction(box))
+                                        redoStack.clear()
+                                    },
+                                    onCommitStroke = { st ->
+                                        strokes.add(st)
+                                        undoStack.add(PdfUndoOp.AddStroke(st))
+                                        redoStack.clear()
+                                    },
+                                    onEraseNear = { nx, ny ->
+                                        strokes.removeAll { s ->
+                                            s.pageIndex == pos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                                        }
+                                    },
+                                    onTapTextBlock = { box ->
+                                        currentPagePos = pos
+                                        val existing = textEdits.lastOrNull { it.pageIndex == pos && it.box.id == box.id }
+                                        editingBoxTarget = pos to box
+                                        editingBoxDraft = existing?.newText ?: box.text
+                                    },
+                                    onTapOverlay = { nx, ny ->
+                                        currentPagePos = pos
+                                        when (activeTool) {
+                                            PdfActiveTool.TEXT_BOX, PdfActiveTool.STICKY_NOTE -> {
+                                                pendingTextTapNorm = nx to ny
+                                                textDialogInput = ""
+                                            }
+                                            PdfActiveTool.WHITEOUT -> {
+                                                val item = PdfOverlayItem(pos, "WHITEOUT", "", nx, ny, 0.24f, 0.06f, Color.White.toArgb())
+                                                overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                            }
+                                            PdfActiveTool.HIGHLIGHT_AREA -> {
+                                                val item = PdfOverlayItem(pos, "HIGHLIGHT_AREA", "", nx, ny, 0.30f, 0.05f, Color(0xFFFFF176).toArgb())
+                                                overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                            }
+                                            PdfActiveTool.SHAPE_RECT -> {
+                                                val item = PdfOverlayItem(pos, "SHAPE", "", nx, ny, 0.26f, 0.12f, inkColor.toArgb())
+                                                overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                            }
+                                            else -> Unit
+                                        }
                                     }
-                                },
-                                onTapTextBlock = { box ->
-                                    val existing = textEdits.lastOrNull { it.pageIndex == currentPagePos && it.box.id == box.id }
-                                    editingBoxTarget = currentPagePos to box
-                                    editingBoxDraft = existing?.newText ?: box.text
-                                },
-                                onTapOverlay = { nx, ny ->
-                                    when (activeTool) {
-                                        PdfActiveTool.TEXT_BOX, PdfActiveTool.STICKY_NOTE -> {
-                                            pendingTextTapNorm = nx to ny
-                                            textDialogInput = ""
-                                        }
-                                        PdfActiveTool.WHITEOUT -> {
-                                            val item = PdfOverlayItem(currentPagePos, "WHITEOUT", "", nx, ny, 0.24f, 0.06f, Color.White.toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        PdfActiveTool.HIGHLIGHT_AREA -> {
-                                            val item = PdfOverlayItem(currentPagePos, "HIGHLIGHT_AREA", "", nx, ny, 0.30f, 0.05f, Color(0xFFFFF176).toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        PdfActiveTool.SHAPE_RECT -> {
-                                            val item = PdfOverlayItem(currentPagePos, "SHAPE", "", nx, ny, 0.26f, 0.12f, inkColor.toArgb())
-                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                        }
-                                        else -> Unit
-                                    }
-                                }
+                                )
+                            }
+                        }
+                    }
+
+                    // Subtle right-edge vertical scroll progress thumb indicator
+                    if (pageOrder.size > 1) {
+                        val progressFrac = (currentPagePos.toFloat() / (pageOrder.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 4.dp, top = 28.dp, bottom = 64.dp)
+                                .width(4.dp)
+                                .fillMaxSize()
+                        ) {
+                            val trackH = maxHeight
+                            val thumbH = 38.dp
+                            val thumbOffset = (trackH - thumbH) * progressFrac
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.18f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset(y = thumbOffset)
+                                    .width(4.dp)
+                                    .height(thumbH)
+                                    .clip(CircleShape)
+                                    .background(PdfCoral)
                             )
                         }
                     }
 
-                    // Bottom-left dark translucent "1 / N" pill
-                    val pageStep = if (twoPageSpread) 2 else 1
+                    // Floating scroll-tracked "1 / N" pill (tap page badge to jump; zoom +/-; no prev/next buttons)
                     OneReadPageCounterPill(
                         currentPagePos = currentPagePos,
                         totalPages = pageOrder.size,
-                        onPrev = { currentPagePos = (currentPagePos - pageStep).coerceAtLeast(0) },
-                        onNext = { currentPagePos = (currentPagePos + pageStep).coerceAtMost((pageOrder.size - 1).coerceAtLeast(0)) },
+                        onTapPageBadge = {
+                            jumpToPageDraft = (currentPagePos + 1).toString()
+                            showJumpToPageDialog = true
+                        },
                         onZoomOut = { zoomScale = (zoomScale - 0.2f).coerceAtLeast(0.8f) },
                         onZoomIn = { zoomScale = (zoomScale + 0.2f).coerceAtMost(2.4f) },
                         modifier = Modifier
@@ -2523,14 +2559,42 @@ fun PdfCraftScreen(
             }
         )
     }
+    if (showJumpToPageDialog && pageOrder.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showJumpToPageDialog = false },
+            title = { Text("Jump to Page (1–${pageOrder.size})", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = jumpToPageDraft,
+                    onValueChange = { raw -> jumpToPageDraft = raw.filter { it.isDigit() }.take(4) },
+                    singleLine = true,
+                    label = { Text("Page number") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = (jumpToPageDraft.toIntOrNull() ?: 1).coerceIn(1, pageOrder.size) - 1
+                        currentPagePos = target
+                        showJumpToPageDialog = false
+                        scope.launch {
+                            pdfVerticalListState.animateScrollToItem(if (twoPageSpread) target / 2 else target)
+                        }
+                    }
+                ) { Text("Scroll To", color = PdfCoral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showJumpToPageDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
 private fun OneReadPageCounterPill(
     currentPagePos: Int,
     totalPages: Int,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
+    onTapPageBadge: () -> Unit,
     onZoomOut: () -> Unit,
     onZoomIn: () -> Unit,
     modifier: Modifier = Modifier
@@ -2543,40 +2607,30 @@ private fun OneReadPageCounterPill(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            IconButton(
-                enabled = currentPagePos > 0,
-                onClick = onPrev,
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous page", tint = Color.White, modifier = Modifier.size(18.dp))
-            }
             Text(
                 text = "${currentPagePos + 1} / ${totalPages.coerceAtLeast(1)}",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onTapPageBadge)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("pdf_page_badge_jump")
             )
             IconButton(
-                enabled = currentPagePos < totalPages - 1,
-                onClick = onNext,
+                onClick = onZoomOut,
                 modifier = Modifier.size(28.dp)
             ) {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next page", tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            IconButton(
-                onClick = onZoomOut,
-                modifier = Modifier.size(26.dp)
-            ) {
-                Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(16.dp))
             }
             IconButton(
                 onClick = onZoomIn,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(28.dp)
             ) {
-                Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(16.dp))
             }
         }
     }

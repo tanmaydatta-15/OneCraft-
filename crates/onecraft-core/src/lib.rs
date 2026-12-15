@@ -774,6 +774,66 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     to_jstring(&env, &json)
 }
 
+// ============================================================================
+// 8. Video Converter & PDF Vertical Scroll Viewport (`onecraft-media`, `onecraft-pdf`)
+// ============================================================================
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeEstimateVideoConversionJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    request_json: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, request_json);
+    let Ok(req) = serde_json::from_str::<onecraft_media::VideoConvertRequest>(&raw) else {
+        return to_jstring(&env, "{}");
+    };
+    let est = onecraft_media::estimate_video_conversion(&req);
+    let json = serde_json::to_string(&est).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeBuildVideoConvertPlanJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    request_json: JString,
+) -> jstring {
+    let inp = read_jstring(&mut env, input_path);
+    let out = read_jstring(&mut env, output_path);
+    let raw = read_jstring(&mut env, request_json);
+    let Ok(req) = serde_json::from_str::<onecraft_media::VideoConvertRequest>(&raw) else {
+        return to_jstring(&env, "{}");
+    };
+    let plan = onecraft_media::build_video_convert_plan(&inp, &out, &req);
+    let json = serde_json::to_string(&plan).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativePlanPdfVerticalWindow(
+    env: JNIEnv,
+    _class: JClass,
+    current_page: jint,
+    total_pages: jint,
+    radius: jint,
+) -> jintArray {
+    let cur = current_page.max(0) as usize;
+    let total = total_pages.max(0) as usize;
+    let rad = radius.clamp(1, 10) as usize;
+    let win = onecraft_pdf::plan_vertical_prefetch_window(cur, total, rad, rad + 6);
+    let out: Vec<jint> = win.prefetch_pages.into_iter().map(|p| p as jint).collect();
+    match env.new_int_array(out.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_int_array_region(&arr, 0, &out);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

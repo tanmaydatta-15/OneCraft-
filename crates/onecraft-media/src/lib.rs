@@ -5,9 +5,11 @@
 //! - `lyrics`: LRC/SRT/WebVTT subtitle & synced lyrics parser + full 6-script offline Romanizer
 //! - `metadata`: Smart release-tag title cleaner, Wikipedia skip filter, fuzzy library search & playback queue planner
 //! - `codecs`: Hardware/software codec diagnostics scorer & offline FFmpeg transcode/mux command planner
+//! - `converter`: Offline video converter planner (even scaling, bitrate/size estimator, trim/rotate/FPS & codec validation)
 
 pub mod codecs;
 pub mod containers;
+pub mod converter;
 pub mod dsp;
 pub mod lyrics;
 pub mod metadata;
@@ -15,6 +17,11 @@ pub mod metadata;
 pub use codecs::{
     build_audio_extract_args, build_fast_trim_args, build_mp4_mux_args, score_codec_capability,
     TranscodePlan,
+};
+pub use converter::{
+    build_video_convert_plan, compute_effective_duration_ms, compute_even_scaled_dimensions,
+    estimate_video_conversion, normalize_container_and_codec, recommend_bitrate_mbps_for_size,
+    snap_even_dimension, VideoConvertEstimate, VideoConvertPreset, VideoConvertRequest,
 };
 pub use containers::{
     detect_magic_container, inspect_magic_bytes, parse_flac_stream_info, parse_id3v2_header,

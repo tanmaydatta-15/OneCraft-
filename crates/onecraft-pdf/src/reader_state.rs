@@ -72,13 +72,86 @@ pub fn compute_eink_contrast_lut(contrast: f32, gamma: f32) -> [u8; 256] {
     lut
 }
 
-/// Persistent PdfCraft reading session state.
+/// Prioritized vertical-scroll bitmap prefetch & memory eviction plan for multi-page PDFs.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PdfVerticalScrollWindow {
+    pub prefetch_pages: Vec<usize>,
+    pub keep_min_page: usize,
+    pub keep_max_page: usize,
+    pub scroll_progress_pct: u8,
+}
+
+/// Plan prioritized vertical-scroll page rendering around `current_page` (current, +1, -1, +2, -2, ...)
+/// plus safe bitmap eviction bounds so 100+ page documents scroll smoothly without OOM.
+pub fn plan_vertical_prefetch_window(
+    current_page: usize,
+    total_pages: usize,
+    radius: usize,
+    evict_radius: usize,
+) -> PdfVerticalScrollWindow {
+    if total_pages == 0 {
+        return PdfVerticalScrollWindow {
+            prefetch_pages: Vec::new(),
+            keep_min_page: 0,
+            keep_max_page: 0,
+            scroll_progress_pct: 0,
+        };
+    }
+    let clamped = current_page.min(total_pages - 1);
+    let r = radius.clamp(1, 10);
+    let keep_r = evict_radius.max(r + 4);
+    let mut order = Vec::with_capacity(r * 2 + 1);
+    order.push(clamped);
+    for step in 1..=r {
+        if clamped + step < total_pages {
+            order.push(clamped + step);
+        }
+        if let Some(prev) = clamped.checked_sub(step) {
+            order.push(prev);
+        }
+    }
+    let pct = if total_pages <= 1 {
+        100
+    } else {
+        (((clamped as f32) / ((total_pages - 1) as f32)) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8
+    };
+    PdfVerticalScrollWindow {
+        prefetch_pages: order,
+        keep_min_page: clamped.saturating_sub(keep_r),
+        keep_max_page: (clamped + keep_r).min(total_pages - 1),
+        scroll_progress_pct: pct,
+    }
+}
+
+/// Determine the dominant visible page during vertical scrolling (switches once >50% of the top page scrolls out).
+pub fn compute_vertical_scroll_page(
+    first_visible_idx: usize,
+    first_item_offset_px: i32,
+    first_item_height_px: i32,
+    total_pages: usize,
+) -> usize {
+    if total_pages == 0 {
+        return 0;
+    }
+    let last = total_pages - 1;
+    let base = first_visible_idx.min(last);
+    if first_item_height_px > 0 && first_item_offset_px > first_item_height_px / 2 && base < last {
+        base + 1
+    } else {
+        base
+    }
+}
+
+/// Persistent PdfCraft reading session state (vertical continuous scrolling enabled by default).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PdfReaderSession {
     pub doc_id: String,
     pub total_pages: usize,
     pub current_page: usize,
     pub zoom_scale: f32,
+    pub continuous_vertical_scroll: bool,
     pub eink_mode: bool,
     pub two_page_spread: bool,
     pub night_invert: bool,
@@ -92,6 +165,7 @@ impl PdfReaderSession {
             total_pages,
             current_page: 0,
             zoom_scale: 1.0,
+            continuous_vertical_scroll: true,
             eink_mode: false,
             two_page_spread: false,
             night_invert: false,
