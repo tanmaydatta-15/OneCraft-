@@ -104,6 +104,7 @@ import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.CodecRadarScreen
+import com.tanmaydatta.onecraft.ui.screens.StorageAnalyticsScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
@@ -436,6 +437,7 @@ fun OneCraftApp(
                                         onOpenDownloader = { viewModel.openDownloadSheet() },
                                         onOpenBrowserDownloader = { viewModel.openBrowserDownloader() },
                                         onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        onOpenStorageAnalytics = { viewModel.openStorageAnalytics(true) },
                                         onOpenEqualizer = { viewModel.openEqualizer(true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
                                         onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
@@ -1081,6 +1083,25 @@ fun OneCraftApp(
             ) {
                 CodecRadarScreen(
                     onBack = { viewModel.openDeviceInfo(false) }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.showStorageAnalytics && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                StorageAnalyticsScreen(
+                    tracks = tracks,
+                    activeDocuments = activeDocuments,
+                    trashedDocuments = trashedDocuments,
+                    lyricsCacheBytes = uiState.lyricsCacheBytes,
+                    onClearTempFiles = viewModel::clearTempStudioFiles,
+                    onClearArtworkCache = viewModel::clearArtworkCache,
+                    onClearLyricsCache = viewModel::clearLyricsCache,
+                    onEmptyDocumentTrash = viewModel::emptyDocumentTrash,
+                    onBack = { viewModel.openStorageAnalytics(false) }
                 )
             }
 

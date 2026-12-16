@@ -144,6 +144,49 @@ data class NativeCodecRadarSummary(
     val axes: List<NativeCodecRadarAxis>
 )
 
+data class NativeStorageAnalyticsInput(
+    val downloadedVideoBytes: Long,
+    val downloadedVideoCount: Int,
+    val downloadedAudioBytes: Long,
+    val downloadedAudioCount: Int,
+    val exportedMediaBytes: Long,
+    val exportedMediaCount: Int,
+    val cachedDocumentsBytes: Long,
+    val cachedDocumentsCount: Int,
+    val trashedDocumentsBytes: Long,
+    val trashedDocumentsCount: Int,
+    val artworkCacheBytes: Long,
+    val lyricsCacheBytes: Long,
+    val tempFilesBytes: Long,
+    val tempFilesCount: Int,
+    val deviceTotalBytes: Long,
+    val deviceAvailableBytes: Long
+)
+
+data class NativeStorageAnalyticsSlice(
+    val id: String,
+    val label: String,
+    val bytes: Long,
+    val fileCount: Int,
+    val percent: Float,
+    val formattedSize: String,
+    val reclaimable: Boolean
+)
+
+data class NativeStorageAnalyticsSummary(
+    val totalAppBytes: Long,
+    val formattedTotal: String,
+    val downloadedMediaBytes: Long,
+    val cachedDocumentsBytes: Long,
+    val temporaryFilesBytes: Long,
+    val reclaimableBytes: Long,
+    val formattedReclaimable: String,
+    val deviceUsedPercent: Float,
+    val healthLabel: String,
+    val slices: List<NativeStorageAnalyticsSlice>,
+    val subBars: List<NativeStorageAnalyticsSlice>
+)
+
 object OneCraftCoreBridge {
     @Volatile
     var isNativeLoaded: Boolean = false
@@ -156,7 +199,7 @@ object OneCraftCoreBridge {
         }.getOrDefault(false)
     }
 
-    // --- Rust JNI Declarations (48 exports in `crates/onecraft-core/src/lib.rs`) ---
+    // --- Rust JNI Declarations (49 exports in `crates/onecraft-core/src/lib.rs`) ---
     private external fun nativeCoreVersion(): String
     private external fun nativeCoreModulesJson(): String
     private external fun nativeValidateMediaMagic(fileName: String, header: ByteArray, sizeBytes: Long, durationMs: Long): Boolean
@@ -205,6 +248,7 @@ object OneCraftCoreBridge {
     private external fun nativeBuildVideoConvertPlanJson(inputPath: String, outputPath: String, requestJson: String): String
     private external fun nativePlanPdfVerticalWindow(currentPage: Int, totalPages: Int, radius: Int): IntArray
     private external fun nativeComputeCodecRadarJson(inputJson: String): String
+    private external fun nativeComputeStorageAnalyticsJson(inputJson: String): String
 
     fun coreVersion(): String =
         if (isNativeLoaded) runCatching { nativeCoreVersion() }.getOrDefault("onecraft-core v4.1.0 (9-Crate Rust Workspace)")
@@ -996,6 +1040,112 @@ object OneCraftCoreBridge {
                 "Hybrid hardware + NextLib/FFmpeg software fallback active for full format playback."
         }
         return NativeCodecRadarSummary(overall, tier, headline, axes)
+    }
+
+    /**
+     * Aggregates Downloaded Media, Cached Documents, and Temporary Files telemetry
+     * (`onecraft-storage::compute_storage_analytics`) for the Storage Analytics Dashboard.
+     */
+    fun computeStorageAnalytics(input: NativeStorageAnalyticsInput): NativeStorageAnalyticsSummary {
+        if (isNativeLoaded) {
+            runCatching {
+                val reqJson = """{"downloaded_video_bytes":${input.downloadedVideoBytes.coerceAtLeast(0L)},"downloaded_video_count":${input.downloadedVideoCount.coerceAtLeast(0)},"downloaded_audio_bytes":${input.downloadedAudioBytes.coerceAtLeast(0L)},"downloaded_audio_count":${input.downloadedAudioCount.coerceAtLeast(0)},"exported_media_bytes":${input.exportedMediaBytes.coerceAtLeast(0L)},"exported_media_count":${input.exportedMediaCount.coerceAtLeast(0)},"cached_documents_bytes":${input.cachedDocumentsBytes.coerceAtLeast(0L)},"cached_documents_count":${input.cachedDocumentsCount.coerceAtLeast(0)},"trashed_documents_bytes":${input.trashedDocumentsBytes.coerceAtLeast(0L)},"trashed_documents_count":${input.trashedDocumentsCount.coerceAtLeast(0)},"artwork_cache_bytes":${input.artworkCacheBytes.coerceAtLeast(0L)},"lyrics_cache_bytes":${input.lyricsCacheBytes.coerceAtLeast(0L)},"temp_files_bytes":${input.tempFilesBytes.coerceAtLeast(0L)},"temp_files_count":${input.tempFilesCount.coerceAtLeast(0)},"device_total_bytes":${input.deviceTotalBytes.coerceAtLeast(0L)},"device_available_bytes":${input.deviceAvailableBytes.coerceAtLeast(0L)}}"""
+                val obj = org.json.JSONObject(nativeComputeStorageAnalyticsJson(reqJson))
+                fun parseSlices(arr: org.json.JSONArray?): List<NativeStorageAnalyticsSlice> =
+                    if (arr == null) emptyList() else List(arr.length()) { i ->
+                        val s = arr.getJSONObject(i)
+                        NativeStorageAnalyticsSlice(
+                            id = s.optString("id"),
+                            label = s.optString("label"),
+                            bytes = s.optLong("bytes"),
+                            fileCount = s.optInt("file_count"),
+                            percent = s.optDouble("percent", 0.0).toFloat(),
+                            formattedSize = s.optString("formatted_size"),
+                            reclaimable = s.optBoolean("reclaimable", false)
+                        )
+                    }
+                val slices = parseSlices(obj.optJSONArray("slices"))
+                if (slices.isNotEmpty()) {
+                    return NativeStorageAnalyticsSummary(
+                        totalAppBytes = obj.optLong("total_app_bytes"),
+                        formattedTotal = obj.optString("formatted_total"),
+                        downloadedMediaBytes = obj.optLong("downloaded_media_bytes"),
+                        cachedDocumentsBytes = obj.optLong("cached_documents_bytes"),
+                        temporaryFilesBytes = obj.optLong("temporary_files_bytes"),
+                        reclaimableBytes = obj.optLong("reclaimable_bytes"),
+                        formattedReclaimable = obj.optString("formatted_reclaimable"),
+                        deviceUsedPercent = obj.optDouble("device_used_percent", 0.0).toFloat(),
+                        healthLabel = obj.optString("health_label", "Optimal Storage"),
+                        slices = slices,
+                        subBars = parseSlices(obj.optJSONArray("sub_bars"))
+                    )
+                }
+            }
+        }
+        fun fmtBytes(bytes: Long): String {
+            val b = bytes.coerceAtLeast(0L).toDouble()
+            return when {
+                b >= 1024.0 * 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.2f GB", b / (1024.0 * 1024.0 * 1024.0))
+                b >= 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.1f MB", b / (1024.0 * 1024.0))
+                b >= 1024.0 -> String.format(java.util.Locale.US, "%.0f KB", b / 1024.0)
+                else -> "${bytes.coerceAtLeast(0L)} B"
+            }
+        }
+        fun pct(bytes: Long, denom: Long): Float =
+            if (denom <= 0L) 0f else ((bytes.toDouble() / denom.toDouble()) * 100.0).coerceIn(0.0, 100.0).toFloat()
+
+        val dlMediaBytes = input.downloadedVideoBytes + input.downloadedAudioBytes + input.exportedMediaBytes
+        val dlMediaCount = input.downloadedVideoCount + input.downloadedAudioCount + input.exportedMediaCount
+        val cachedDocsTotal = input.cachedDocumentsBytes + input.trashedDocumentsBytes
+        val cachedDocsCount = input.cachedDocumentsCount + input.trashedDocumentsCount
+        val tempTotal = input.tempFilesBytes + input.artworkCacheBytes + input.lyricsCacheBytes
+        val totalApp = dlMediaBytes + cachedDocsTotal + tempTotal
+        val reclaimable = tempTotal + input.trashedDocumentsBytes
+
+        val slices = listOf(
+            NativeStorageAnalyticsSlice("downloaded_media", "Downloaded Media", dlMediaBytes, dlMediaCount, pct(dlMediaBytes, totalApp), fmtBytes(dlMediaBytes), false),
+            NativeStorageAnalyticsSlice("cached_documents", "Cached Documents", cachedDocsTotal, cachedDocsCount, pct(cachedDocsTotal, totalApp), fmtBytes(cachedDocsTotal), input.trashedDocumentsBytes > 0L),
+            NativeStorageAnalyticsSlice("temporary_files", "Temporary & Cache", tempTotal, input.tempFilesCount, pct(tempTotal, totalApp), fmtBytes(tempTotal), true)
+        )
+        val artAndLyrics = input.artworkCacheBytes + input.lyricsCacheBytes
+        val maxSub = maxOf(
+            input.downloadedVideoBytes,
+            input.downloadedAudioBytes,
+            input.exportedMediaBytes,
+            input.cachedDocumentsBytes,
+            artAndLyrics,
+            input.tempFilesBytes
+        )
+        val subBars = listOf(
+            NativeStorageAnalyticsSlice("dl_video", "Videos", input.downloadedVideoBytes, input.downloadedVideoCount, pct(input.downloadedVideoBytes, maxSub), fmtBytes(input.downloadedVideoBytes), false),
+            NativeStorageAnalyticsSlice("dl_audio", "Audio", input.downloadedAudioBytes, input.downloadedAudioCount, pct(input.downloadedAudioBytes, maxSub), fmtBytes(input.downloadedAudioBytes), false),
+            NativeStorageAnalyticsSlice("exported", "Converted", input.exportedMediaBytes, input.exportedMediaCount, pct(input.exportedMediaBytes, maxSub), fmtBytes(input.exportedMediaBytes), false),
+            NativeStorageAnalyticsSlice("docs", "Documents", input.cachedDocumentsBytes, input.cachedDocumentsCount, pct(input.cachedDocumentsBytes, maxSub), fmtBytes(input.cachedDocumentsBytes), false),
+            NativeStorageAnalyticsSlice("artwork", "Art & Lyrics", artAndLyrics, 0, pct(artAndLyrics, maxSub), fmtBytes(artAndLyrics), true),
+            NativeStorageAnalyticsSlice("temp", "Temp Files", input.tempFilesBytes, input.tempFilesCount, pct(input.tempFilesBytes, maxSub), fmtBytes(input.tempFilesBytes), true)
+        )
+        val devUsedPct = if (input.deviceTotalBytes > 0L) {
+            pct((input.deviceTotalBytes - input.deviceAvailableBytes).coerceAtLeast(0L), input.deviceTotalBytes)
+        } else 0f
+        val health = when {
+            reclaimable >= 250L * 1024L * 1024L -> "Cleanup Recommended"
+            devUsedPct >= 90f -> "Device Storage Low"
+            reclaimable >= 50L * 1024L * 1024L -> "Moderate Cache"
+            else -> "Optimal Storage"
+        }
+        return NativeStorageAnalyticsSummary(
+            totalAppBytes = totalApp,
+            formattedTotal = fmtBytes(totalApp),
+            downloadedMediaBytes = dlMediaBytes,
+            cachedDocumentsBytes = cachedDocsTotal,
+            temporaryFilesBytes = tempTotal,
+            reclaimableBytes = reclaimable,
+            formattedReclaimable = fmtBytes(reclaimable),
+            deviceUsedPercent = devUsedPct,
+            healthLabel = health,
+            slices = slices,
+            subBars = subBars
+        )
     }
 
     // =========================================================================

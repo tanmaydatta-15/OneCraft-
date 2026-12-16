@@ -13,7 +13,9 @@ pub use security::{
     verify_pin_hash_iterated,
 };
 pub use vault::{
-    classify_document_extension, compute_storage_breakdown, deduplicate_document_keys,
-    format_storage_bytes, is_recycle_bin_expired, StorageCategoryBreakdown,
+    classify_document_extension, compute_storage_analytics, compute_storage_breakdown,
+    deduplicate_document_keys, format_storage_bytes, is_recycle_bin_expired,
+    StorageAnalyticsInput, StorageAnalyticsSlice, StorageAnalyticsSummary,
+    StorageCategoryBreakdown,
 };
 pub use vcdiff::{adler32_checksum, apply_vcdiff_patch, VcdiffError};

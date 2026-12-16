@@ -132,6 +132,7 @@ data class OneCraftAppUiState(
     val tagEditorTrack: MediaTrack? = null,
     val tagEditorInitialMetadata: SongDetailedMetadata? = null,
     val showDeviceInfoDialog: Boolean = false,
+    val showStorageAnalytics: Boolean = false,
     val isCheckingUpdates: Boolean = false,
     val updateCheckResultMessage: String? = null,
     val availableRelease: AppReleaseInfo? = null,
@@ -563,6 +564,12 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             documentRepository.deletePermanently(uriStrings)
             showStatus("Permanently deleted ${uriStrings.size} file(s)")
         }
+    }
+
+    fun emptyDocumentTrash() {
+        val uris = trashedDocuments.value.map { it.uriString }
+        if (uris.isEmpty()) return
+        deleteDocumentsPermanently(uris)
     }
 
     fun renameDocument(doc: DocumentRecordEntity, newName: String) {
@@ -1096,6 +1103,11 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun openDeviceInfo(show: Boolean) {
         _uiState.update { it.copy(showDeviceInfoDialog = show) }
+    }
+
+    fun openStorageAnalytics(show: Boolean) {
+        if (show) refreshCacheSizes()
+        _uiState.update { it.copy(showStorageAnalytics = show) }
     }
 
     fun openAutoUpdate(show: Boolean) {

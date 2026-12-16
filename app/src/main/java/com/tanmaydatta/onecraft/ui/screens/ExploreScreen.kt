@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
@@ -117,6 +118,7 @@ fun ExploreScreen(
     onOpenDownloader: () -> Unit,
     onOpenBrowserDownloader: () -> Unit = {},
     onOpenCodecDiagnostics: () -> Unit,
+    onOpenStorageAnalytics: () -> Unit = {},
     onOpenEqualizer: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCustomizeDock: () -> Unit = {},
@@ -208,6 +210,15 @@ fun ExploreScreen(
                 startColor = Color(0xFF8B5CF6),
                 endColor = Color(0xFF4C1D95),
                 testTag = "explore_card_eq"
+            ),
+            ExploreGradientCardModel(
+                id = "storage_analytics",
+                title = "Storage Analytics",
+                subtitle = "Charts • Media, Docs & Temp Cache",
+                icon = Icons.Rounded.DonutLarge,
+                startColor = Color(0xFF14B8A6),
+                endColor = Color(0xFF0F766E),
+                testTag = "explore_card_storage_analytics"
             )
         )
     }
@@ -350,6 +361,7 @@ fun ExploreScreen(
                                         "download" -> onOpenDownloader()
                                         "codecs" -> onOpenCodecDiagnostics()
                                         "eq" -> onOpenEqualizer()
+                                        "storage_analytics" -> onOpenStorageAnalytics()
                                     }
                                 },
                                 modifier = Modifier

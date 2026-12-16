@@ -849,6 +849,21 @@ pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBrid
     to_jstring(&env, &json)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_tanmaydatta_onecraft_nativecore_OneCraftCoreBridge_nativeComputeStorageAnalyticsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_json: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, input_json);
+    let Ok(input) = serde_json::from_str::<onecraft_storage::StorageAnalyticsInput>(&raw) else {
+        return to_jstring(&env, "{}");
+    };
+    let summary = onecraft_storage::compute_storage_analytics(&input);
+    let json = serde_json::to_string(&summary).unwrap_or_else(|_| "{}".to_string());
+    to_jstring(&env, &json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

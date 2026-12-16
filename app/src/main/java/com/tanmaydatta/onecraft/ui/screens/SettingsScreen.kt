@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Explicit
@@ -1629,6 +1630,20 @@ fun SettingsScreen(
                                 onBack = { activePage = SettingsSubPage.MAIN },
                                 backTestTag = "storage_settings_back_btn"
                             )
+                        }
+                        item { SettingsSectionHeader("Visual Storage Dashboard") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 1,
+                                    icon = Icons.Rounded.DonutLarge,
+                                    title = "Open Storage Analytics Dashboard",
+                                    subtitle = "Interactive charts for downloaded media, cached docs & temp files",
+                                    onClick = { viewModel.openStorageAnalytics(true) },
+                                    testTag = "setting_open_storage_analytics"
+                                )
+                            }
                         }
                         item { SettingsSectionHeader("Granular Cache Controls") }
                         item {

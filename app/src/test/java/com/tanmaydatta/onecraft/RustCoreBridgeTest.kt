@@ -9,6 +9,7 @@ import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
 import com.tanmaydatta.onecraft.nativecore.NativeCodecRadarInput
 import com.tanmaydatta.onecraft.nativecore.NativeDocumentDedupKey
 import com.tanmaydatta.onecraft.nativecore.NativeMediaSearchInput
+import com.tanmaydatta.onecraft.nativecore.NativeStorageAnalyticsInput
 import com.tanmaydatta.onecraft.nativecore.NativeVideoConvertRequest
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import org.junit.Assert.assertEquals
@@ -254,5 +255,83 @@ class RustCoreBridgeTest {
         )
         assertTrue(hybridRadar.overallScore < flagshipRadar.overallScore)
         assertEquals("SDR Display", hybridRadar.axes.first { it.key == "hdr" }.detail)
+    }
+
+    @Test
+    fun coreBridge_storageAnalyticsComputesSlicesSubBarsAndReclaimable() {
+        val summary = OneCraftCoreBridge.computeStorageAnalytics(
+            NativeStorageAnalyticsInput(
+                downloadedVideoBytes = 600_000_000L,
+                downloadedVideoCount = 4,
+                downloadedAudioBytes = 150_000_000L,
+                downloadedAudioCount = 12,
+                exportedMediaBytes = 50_000_000L,
+                exportedMediaCount = 2,
+                cachedDocumentsBytes = 120_000_000L,
+                cachedDocumentsCount = 9,
+                trashedDocumentsBytes = 30_000_000L,
+                trashedDocumentsCount = 2,
+                artworkCacheBytes = 25_000_000L,
+                lyricsCacheBytes = 5_000_000L,
+                tempFilesBytes = 20_000_000L,
+                tempFilesCount = 14,
+                deviceTotalBytes = 128_000_000_000L,
+                deviceAvailableBytes = 64_000_000_000L
+            )
+        )
+        assertEquals(1_000_000_000L, summary.totalAppBytes)
+        assertEquals(800_000_000L, summary.downloadedMediaBytes)
+        assertEquals(150_000_000L, summary.cachedDocumentsBytes)
+        assertEquals(50_000_000L, summary.temporaryFilesBytes)
+        assertEquals(80_000_000L, summary.reclaimableBytes)
+        assertEquals(50.0f, summary.deviceUsedPercent, 0.1f)
+        assertEquals(3, summary.slices.size)
+        assertEquals(6, summary.subBars.size)
+        assertEquals("Moderate Cache", summary.healthLabel)
+        assertEquals(80.0f, summary.slices.first { it.id == "downloaded_media" }.percent, 0.1f)
+
+        val lowDiskSummary = OneCraftCoreBridge.computeStorageAnalytics(
+            NativeStorageAnalyticsInput(
+                downloadedVideoBytes = 10_000_000L,
+                downloadedVideoCount = 1,
+                downloadedAudioBytes = 0L,
+                downloadedAudioCount = 0,
+                exportedMediaBytes = 0L,
+                exportedMediaCount = 0,
+                cachedDocumentsBytes = 10_000_000L,
+                cachedDocumentsCount = 1,
+                trashedDocumentsBytes = 0L,
+                trashedDocumentsCount = 0,
+                artworkCacheBytes = 5_000_000L,
+                lyricsCacheBytes = 0L,
+                tempFilesBytes = 5_000_000L,
+                tempFilesCount = 4,
+                deviceTotalBytes = 64_000_000_000L,
+                deviceAvailableBytes = 4_000_000_000L
+            )
+        )
+        assertEquals("Device Storage Low", lowDiskSummary.healthLabel)
+
+        val heavyCacheSummary = OneCraftCoreBridge.computeStorageAnalytics(
+            NativeStorageAnalyticsInput(
+                downloadedVideoBytes = 10_000_000L,
+                downloadedVideoCount = 1,
+                downloadedAudioBytes = 0L,
+                downloadedAudioCount = 0,
+                exportedMediaBytes = 0L,
+                exportedMediaCount = 0,
+                cachedDocumentsBytes = 10_000_000L,
+                cachedDocumentsCount = 1,
+                trashedDocumentsBytes = 0L,
+                trashedDocumentsCount = 0,
+                artworkCacheBytes = 150_000_000L,
+                lyricsCacheBytes = 0L,
+                tempFilesBytes = 150_000_000L,
+                tempFilesCount = 40,
+                deviceTotalBytes = 64_000_000_000L,
+                deviceAvailableBytes = 32_000_000_000L
+            )
+        )
+        assertEquals("Cleanup Recommended", heavyCacheSummary.healthLabel)
     }
 }

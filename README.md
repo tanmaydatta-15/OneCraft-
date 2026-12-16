@@ -14,7 +14,7 @@
 <p>
   <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/release-v4.1.0-A1101D?style=for-the-badge" alt="Version v4.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
-  <img src="https://img.shields.io/badge/core-Rust%20(9%20Crates%20%7C%2048%20JNI)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
+  <img src="https://img.shields.io/badge/core-Rust%20(9%20Crates%20%7C%2049%20JNI)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
   <img src="https://img.shields.io/badge/ui-Kotlin%20%2B%20Compose%20M3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Jetpack Compose UI" />
 </p>
 
@@ -75,7 +75,7 @@ OneCraft/
 │   ├── onecraft-browser/       # Omnibox normalizer, tracker stripper, adblock, HLS sniffer, downloader planner & tabs
 │   ├── onecraft-storage/       # Vault deduplicator, MIME classifier, RFC 3284 VCDIFF OTA patcher & App Lock
 │   ├── onecraft-app-state/     # Navigation router, deep-link resolver, offline settings & media player queue state
-│   └── onecraft-core/          # Unified Android JNI bridge cdylib -> libonecraft_core.so (48 JNI exports)
+│   └── onecraft-core/          # Unified Android JNI bridge cdylib -> libonecraft_core.so (49 JNI exports)
 └── app/                        # Kotlin + Jetpack Compose Material 3 UI & Android platform bridge
 ```
 
@@ -91,7 +91,7 @@ OneCraft/
 | **`onecraft-browser`** | Multi-engine omnibox normalizer, privacy tracking-param stripper, offline ad/tracker blocklist, HLS master playlist sniffer, parallel HTTP Range chunker, `yt-dlp` planner & multi-tab reducer |
 | **`onecraft-storage`** | Canonical-path + `(name, size)` vault deduplicator, Docs category/MIME classifier, 30-day recycle bin, pure-Rust RFC 3284 VCDIFF delta OTA patcher & iterated SHA-256 App Lock |
 | **`onecraft-app-state`** | Central navigation state machine, deep-link URI/MIME router, bounded offline settings & JSON backup, and media player queue/shuffle/repeat/A-B loop reducer |
-| **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exposing **48 native JNI bindings** to `OneCraftCoreBridge.kt` |
+| **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exposing **49 native JNI bindings** to `OneCraftCoreBridge.kt` |
 
 ---
 
@@ -121,7 +121,7 @@ cargo ndk -t arm64-v8a -o app/src/main/jniLibs build \
 ./gradlew :app:assembleDebug
 ```
 
-> **Seamless Fallback:** When `libonecraft_core.so` is bundled under `app/src/main/jniLibs/arm64-v8a/`, all 48 domain bindings execute natively in Rust via JNI. In environments without `cargo-ndk` installed, `OneCraftCoreBridge` automatically falls back to bit-identical pure-Kotlin mirrors so Gradle builds and JVM unit tests always work out of the box.
+> **Seamless Fallback:** When `libonecraft_core.so` is bundled under `app/src/main/jniLibs/arm64-v8a/`, all 49 domain bindings execute natively in Rust via JNI. In environments without `cargo-ndk` installed, `OneCraftCoreBridge` automatically falls back to bit-identical pure-Kotlin mirrors so Gradle builds and JVM unit tests always work out of the box.
 
 ---
 
