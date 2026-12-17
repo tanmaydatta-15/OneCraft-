@@ -90,8 +90,8 @@ import coil.compose.AsyncImage
 import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
 import com.tanmaydatta.onecraft.downloader.InspectedMediaFormats
 import com.tanmaydatta.onecraft.downloader.UniversalLinkResolvers
-import com.tanmaydatta.onecraft.ui.components.formatBytes
-import com.tanmaydatta.onecraft.ui.components.formatDuration
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.component.formatDuration
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 
 private val BrowserCoralRed = Color(0xFFF24E42)

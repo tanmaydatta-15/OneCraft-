@@ -1,7 +1,7 @@
 /*
- * OneCraft — Offline All Files Browser (1:1 One Read Visual Design & Action Sheet)
+ * OneCraft — Offline All Files Browser (OpenTune M3 Adaptive Theme)
  * Copyright (C) 2025-2026 Tanmay Datta
- * Strictly deduplicated local file browser with One Read sort, star, and ⋮ action sheet.
+ * Strictly deduplicated local file browser with OpenTune sort, star, and action sheet.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.screens
@@ -67,15 +67,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,7 +90,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -110,8 +109,12 @@ import com.tanmaydatta.onecraft.docs.DocCategory
 import com.tanmaydatta.onecraft.docs.DocumentRepository
 import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
 import com.tanmaydatta.onecraft.docs.PdfToolsEngine
+import com.tanmaydatta.onecraft.ui.component.OpenTuneModalSheet
+import com.tanmaydatta.onecraft.ui.component.OpenTuneSearchBar
 import com.tanmaydatta.onecraft.ui.studio.OneCraftStorageExporter
 import com.tanmaydatta.onecraft.ui.studio.PdfStudioInitialAction
+import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
+import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,13 +122,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-internal val OneReadCoral = Color(0xFFF25C3B)
-internal val OneReadCoralDark = Color(0xFFF24E42)
-internal val OneReadInk = Color(0xFF111111)
-internal val OneReadMuted = Color(0xFF7A8089)
-internal val OneReadTileBg = Color(0xFFF5F6F9)
-internal val OneReadDivider = Color(0xFFECEEF2)
 
 private enum class FileBrowserSort(val label: String) {
     NAME("Name"),
@@ -154,6 +150,7 @@ fun AllFilesScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
 
     BackHandler { onBack() }
 
@@ -220,7 +217,7 @@ fun AllFilesScreen(
     }
 
     Surface(
-        color = Color.White,
+        color = cs.background,
         modifier = Modifier
             .fillMaxSize()
             .testTag("all_files_screen")
@@ -231,7 +228,6 @@ fun AllFilesScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Pure White One Read Top Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -254,28 +250,28 @@ fun AllFilesScreen(
                     Icon(
                         imageVector = if (selectionMode) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
-                        tint = OneReadInk
+                        tint = cs.onBackground
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (selectionMode) "${selectedUris.size} selected" else headerTitle,
-                        fontSize = 20.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = OneReadInk,
+                        color = cs.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!selectionMode) {
                         Text(
                             text = "${displayedDocs.size} file${if (displayedDocs.size == 1) "" else "s"}",
-                            fontSize = 12.sp,
-                            color = OneReadMuted
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
                         )
                     }
                 }
                 IconButton(onClick = { showSearchBar = !showSearchBar }) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = OneReadInk)
+                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = cs.onBackground)
                 }
                 IconButton(onClick = {
                     selectionMode = !selectionMode
@@ -284,17 +280,17 @@ fun AllFilesScreen(
                     Icon(
                         imageVector = Icons.Rounded.Checklist,
                         contentDescription = "Select multiple",
-                        tint = if (selectionMode) OneReadCoral else OneReadInk
+                        tint = if (selectionMode) cs.primary else cs.onBackground
                     )
                 }
                 Box {
                     IconButton(onClick = { showSortMenu = true }) {
-                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = OneReadInk)
+                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = cs.onBackground)
                     }
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
-                        containerColor = Color.White
+                        containerColor = cs.surfaceContainerHigh
                     ) {
                         FileBrowserSort.entries.forEach { opt ->
                             val selected = sortBy == opt
@@ -306,12 +302,11 @@ fun AllFilesScreen(
                                     ) {
                                         RadioButton(
                                             selected = selected,
-                                            onClick = null,
-                                            colors = RadioButtonDefaults.colors(selectedColor = OneReadCoral)
+                                            onClick = null
                                         )
                                         Text(
                                             text = opt.label + if (selected) (if (sortDescending) " ↓" else " ↑") else "",
-                                            color = OneReadInk,
+                                            color = cs.onSurface,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }
@@ -327,10 +322,10 @@ fun AllFilesScreen(
                                 }
                             )
                         }
-                        HorizontalDivider(color = OneReadDivider)
+                        HorizontalDivider(color = cs.oneCraftDividerColor())
                         DropdownMenuItem(
-                            text = { Text("Refresh local scan", color = OneReadInk) },
-                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, tint = OneReadInk) },
+                            text = { Text("Refresh local scan", color = cs.onSurface) },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, tint = cs.onSurface) },
                             onClick = {
                                 showSortMenu = false
                                 onRefreshScan()
@@ -341,57 +336,53 @@ fun AllFilesScreen(
             }
 
             if (showSearchBar) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search filename or folder…", color = OneReadMuted) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = OneReadMuted) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = OneReadMuted)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                OpenTuneSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search filename or folder…",
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                 )
             }
 
-            // Category Filter Strip
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(DocCategory.entries) { cat ->
                     val selected = activeCategory == cat
-                    Surface(
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            activeCategory = cat
+                            activeFolder = null
+                            selectedUris.clear()
+                            selectionMode = false
+                        },
+                        label = {
+                            Text(
+                                text = cat.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        },
                         shape = CircleShape,
-                        color = if (selected) OneReadCoral else OneReadTileBg,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                activeCategory = cat
-                                activeFolder = null
-                                selectedUris.clear()
-                                selectionMode = false
-                            }
-                    ) {
-                        Text(
-                            text = cat.label,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) Color.White else OneReadInk,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = cs.surfaceContainerLow,
+                            labelColor = cs.onSurface,
+                            selectedContainerColor = cs.primary,
+                            selectedLabelColor = cs.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = cs.glassBorderColor(),
+                            selectedBorderColor = Color.Transparent
                         )
-                    }
+                    )
                 }
             }
 
-            HorizontalDivider(color = OneReadDivider, thickness = 0.8.dp)
+            HorizontalDivider(color = cs.oneCraftDividerColor(), thickness = 0.8.dp)
 
             if (activeCategory == DocCategory.DIRECTORIES && activeFolder == null) {
                 LazyColumn(
@@ -401,11 +392,13 @@ fun AllFilesScreen(
                 ) {
                     items(foldersSummary, key = { it.first }) { (folderName, count) ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = OneReadTileBg,
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(0.6.dp, cs.glassBorderColor()),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(16.dp))
                                 .clickable { activeFolder = folderName }
                         ) {
                             Row(
@@ -416,15 +409,15 @@ fun AllFilesScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFFE3E7FA)),
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(cs.primary.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color(0xFF4F63D2))
+                                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = cs.primary)
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(folderName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OneReadInk)
-                                    Text("$count document(s)", fontSize = 12.sp, color = OneReadMuted)
+                                    Text(folderName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                    Text("$count document(s)", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                 }
                             }
                         }
@@ -447,10 +440,10 @@ fun AllFilesScreen(
                                     text = if (activeCategory == DocCategory.RECYCLE_BIN) {
                                         "Recycle bin is empty.\nDeleted files stay here for 30 days."
                                     } else {
-                                        "No documents found in ${headerTitle}."
+                                        "No documents found in $headerTitle."
                                     },
-                                    fontSize = 14.sp,
-                                    color = OneReadMuted
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                         }
@@ -474,7 +467,7 @@ fun AllFilesScreen(
                                 onMoreClick = { actionSheetDoc = doc }
                             )
                             HorizontalDivider(
-                                color = Color(0xFFF3F4F7),
+                                color = cs.oneCraftDividerColor(),
                                 modifier = Modifier.padding(start = 68.dp, end = 16.dp)
                             )
                         }
@@ -482,9 +475,8 @@ fun AllFilesScreen(
                 }
             }
 
-            // Multi-Select Bottom Bar
             if (selectionMode && selectedUris.isNotEmpty()) {
-                Surface(color = Color.White, shadowElevation = 8.dp) {
+                Surface(color = cs.surfaceContainerHigh, shadowElevation = 8.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -498,7 +490,6 @@ fun AllFilesScreen(
                                     selectedUris.clear()
                                     selectionMode = false
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = OneReadCoral),
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -512,7 +503,7 @@ fun AllFilesScreen(
                                     selectedUris.clear()
                                     selectionMode = false
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
+                                colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError),
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -528,9 +519,9 @@ fun AllFilesScreen(
                                 shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFE53935))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.error)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Delete ${selectedUris.size} file(s)", color = Color(0xFFE53935))
+                                Text("Delete ${selectedUris.size} file(s)", color = cs.error)
                             }
                         }
                     }
@@ -646,6 +637,7 @@ internal fun OneReadDocumentRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val dateStr = remember(doc.modifiedAtMs) {
         SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(doc.modifiedAtMs))
     }
@@ -663,7 +655,7 @@ internal fun OneReadDocumentRow(
             Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = "Select",
-                tint = if (isSelected) OneReadCoral else OneReadMuted,
+                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier
                     .padding(end = 10.dp)
                     .size(22.dp)
@@ -674,17 +666,17 @@ internal fun OneReadDocumentRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = doc.displayName,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = OneReadInk,
+                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "$dateStr · $sizeStr · ${doc.parentFolder}",
-                fontSize = 12.sp,
-                color = OneReadMuted,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -694,7 +686,7 @@ internal fun OneReadDocumentRow(
                 Icon(
                     imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = "Favorite",
-                    tint = if (doc.isFavorite) Color(0xFFF59E0B) else Color(0xFF9AA0A6),
+                    tint = if (doc.isFavorite) Color(0xFFF59E0B) else cs.onSurfaceVariant,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -702,7 +694,7 @@ internal fun OneReadDocumentRow(
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "File options",
-                    tint = Color(0xFF5F6368),
+                    tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -721,7 +713,7 @@ internal fun OneReadDocTypeBadge(
         DocCategory.WORD.key -> Color(0xFF1E6EE8) to "W"
         DocCategory.EXCEL.key -> Color(0xFF188038) to "X"
         DocCategory.PPT.key -> Color(0xFFEA580C) to "P"
-        else -> Color(0xFF4F63D2) to ext.uppercase(Locale.US).ifBlank { "TXT" }.take(3)
+        else -> MaterialTheme.colorScheme.primary to ext.uppercase(Locale.US).ifBlank { "TXT" }.take(3)
     }
     Box(
         modifier = Modifier
@@ -740,7 +732,6 @@ internal fun OneReadDocTypeBadge(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OneReadFileActionSheet(
     doc: DocumentRecordEntity,
@@ -760,25 +751,20 @@ internal fun OneReadFileActionSheet(
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val dateStr = remember(doc.modifiedAtMs) {
         SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(doc.modifiedAtMs))
     }
     val sizeStr = remember(doc.sizeBytes) { formatBytesReadable(doc.sizeBytes) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    ) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
                 .padding(bottom = 18.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -790,99 +776,79 @@ internal fun OneReadFileActionSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = doc.displayName,
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = OneReadInk,
+                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "$dateStr · $sizeStr",
-                        fontSize = 12.sp,
-                        color = OneReadMuted
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = "Favorite",
-                        tint = if (doc.isFavorite) Color(0xFFF59E0B) else OneReadMuted
+                        tint = if (doc.isFavorite) Color(0xFFF59E0B) else cs.onSurfaceVariant
                     )
                 }
             }
 
-            HorizontalDivider(color = OneReadDivider)
+            HorizontalDivider(color = cs.oneCraftDividerColor())
             Spacer(Modifier.height(14.dp))
 
-            // 4 Square Tiles: Print, Rename, Manage, Share
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OneReadSheetSquareTile(
-                    label = "Print",
-                    icon = Icons.Rounded.Print,
-                    onClick = onPrint,
-                    modifier = Modifier.weight(1f)
-                )
-                OneReadSheetSquareTile(
-                    label = "Rename",
-                    icon = Icons.Rounded.DriveFileRenameOutline,
-                    onClick = onRename,
-                    modifier = Modifier.weight(1f)
-                )
-                OneReadSheetSquareTile(
-                    label = "Manage",
-                    icon = Icons.Rounded.GridView,
-                    onClick = onManage,
-                    modifier = Modifier.weight(1f)
-                )
-                OneReadSheetSquareTile(
-                    label = "Share",
-                    icon = Icons.Rounded.Share,
-                    onClick = onShare,
-                    modifier = Modifier.weight(1f)
-                )
+                DocActionSquareTile("Print", Icons.Rounded.Print, onPrint, Modifier.weight(1f))
+                DocActionSquareTile("Rename", Icons.Rounded.DriveFileRenameOutline, onRename, Modifier.weight(1f))
+                DocActionSquareTile("Manage", Icons.Rounded.GridView, onManage, Modifier.weight(1f))
+                DocActionSquareTile("Share", Icons.Rounded.Share, onShare, Modifier.weight(1f))
             }
 
             Spacer(Modifier.height(14.dp))
 
             if (doc.category == DocCategory.PDF.key && !doc.isTrashed) {
-                OneReadSheetActionRow("PDF to Image", Icons.Rounded.Image, onClick = onPdfToImage)
-                OneReadSheetActionRow("Compress PDF", Icons.Rounded.Compress, onClick = onCompressPdf)
-                OneReadSheetActionRow("Merge PDF", Icons.Rounded.Merge, onClick = onMergePdf)
-                OneReadSheetActionRow("Split PDF", Icons.Rounded.CallSplit, onClick = onSplitPdf)
-                HorizontalDivider(color = OneReadDivider, modifier = Modifier.padding(vertical = 4.dp))
+                DocActionSheetRow("PDF to Image", Icons.Rounded.Image, onClick = onPdfToImage)
+                DocActionSheetRow("Compress PDF", Icons.Rounded.Compress, onClick = onCompressPdf)
+                DocActionSheetRow("Merge PDF", Icons.Rounded.Merge, onClick = onMergePdf)
+                DocActionSheetRow("Split PDF", Icons.Rounded.CallSplit, onClick = onSplitPdf)
+                HorizontalDivider(color = cs.oneCraftDividerColor(), modifier = Modifier.padding(vertical = 4.dp))
             }
 
             if (!doc.isTrashed) {
-                OneReadSheetActionRow("Add to home screen", Icons.Rounded.AddToHomeScreen, onClick = onAddToHomeScreen)
+                DocActionSheetRow("Add to home screen", Icons.Rounded.AddToHomeScreen, onClick = onAddToHomeScreen)
             }
-            OneReadSheetActionRow("Info", Icons.Rounded.Info, onClick = onInfo)
+            DocActionSheetRow("Info", Icons.Rounded.Info, onClick = onInfo)
 
             if (doc.isTrashed) {
-                OneReadSheetActionRow("Restore", Icons.Rounded.RestoreFromTrash, tint = Color(0xFF188038), onClick = onRestore)
-                OneReadSheetActionRow("Delete Forever", Icons.Rounded.DeleteForever, tint = Color(0xFFE53935), onClick = onDeleteForever)
+                DocActionSheetRow("Restore", Icons.Rounded.RestoreFromTrash, tint = Color(0xFF188038), onClick = onRestore)
+                DocActionSheetRow("Delete Forever", Icons.Rounded.DeleteForever, tint = cs.error, onClick = onDeleteForever)
             } else {
-                OneReadSheetActionRow("Delete", Icons.Rounded.DeleteOutline, tint = Color(0xFFE53935), onClick = onDelete)
+                DocActionSheetRow("Delete", Icons.Rounded.DeleteOutline, tint = cs.error, onClick = onDelete)
             }
         }
     }
 }
 
 @Composable
-private fun OneReadSheetSquareTile(
+private fun DocActionSquareTile(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = OneReadTileBg,
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerHigh,
         modifier = modifier
             .height(74.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Column(
@@ -890,18 +856,18 @@ private fun OneReadSheetSquareTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = label, tint = OneReadInk, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = label, tint = cs.onSurface, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(6.dp))
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = OneReadInk, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun OneReadSheetActionRow(
+private fun DocActionSheetRow(
     label: String,
     icon: ImageVector,
-    tint: Color = OneReadInk,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
     Row(
@@ -915,7 +881,7 @@ private fun OneReadSheetActionRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = tint)
+        Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = tint)
     }
 }
 
@@ -925,13 +891,14 @@ internal fun OneReadRenameDialog(
     onDismiss: () -> Unit,
     onConfirmRename: (String) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     var nameDraft by remember(doc.uriString) {
         mutableStateOf(doc.displayName.substringBeforeLast('.').ifBlank { doc.displayName })
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = { Text("Rename file", fontWeight = FontWeight.Bold, color = OneReadInk) },
+        containerColor = cs.surfaceContainerHigh,
+        title = { Text("Rename file", fontWeight = FontWeight.Bold, color = cs.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -944,8 +911,8 @@ internal fun OneReadRenameDialog(
                 if (doc.extension.isNotBlank()) {
                     Text(
                         "Extension .${doc.extension.lowercase(Locale.US)} will be preserved automatically.",
-                        fontSize = 12.sp,
-                        color = OneReadMuted
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
                     )
                 }
             }
@@ -953,14 +920,13 @@ internal fun OneReadRenameDialog(
         confirmButton = {
             Button(
                 enabled = nameDraft.isNotBlank(),
-                onClick = { onConfirmRename(nameDraft) },
-                colors = ButtonDefaults.buttonColors(containerColor = OneReadCoral)
+                onClick = { onConfirmRename(nameDraft) }
             ) {
-                Text("Rename", color = Color.White)
+                Text("Rename")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = OneReadMuted) }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -970,6 +936,7 @@ internal fun OneReadFileInfoDialog(
     doc: DocumentRecordEntity,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val fmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.US) }
     val modifiedStr = remember(doc.modifiedAtMs) { fmt.format(Date(doc.modifiedAtMs)) }
     val viewedStr = remember(doc.lastOpenedAtMs) {
@@ -984,14 +951,14 @@ internal fun OneReadFileInfoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = cs.surfaceContainerHigh,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OneReadDocTypeBadge(category = doc.category, ext = doc.extension, size = 34.dp)
-                Text("File details", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OneReadInk)
+                Text("File details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = cs.onSurface)
             }
         },
         text = {
@@ -1004,17 +971,12 @@ internal fun OneReadFileInfoDialog(
             }
         },
         confirmButton = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(OneReadCoral, OneReadCoralDark)))
-                    .clickable(onClick = onDismiss),
-                contentAlignment = Alignment.Center
+            Button(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("OK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("OK", fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -1022,9 +984,10 @@ internal fun OneReadFileInfoDialog(
 
 @Composable
 private fun InfoFieldRow(label: String, value: String) {
+    val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 12.sp, color = OneReadMuted, fontWeight = FontWeight.Medium)
-        Text(value, fontSize = 13.sp, color = OneReadInk, fontWeight = FontWeight.Medium)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = cs.onSurface, fontWeight = FontWeight.Medium)
     }
 }
 

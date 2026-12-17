@@ -87,9 +87,8 @@ import com.tanmaydatta.onecraft.downloader.InstagramCarouselEntry
 import com.tanmaydatta.onecraft.downloader.SpotifyResolvedTrack
 import com.tanmaydatta.onecraft.downloader.StreamFormatOption
 import com.tanmaydatta.onecraft.downloader.UniversalLinkResolvers
-import com.tanmaydatta.onecraft.ui.components.formatBytes
-import com.tanmaydatta.onecraft.ui.components.formatDuration
-import com.tanmaydatta.onecraft.ui.theme.OneCraftGreenDark
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.component.formatDuration
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import kotlinx.coroutines.launch
 
@@ -286,8 +285,8 @@ fun FormatSelectionSheet(
                     enabled = !isLoading && (inspected != null || igCarousel.isNotEmpty()),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = OneCraftGreenDark,
-                        contentColor = Color.Black
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.testTag("format_sheet_download_btn")
                 ) {
@@ -499,7 +498,7 @@ fun FormatSelectionSheet(
                                                     Icon(
                                                         imageVector = Icons.Rounded.CheckCircle,
                                                         contentDescription = "Selected",
-                                                        tint = OneCraftGreenDark,
+                                                        tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
                                                             .padding(6.dp)

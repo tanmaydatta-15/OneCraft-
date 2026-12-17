@@ -150,7 +150,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val SheetCoral = Color(0xFFF25C3B)
 private val SheetInk = Color(0xFF111111)
 private val SheetMuted = Color(0xFF7A8089)
 private val SheetDivider = Color(0xFFECEEF2)
@@ -246,8 +245,8 @@ fun PdfReadingSettingsSheet(
                     onValueChange = onBrightnessChange,
                     valueRange = 0.1f..1.0f,
                     colors = SliderDefaults.colors(
-                        thumbColor = SheetCoral,
-                        activeTrackColor = SheetCoral,
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
                         inactiveTrackColor = SheetDivider
                     ),
                     modifier = Modifier
@@ -256,8 +255,8 @@ fun PdfReadingSettingsSheet(
                 )
                 Surface(
                     shape = CircleShape,
-                    color = if (autoBrightness) SheetCoral else Color.White,
-                    border = BorderStroke(1.5.dp, if (autoBrightness) SheetCoral else SheetMuted),
+                    color = if (autoBrightness) MaterialTheme.colorScheme.primary else Color.White,
+                    border = BorderStroke(1.5.dp, if (autoBrightness) MaterialTheme.colorScheme.primary else SheetMuted),
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
@@ -269,7 +268,7 @@ fun PdfReadingSettingsSheet(
                             text = "A",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (autoBrightness) Color.White else SheetInk
+                            color = if (autoBrightness) MaterialTheme.colorScheme.onPrimary else SheetInk
                         )
                     }
                 }
@@ -357,7 +356,7 @@ fun PdfReadingSettingsSheet(
                     onClick = { onDismiss(); onToggleReflow() },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = SheetCoral)
+                    Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
                     Text(if (reflowMode) "PDF View" else "Reflow", color = SheetInk, maxLines = 1)
                 }
@@ -369,7 +368,7 @@ fun PdfReadingSettingsSheet(
                         if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = SheetCoral
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(if (isSpeaking) "Stop TTS" else "Read Aloud", color = SheetInk, maxLines = 1)
@@ -379,7 +378,7 @@ fun PdfReadingSettingsSheet(
                 onClick = { onDismiss(); onOpenManagePages() },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp), tint = SheetCoral)
+                Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text("Manage Pages ($pageCount)", color = SheetInk)
             }
@@ -413,8 +412,8 @@ private fun ReadingSettingSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SheetCoral
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary
             ),
             modifier = Modifier.testTag(tag)
         )
@@ -653,7 +652,7 @@ fun PdfToolboxBottomSheet(
                     Tab(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        text = { Text(tab.label, maxLines = 1, color = if (selectedTab == tab) SheetCoral else SheetMuted) }
+                        text = { Text(tab.label, maxLines = 1, color = if (selectedTab == tab) MaterialTheme.colorScheme.primary else SheetMuted) }
                     )
                 }
             }
@@ -775,7 +774,13 @@ fun PdfToolboxBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Read Aloud (Offline TTS)", color = SheetInk)
-                            Button(onClick = { onToggleReadAloud(); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)) {
+                            Button(
+                                onClick = { onToggleReadAloud(); onDismiss() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
                                 Icon(if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (isSpeaking) "Stop" else "Read Page")
@@ -817,7 +822,7 @@ private fun ToolboxTile(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (active) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
-        border = if (active) BorderStroke(1.2.dp, SheetCoral) else null,
+        border = if (active) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
@@ -827,7 +832,7 @@ private fun ToolboxTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = SheetCoral)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Text(label, fontSize = 11.sp, color = SheetInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -881,9 +886,12 @@ fun PdfManagePagesOverlay(
                     Button(
                         onClick = onSaveOrganizedPdf,
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
-                        Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Save", fontWeight = FontWeight.Bold)
                     }
                 }
                 LazyRow(
@@ -1024,7 +1032,7 @@ fun PdfManagePagesOverlay(
                     color = Color.White,
                     border = BorderStroke(
                         width = if (isSelected) 2.dp else 0.75.dp,
-                        color = if (isSelected) SheetCoral else SheetDivider
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else SheetDivider
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1148,7 +1156,7 @@ fun PdfSignaturePadDialog(
                     }
                 }
                 TextButton(onClick = { strokes.clear(); currentStroke = emptyList() }) {
-                    Text("Clear Signature", color = SheetCoral)
+                    Text("Clear Signature", color = MaterialTheme.colorScheme.primary)
                 }
             }
         },
@@ -1160,8 +1168,11 @@ fun PdfSignaturePadDialog(
                     if (saveForReuse) onSaveReusable?.invoke(signatureName, result)
                     onConfirmSignature(result)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
-            ) { Text("Sign", color = Color.White) }
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) { Text("Sign") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = SheetMuted) }

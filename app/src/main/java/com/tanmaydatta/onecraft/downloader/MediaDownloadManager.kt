@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MediaDownloadManager(
     private val context: Context,
@@ -50,20 +52,38 @@ class MediaDownloadManager(
         }
     }
 
+    private data class QueuedDownloadSpec(
+        val taskId: String,
+        val inputData: Data,
+        val wifiOnly: Boolean,
+        val initialName: String,
+        val onCompleted: ((String) -> Unit)?,
+        val onError: ((String) -> Unit)?
+    )
+
     private val router = HybridExtractionRouter.getInstance(context)
     private val workManager by lazy { WorkManager.getInstance(context) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val workIdsByTaskId = mutableMapOf<String, UUID>()
-    private val observerJobs = mutableMapOf<String, Job>()
+    private val workIdsByTaskId = ConcurrentHashMap<String, UUID>()
+    private val observerJobs = ConcurrentHashMap<String, Job>()
+    private val specsByTaskId = ConcurrentHashMap<String, QueuedDownloadSpec>()
+    private val schedulerLock = Any()
+
+    @Volatile
+    private var maxConcurrentDownloads: Int = 2
 
     private val _downloads = MutableStateFlow<List<DownloadTaskUi>>(emptyList())
     val downloads: StateFlow<List<DownloadTaskUi>> = _downloads.asStateFlow()
 
     init {
-        // Warm up NewPipeExtractor, yt-dlp-android, and FFmpegKit on background coroutine
         scope.launch {
             router.initializeEngines()
         }
+    }
+
+    fun setMaxConcurrentDownloads(limit: Int) {
+        maxConcurrentDownloads = limit.coerceIn(1, 4)
+        pumpQueue()
     }
 
     suspend fun getYtDlpVersionLabel(): String = router.ytDlpEngine.getVersionLabel()
@@ -122,12 +142,11 @@ class MediaDownloadManager(
             url = trimmed,
             title = initialName,
             preset = preset,
-            progress = 0.03f,
-            status = JobStatus.RUNNING,
+            progress = 0.02f,
+            status = JobStatus.QUEUED,
             engineLabel = if (HybridExtractionRouter.isDirectStreamUrl(trimmed)) "Direct" else "Hybrid",
             formatBadge = initialBadge
         )
-        _downloads.update { listOf(pendingTask) + it }
 
         val inputData = Data.Builder()
             .putString(MediaDownloadWorker.KEY_TASK_ID, taskId)
@@ -149,51 +168,100 @@ class MediaDownloadManager(
             .putBoolean(MediaDownloadWorker.KEY_AUTO_IMPORT, autoImportToLibrary)
             .build()
 
+        specsByTaskId[taskId] = QueuedDownloadSpec(
+            taskId = taskId,
+            inputData = inputData,
+            wifiOnly = wifiOnly,
+            initialName = initialName,
+            onCompleted = onCompleted,
+            onError = onError
+        )
+        _downloads.update { listOf(pendingTask) + it }
+        pumpQueue()
+        return Result.success(_downloads.value.firstOrNull { it.id == taskId } ?: pendingTask)
+    }
+
+    private fun pumpQueue() {
+        synchronized(schedulerLock) {
+            val activeCount = workIdsByTaskId.size
+            val slotsAvailable = (maxConcurrentDownloads - activeCount).coerceAtLeast(0)
+            if (slotsAvailable <= 0) return
+
+            val nextQueued = _downloads.value
+                .filter { it.status == JobStatus.QUEUED && !workIdsByTaskId.containsKey(it.id) }
+                .asReversed() // FIFO order for queued items
+                .take(slotsAvailable)
+
+            nextQueued.forEach { task ->
+                specsByTaskId[task.id]?.let { spec ->
+                    startWorkerForSpec(spec)
+                }
+            }
+        }
+    }
+
+    private fun startWorkerForSpec(spec: QueuedDownloadSpec) {
+        val taskId = spec.taskId
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiredNetworkType(if (spec.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
 
         val workRequest = OneTimeWorkRequestBuilder<MediaDownloadWorker>()
-            .setInputData(inputData)
+            .setInputData(spec.inputData)
             .setConstraints(constraints)
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .addTag("onecraft_dl_$taskId")
             .build()
 
         workIdsByTaskId[taskId] = workRequest.id
+        _downloads.update { list ->
+            list.map {
+                if (it.id == taskId) it.copy(status = JobStatus.RUNNING, errorMessage = null) else it
+            }
+        }
         workManager.enqueue(workRequest)
 
+        observerJobs.remove(taskId)?.cancel()
         val observer = scope.launch {
             workManager.getWorkInfoByIdFlow(workRequest.id).collect { info ->
                 if (info == null) return@collect
                 when (info.state) {
                     WorkInfo.State.ENQUEUED,
                     WorkInfo.State.BLOCKED -> {
-                        _downloads.update { list ->
-                            list.map { if (it.id == taskId) it.copy(status = JobStatus.QUEUED) else it }
+                        val cur = _downloads.value.firstOrNull { it.id == taskId }
+                        if (cur != null && cur.status != JobStatus.PAUSED) {
+                            _downloads.update { list ->
+                                list.map { if (it.id == taskId) it.copy(status = JobStatus.QUEUED) else it }
+                            }
                         }
                     }
                     WorkInfo.State.RUNNING -> {
+                        val cur = _downloads.value.firstOrNull { it.id == taskId }
+                        if (cur?.status == JobStatus.PAUSED) return@collect
                         val p = info.progress.getFloat(MediaDownloadWorker.KEY_PROGRESS, 0.05f)
                         val speed = info.progress.getString(MediaDownloadWorker.KEY_SPEED)
                         val eta = info.progress.getString(MediaDownloadWorker.KEY_ETA)
                         val engine = info.progress.getString(MediaDownloadWorker.KEY_ENGINE)
+                        val dlBytes = info.progress.getLong(MediaDownloadWorker.KEY_DOWNLOADED_BYTES, cur?.downloadedBytes ?: 0L)
+                        val totBytes = info.progress.getLong(MediaDownloadWorker.KEY_TOTAL_BYTES, cur?.totalBytes ?: 0L)
                         _downloads.update { list ->
                             list.map {
                                 if (it.id == taskId) {
                                     it.copy(
                                         status = JobStatus.RUNNING,
-                                        progress = p.coerceIn(0.03f, 0.99f),
+                                        progress = maxOf(it.progress, p).coerceIn(0.02f, 0.99f),
                                         speedLabel = speed ?: it.speedLabel,
                                         etaLabel = eta ?: it.etaLabel,
-                                        engineLabel = engine ?: it.engineLabel
+                                        engineLabel = engine ?: it.engineLabel,
+                                        downloadedBytes = if (dlBytes > 0L) dlBytes else it.downloadedBytes,
+                                        totalBytes = if (totBytes > 0L) totBytes else it.totalBytes
                                     )
                                 } else it
                             }
                         }
                     }
                     WorkInfo.State.SUCCEEDED -> {
-                        val finalTitle = info.outputData.getString(MediaDownloadWorker.KEY_TITLE) ?: initialName
+                        val finalTitle = info.outputData.getString(MediaDownloadWorker.KEY_TITLE) ?: spec.initialName
                         val outputUri = info.outputData.getString(MediaDownloadWorker.KEY_OUTPUT_URI)
                         val engine = info.outputData.getString(MediaDownloadWorker.KEY_ENGINE)
                         val badge = info.outputData.getString(MediaDownloadWorker.KEY_BADGE)
@@ -213,38 +281,101 @@ class MediaDownloadManager(
                                 } else it
                             }
                         }
-                        onCompleted?.invoke(finalTitle)
+                        spec.onCompleted?.invoke(finalTitle)
                         workIdsByTaskId.remove(taskId)
+                        specsByTaskId.remove(taskId)
                         observerJobs.remove(taskId)?.cancel()
+                        pumpQueue()
                     }
                     WorkInfo.State.FAILED,
                     WorkInfo.State.CANCELLED -> {
-                        val err = info.outputData.getString(MediaDownloadWorker.KEY_ERROR)
-                            ?: if (info.state == WorkInfo.State.CANCELLED) "Download cancelled" else "Download failed"
-                        _downloads.update { list ->
-                            list.map {
-                                if (it.id == taskId) {
-                                    it.copy(
-                                        status = JobStatus.FAILED,
-                                        progress = 0f,
-                                        speedLabel = null,
-                                        etaLabel = null,
-                                        errorMessage = err
-                                    )
-                                } else it
+                        val rawErr = info.outputData.getString(MediaDownloadWorker.KEY_ERROR)
+                        val wasPaused = router.isPaused(taskId) ||
+                            rawErr.equals("Paused", ignoreCase = true) ||
+                            _downloads.value.firstOrNull { it.id == taskId }?.status == JobStatus.PAUSED
+                        if (wasPaused) {
+                            _downloads.update { list ->
+                                list.map {
+                                    if (it.id == taskId) {
+                                        it.copy(
+                                            status = JobStatus.PAUSED,
+                                            speedLabel = "Paused",
+                                            etaLabel = null,
+                                            errorMessage = null
+                                        )
+                                    } else it
+                                }
                             }
-                        }
-                        if (info.state == WorkInfo.State.FAILED) {
-                            onError?.invoke(err)
+                        } else {
+                            val err = rawErr ?: if (info.state == WorkInfo.State.CANCELLED) "Download cancelled" else "Download failed"
+                            _downloads.update { list ->
+                                list.map {
+                                    if (it.id == taskId) {
+                                        it.copy(
+                                            status = JobStatus.FAILED,
+                                            progress = 0f,
+                                            speedLabel = null,
+                                            etaLabel = null,
+                                            errorMessage = err
+                                        )
+                                    } else it
+                                }
+                            }
+                            if (info.state == WorkInfo.State.FAILED) {
+                                spec.onError?.invoke(err)
+                            }
                         }
                         workIdsByTaskId.remove(taskId)
                         observerJobs.remove(taskId)?.cancel()
+                        pumpQueue()
                     }
                 }
             }
         }
         observerJobs[taskId] = observer
-        return Result.success(pendingTask)
+    }
+
+    fun pauseTask(taskId: String) {
+        val current = _downloads.value.firstOrNull { it.id == taskId } ?: return
+        if (current.status != JobStatus.RUNNING && current.status != JobStatus.QUEUED) return
+        _downloads.update { list ->
+            list.map {
+                if (it.id == taskId) {
+                    it.copy(status = JobStatus.PAUSED, speedLabel = "Paused", etaLabel = null)
+                } else it
+            }
+        }
+        router.pause(taskId)
+        workIdsByTaskId.remove(taskId)?.let { uuid ->
+            runCatching { workManager.cancelWorkById(uuid) }
+        }
+        pumpQueue()
+    }
+
+    fun resumeTask(taskId: String) {
+        val current = _downloads.value.firstOrNull { it.id == taskId } ?: return
+        if (current.status != JobStatus.PAUSED && current.status != JobStatus.FAILED) return
+        if (!specsByTaskId.containsKey(taskId)) return
+        _downloads.update { list ->
+            list.map {
+                if (it.id == taskId) {
+                    it.copy(status = JobStatus.QUEUED, speedLabel = "Queued", etaLabel = null, errorMessage = null)
+                } else it
+            }
+        }
+        pumpQueue()
+    }
+
+    fun pauseAll() {
+        _downloads.value
+            .filter { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
+            .forEach { pauseTask(it.id) }
+    }
+
+    fun resumeAll() {
+        _downloads.value
+            .filter { it.status == JobStatus.PAUSED }
+            .forEach { resumeTask(it.id) }
     }
 
     fun dismissTask(taskId: String) {
@@ -252,8 +383,13 @@ class MediaDownloadManager(
             runCatching { workManager.cancelWorkById(uuid) }
         }
         router.cancel(taskId)
+        specsByTaskId.remove(taskId)
         observerJobs.remove(taskId)?.cancel()
+        runCatching {
+            File(context.cacheDir, "dl_work/wm_$taskId").deleteRecursively()
+        }
         _downloads.update { list -> list.filterNot { it.id == taskId } }
+        pumpQueue()
     }
 
     private fun isOnUnmeteredOrWifi(): Boolean {

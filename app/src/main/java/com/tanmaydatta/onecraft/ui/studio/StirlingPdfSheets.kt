@@ -63,6 +63,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -105,7 +106,6 @@ import com.tanmaydatta.onecraft.docs.PdfCompressionLevel
 import com.tanmaydatta.onecraft.docs.PdfStandardPageSize
 import com.tanmaydatta.onecraft.docs.SavedSignatureRecord
 
-private val StirlingCoral = Color(0xFFF25C3B)
 private val StirlingInk = Color(0xFF14161A)
 private val StirlingMuted = Color(0xFF6B7280)
 private val StirlingCardBg = Color(0xFFF5F6F8)
@@ -159,7 +159,7 @@ fun StirlingPdfToolkitSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = StirlingCoral, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     Column {
                         Text("Stirling PDF Offline Toolkit", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = StirlingInk)
                         Text("100% on-device • Zero cloud uploads", fontSize = 12.sp, color = StirlingMuted)
@@ -284,9 +284,12 @@ fun StirlingPatternRedactDialog(
             Button(
                 onClick = { if (query.isNotBlank()) onRunPatternRedact(query.trim(), useRegex) },
                 enabled = query.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_pattern_redact_confirm")
-            ) { Text("Find & Burn", color = Color.White) }
+            ) { Text("Find & Burn") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -325,9 +328,12 @@ fun StirlingSanitizeDialog(
             Button(
                 onClick = { onSanitize(stripMetadata, stripJs, stripAnnots, stripLinks) },
                 enabled = stripMetadata || stripJs || stripAnnots || stripLinks,
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_sanitize_confirm")
-            ) { Text("Sanitize Copy", color = Color.White) }
+            ) { Text("Sanitize Copy") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -464,9 +470,12 @@ fun StirlingBatesWatermarkDialog(
                     if (cfg != null || wm != null) onApply(cfg, wm)
                 },
                 enabled = enableBates || watermarkText.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_bates_apply")
-            ) { Text("Apply & Save", color = Color.White) }
+            ) { Text("Apply & Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -544,9 +553,12 @@ fun StirlingCropScaleDialog(
                         cropPercent
                     )
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_crop_scale_apply")
-            ) { Text("Save Scaled PDF", color = Color.White) }
+            ) { Text("Save Scaled PDF") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -626,9 +638,12 @@ fun StirlingQrStampDialog(
             Button(
                 onClick = { onStampQr(qrText.trim(), caption.trim().ifBlank { null }, allPages) },
                 enabled = qrText.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_qr_stamp_confirm")
-            ) { Text("Stamp QR", color = Color.White) }
+            ) { Text("Stamp QR") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -650,8 +665,8 @@ fun StirlingCompressLevelDialog(
                     val isSel = selected == lvl
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSel) StirlingCoral.copy(alpha = 0.08f) else StirlingCardBg,
-                        border = BorderStroke(1.5.dp, if (isSel) StirlingCoral else Color.Transparent),
+                        color = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else StirlingCardBg,
+                        border = BorderStroke(1.5.dp, if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { selected = lvl }
@@ -667,9 +682,12 @@ fun StirlingCompressLevelDialog(
         confirmButton = {
             Button(
                 onClick = { onCompress(selected) },
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_compress_confirm")
-            ) { Text("Compress Now", color = Color.White) }
+            ) { Text("Compress Now") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -704,9 +722,12 @@ fun StirlingUnlockPdfDialog(
             Button(
                 onClick = { onUnlock(password) },
                 enabled = password.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_unlock_confirm")
-            ) { Text("Unlock & Save", color = Color.White) }
+            ) { Text("Unlock & Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -785,9 +806,12 @@ fun StirlingAcroFormDialog(
             if (fields.isNotEmpty()) {
                 Button(
                     onClick = { onSaveForm(textValues.toMap(), checkValues.toMap(), flatten) },
-                    colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier.testTag("stirling_acroform_save")
-                ) { Text("Save Form", color = Color.White) }
+                ) { Text("Save Form") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
@@ -829,9 +853,12 @@ fun StirlingSavedSignaturesSheet(
                         onDismiss()
                         onDrawNewSignature()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier.testTag("stirling_draw_new_sig_btn")
-                ) { Text("+ Draw New", color = Color.White, fontSize = 12.sp) }
+                ) { Text("+ Draw New", fontSize = 12.sp) }
             }
             if (signatures.isEmpty()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = StirlingCardBg, modifier = Modifier.fillMaxWidth()) {
@@ -968,9 +995,12 @@ fun StirlingOddEvenMergeDialog(
                     if (o != null && e != null) onMerge(o, e, reverseEven)
                 },
                 enabled = oddUri != null && evenUri != null,
-                colors = ButtonDefaults.buttonColors(containerColor = StirlingCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.testTag("stirling_odd_even_confirm")
-            ) { Text("Interleave & Save", color = Color.White) }
+            ) { Text("Interleave & Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

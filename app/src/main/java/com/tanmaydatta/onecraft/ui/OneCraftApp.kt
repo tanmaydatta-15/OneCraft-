@@ -93,13 +93,14 @@ import com.tanmaydatta.onecraft.data.local.OneCraftSettings
 import com.tanmaydatta.onecraft.data.model.JobStatus
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
+import com.tanmaydatta.onecraft.ui.component.OpenTuneFloatingNavBar
 import com.tanmaydatta.onecraft.ui.components.ExpandableStudioQuickDock
-import com.tanmaydatta.onecraft.ui.components.OneCraftMiniPlayerBar
 import com.tanmaydatta.onecraft.ui.components.StudioToolId
-import com.tanmaydatta.onecraft.ui.glass.GlassFeel
-import com.tanmaydatta.onecraft.ui.glass.LocalOneCraftHaptics
-import com.tanmaydatta.onecraft.ui.glass.glassPressScale
-import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
+import com.tanmaydatta.onecraft.ui.player.FloatingVideoMiniplayer
+import com.tanmaydatta.onecraft.ui.player.OpenTuneEqualizerScreen
+import com.tanmaydatta.onecraft.ui.player.OpenTuneMiniPlayer
+import com.tanmaydatta.onecraft.ui.player.OpenTuneNowPlayingPlayer
+import com.tanmaydatta.onecraft.ui.player.OpenTuneVideoPlayerView
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
@@ -108,19 +109,16 @@ import com.tanmaydatta.onecraft.ui.screens.StorageAnalyticsScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
-import com.tanmaydatta.onecraft.ui.screens.DocsHubScreen
+import com.tanmaydatta.onecraft.ui.screens.DocsScreen
 import com.tanmaydatta.onecraft.ui.screens.DownloadsScreen
-import com.tanmaydatta.onecraft.ui.screens.EqualizerScreen
 import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
 import com.tanmaydatta.onecraft.ui.screens.HistoryScreen
 import com.tanmaydatta.onecraft.ui.screens.HomeScreen
 import com.tanmaydatta.onecraft.ui.screens.LibraryScreen
-import com.tanmaydatta.onecraft.ui.screens.NowPlayingScreen
 import com.tanmaydatta.onecraft.ui.screens.SearchScreen
 import com.tanmaydatta.onecraft.ui.screens.SettingsScreen
 import com.tanmaydatta.onecraft.ui.screens.TagEditorScreen
-import com.tanmaydatta.onecraft.ui.screens.VideoPlayerScreen
 import com.tanmaydatta.onecraft.ui.sheets.AddToPlaylistDialog
 import com.tanmaydatta.onecraft.ui.sheets.AudioExtractorSheet
 import com.tanmaydatta.onecraft.ui.sheets.BrowserDownloadWalkthroughDialog
@@ -136,7 +134,6 @@ import com.tanmaydatta.onecraft.ui.sheets.PhotoConverterSheet
 import com.tanmaydatta.onecraft.ui.sheets.PlaylistEditorSheet
 import com.tanmaydatta.onecraft.ui.sheets.QuickPreviewSheet
 import com.tanmaydatta.onecraft.ui.sheets.SongInfoBottomSheet
-import com.tanmaydatta.onecraft.ui.sheets.VideoCompressorSheet
 import com.tanmaydatta.onecraft.ui.sheets.WhatsNewSheet
 import com.tanmaydatta.onecraft.ui.sheets.YtDlpUpdateDialog
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
@@ -146,12 +143,6 @@ import com.tanmaydatta.onecraft.ui.studio.NoteCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.PdfCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.ScanCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.WordCraftScreen
-import com.tanmaydatta.onecraft.ui.theme.LocalLiquidGlass
-import com.tanmaydatta.onecraft.ui.theme.LocalReduceDynamicBlur
-import com.tanmaydatta.onecraft.ui.theme.oneCraftNavActiveColor
-import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
-import com.tanmaydatta.onecraft.ui.theme.glassSurfaceColor
-import com.tanmaydatta.onecraft.ui.theme.isLightScheme
 import com.tanmaydatta.onecraft.ui.theme.rememberArtworkPalette
 
 enum class OneCraftTab(
@@ -344,8 +335,7 @@ fun OneCraftApp(
                                                 Text("Update", style = MaterialTheme.typography.labelMedium)
                                             }
                                             IconButton(
-                                                onClick = viewModel::dismissOtaBanner,
-                                                modifier = Modifier.size(36.dp)
+                                                onClick = viewModel::dismissOtaBanner
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Close,
@@ -401,7 +391,7 @@ fun OneCraftApp(
                                         modifier = contentModifier
                                     )
 
-                                    OneCraftTab.DOCS -> DocsHubScreen(
+                                    OneCraftTab.DOCS -> DocsScreen(
                                         activeDocuments = activeDocuments,
                                         trashedDocuments = trashedDocuments,
                                         notePageCount = notePages.size,
@@ -573,7 +563,7 @@ fun OneCraftApp(
                                 .padding(end = 16.dp, bottom = if (!useNavigationRail) 94.dp else 20.dp)
                         ) {
                             val miniPlaybackState by viewModel.playbackState.collectAsStateWithLifecycle()
-                            com.tanmaydatta.onecraft.ui.components.FloatingVideoMiniplayer(
+                            FloatingVideoMiniplayer(
                                 playbackState = miniPlaybackState,
                                 onExpand = { viewModel.setPlayerExpanded(true) },
                                 onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
@@ -600,7 +590,7 @@ fun OneCraftApp(
                                 )
                             }
                             if (!useNavigationRail) {
-                                OneCraftFloatingPillNavBar(
+                                OpenTuneFloatingNavBar(
                                     currentTab = currentTab,
                                     onSelectTab = { currentTab = it }
                                 )
@@ -755,14 +745,25 @@ fun OneCraftApp(
                 enter = slideInVertically(initialOffsetY = { it }),
                 exit = slideOutVertically(targetOffsetY = { it })
             ) {
-                EqualizerScreen(
+                OpenTuneEqualizerScreen(
                     state = settings.toEqualizerState(),
                     balance = settings.eqBalance,
+                    crossfade = settings.crossfade,
+                    gaplessFlow = settings.gaplessFlow,
+                    bitPerfectUsbDac = settings.bitPerfectUsbDac,
+                    isUsbDacConnected = viewModel.isUsbDacConnected(),
                     onToggleMaster = viewModel::setEqEnabled,
                     onSelectPreset = viewModel::selectEqPreset,
+                    onSelectAutoEqProfile = viewModel::applyAutoEqProfile,
+                    onClearAutoEqProfile = viewModel::clearAutoEqProfile,
+                    onApplyAudioRemixPreset = viewModel::applyAudioRemixPreset,
+                    onSetReverbWetPercent = viewModel::setEqReverbWetPercent,
                     onChangeBandDb = viewModel::setEqBandDb,
                     onApplyTonePadBands = viewModel::setEqAllBands,
                     onChangeBalance = viewModel::setEqBalance,
+                    onSetCrossfade = viewModel::setCrossfade,
+                    onSetGaplessFlow = viewModel::setGaplessFlow,
+                    onToggleBitPerfectUsbDac = viewModel::setBitPerfectUsbDac,
                     onToggleBassBoost = viewModel::setEqBassBoostEnabled,
                     onChangeBassBoostStrength = viewModel::setEqBassBoostStrength,
                     onToggleVirtualizer = viewModel::setEqVirtualizerEnabled,
@@ -881,6 +882,12 @@ fun OneCraftApp(
                         viewModel.openCraftStudio(tool, uri)
                     },
                     onCancelDownload = viewModel::dismissDownload,
+                    onPauseDownload = viewModel::pauseDownload,
+                    onResumeDownload = viewModel::resumeDownload,
+                    onPauseAll = viewModel::pauseAllDownloads,
+                    onResumeAll = viewModel::resumeAllDownloads,
+                    onRetryDownload = viewModel::retryDownload,
+                    onOpenNewDownload = { viewModel.openDownloadSheet() },
                     onShareTrack = viewModel::shareTrack,
                     onDeleteTrack = viewModel::deleteTrack,
                     onBack = { viewModel.openDownloadsManager(false) }
@@ -1220,7 +1227,7 @@ private fun OneCraftMiniPlayerBarHost(
         artworkResId = track?.artworkResId,
         fallbackAccent = MaterialTheme.colorScheme.primary
     )
-    OneCraftMiniPlayerBar(
+    OpenTuneMiniPlayer(
         playbackState = playbackState,
         showProgressBar = showProgressBar,
         accentColor = palette.vibrant,
@@ -1252,7 +1259,7 @@ private fun ExpandedPlayerOverlayHost(
         val videoLibrary = remember(tracks) {
             tracks.filter { it.mediaType == MediaType.VIDEO }
         }
-        VideoPlayerScreen(
+        OpenTuneVideoPlayerView(
             playbackState = playbackState,
             player = viewModel.playbackController.playerOrNull,
             allVideos = videoLibrary,
@@ -1300,9 +1307,10 @@ private fun ExpandedPlayerOverlayHost(
             }
         )
     } else {
-        NowPlayingScreen(
+        OpenTuneNowPlayingPlayer(
             playbackState = playbackState,
             lyricsState = lyricsState,
+            playerLayout = settings.playerLayout,
             isFullBleedMode = settings.fullBleedPlayer,
             playerBlurBackground = settings.playerBlurBackground,
             blurUnfocusedLyrics = settings.blurUnfocusedLyrics,
@@ -1314,6 +1322,7 @@ private fun ExpandedPlayerOverlayHost(
             sleepTimerRemainingMs = appUiState.sleepTimerRemainingMs,
             sleepTimerEndOfTrack = appUiState.sleepTimerEndOfTrack,
             onCollapse = { viewModel.setPlayerExpanded(false) },
+            onSelectPlayerLayout = viewModel::setPlayerLayout,
             onToggleFullBleed = viewModel::toggleFullBleedPlayer,
             onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
             onSeekTo = { viewModel.playbackController.seekTo(it) },
@@ -1364,81 +1373,5 @@ private fun ExpandedPlayerOverlayHost(
                 viewModel.openSettings(true)
             }
         )
-    }
-}
-
-/**
- * Exact BitChord Floating Capsule Navigation Bar (Pages 1, 3, 12, 26):
- * CircleShape, 16dp horizontal padding, 10dp vertical padding, 10dp shadow elevation,
- * monochrome pill highlight (#E5E5EA Light / #3A3A3C Dark) — zero pink tint.
- */
-@Composable
-private fun OneCraftFloatingPillNavBar(
-    currentTab: OneCraftTab,
-    onSelectTab: (OneCraftTab) -> Unit
-) {
-    val isLight = MaterialTheme.colorScheme.isLightScheme()
-    val haptics = LocalOneCraftHaptics.current
-    val activePillBg = MaterialTheme.colorScheme.oneCraftNavActiveColor()
-    val activeContentColor = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val inactiveContentColor = Color(0xFF8E8E93)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 468.dp)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-            .oneCraftGlassSurface(
-                shape = CircleShape,
-                elevated = true,
-                shadowElevation = 10.dp
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OneCraftTab.entries.forEach { tab ->
-                val selected = currentTab == tab
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) activePillBg else Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .glassPressScale(pressedScale = 0.93f, feelOnPress = null)
-                        .clip(CircleShape)
-                        .clickable {
-                            haptics.play(GlassFeel.Tick)
-                            onSelectTab(tab)
-                        }
-                        .testTag(tab.testTag)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = stringResource(tab.labelRes),
-                            tint = if (selected) activeContentColor else inactiveContentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) activeContentColor else inactiveContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
     }
 }

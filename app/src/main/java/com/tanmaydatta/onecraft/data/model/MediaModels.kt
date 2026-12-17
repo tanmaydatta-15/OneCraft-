@@ -139,6 +139,7 @@ enum class ConversionType(val label: String) {
 enum class JobStatus {
     QUEUED,
     RUNNING,
+    PAUSED,
     COMPLETED,
     FAILED
 }
@@ -193,6 +194,8 @@ data class DownloadTaskUi(
     val etaLabel: String? = null,
     val engineLabel: String? = null,
     val formatBadge: String? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
     val createdAt: Long = System.currentTimeMillis()
 )
 

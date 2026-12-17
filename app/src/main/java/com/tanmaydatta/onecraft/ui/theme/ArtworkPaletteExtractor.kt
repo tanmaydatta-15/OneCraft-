@@ -1,7 +1,7 @@
 /*
- * OneCraft — Unified Android Media Suite
+ * OneCraft — Dynamic Cover-Art Color Extraction (OpenTune Engine)
  * Copyright (C) 2025-2026 Tanmay Datta
- * Dynamic artwork palette extraction inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Extracts vibrant, dominant, and tonal surface colors from album artwork and seeds Material 3 ColorSchemes.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.theme
@@ -13,6 +13,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
@@ -40,7 +42,7 @@ data class ArtworkPaletteColors(
     val onAccent: Color
 ) {
     companion object {
-        fun default(accent: Color = OneCraftAccentPrimary): ArtworkPaletteColors {
+        fun default(accent: Color = OpenTuneIndigo): ArtworkPaletteColors {
             val darkDom = Color(
                 red = (accent.red * 0.36f).coerceIn(0.05f, 0.28f),
                 green = (accent.green * 0.32f).coerceIn(0.04f, 0.24f),
@@ -65,7 +67,7 @@ data class ArtworkPaletteColors(
 }
 
 private object ArtworkPaletteCache {
-    private val cache = LruCache<String, ArtworkPaletteColors>(64)
+    private val cache = LruCache<String, ArtworkPaletteColors>(96)
 
     fun get(key: String): ArtworkPaletteColors? = cache.get(key)
     fun put(key: String, value: ArtworkPaletteColors) {
@@ -81,7 +83,7 @@ private object ArtworkPaletteCache {
 fun rememberArtworkPalette(
     artworkUri: String?,
     artworkResId: Int?,
-    fallbackAccent: Color = OneCraftAccentPrimary
+    fallbackAccent: Color = OpenTuneIndigo
 ): ArtworkPaletteColors {
     val context = LocalContext.current
     val cacheKey = remember(artworkUri, artworkResId) {
@@ -137,6 +139,67 @@ fun rememberArtworkPalette(
     )
 }
 
+/**
+ * Generates an OpenTune-tuned M3 ColorScheme seeded from either a user-selected accent swatch or
+ * the active track's extracted cover-art hue.
+ */
+fun ColorScheme.withOpenTuneAccentSeed(
+    seedColor: Color,
+    darkTheme: Boolean
+): ColorScheme {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(seedColor.toArgb(), hsl)
+    val sat = hsl[1]
+
+    // Handle near-achromatic monochrome seed cleanly
+    if (sat < 0.08f) {
+        return if (darkTheme) {
+            copy(
+                primary = Color.White,
+                onPrimary = Color(0xFF111114),
+                primaryContainer = Color(0xFF2B2B33),
+                onPrimaryContainer = Color.White
+            )
+        } else {
+            copy(
+                primary = Color(0xFF111827),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE5E7EB),
+                onPrimaryContainer = Color(0xFF111827)
+            )
+        }
+    }
+
+    val primaryHsl = floatArrayOf(
+        hsl[0],
+        sat.coerceIn(0.45f, 0.88f),
+        if (darkTheme) 0.68f else 0.46f
+    )
+    val containerHsl = floatArrayOf(
+        hsl[0],
+        (sat * 0.65f).coerceIn(0.28f, 0.65f),
+        if (darkTheme) 0.24f else 0.90f
+    )
+    val onContainerHsl = floatArrayOf(
+        hsl[0],
+        (sat * 0.72f).coerceIn(0.35f, 0.75f),
+        if (darkTheme) 0.92f else 0.16f
+    )
+
+    val primary = Color(ColorUtils.HSLToColor(primaryHsl))
+    val onPrimary = if (primary.luminance() > 0.54f) Color(0xFF0E1016) else Color.White
+    val primaryContainer = Color(ColorUtils.HSLToColor(containerHsl))
+    val onPrimaryContainer = Color(ColorUtils.HSLToColor(onContainerHsl))
+
+    return copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = primaryContainer
+    )
+}
+
 private suspend fun extractPaletteForArtwork(
     context: Context,
     artworkUri: String?,
@@ -163,7 +226,7 @@ private suspend fun extractPaletteForArtwork(
         val chosenVibrant = if (rawVibrant != null) {
             ColorUtils.colorToHSL(rawVibrant, hsl)
             hsl[1] = hsl[1].coerceIn(0.42f, 0.92f)
-            hsl[2] = hsl[2].coerceIn(0.46f, 0.66f)
+            hsl[2] = hsl[2].coerceIn(0.48f, 0.68f)
             Color(ColorUtils.HSLToColor(hsl))
         } else {
             fallbackAccent
@@ -181,7 +244,7 @@ private suspend fun extractPaletteForArtwork(
         val deepBackdrop = if (rawDominant != null) {
             ColorUtils.colorToHSL(rawDominant, hsl)
             hsl[1] = hsl[1].coerceIn(0.18f, 0.58f)
-            hsl[2] = hsl[2].coerceIn(0.05f, 0.11f)
+            hsl[2] = hsl[2].coerceIn(0.06f, 0.12f)
             Color(ColorUtils.HSLToColor(hsl))
         } else {
             Color(0xFF0A0A0E)

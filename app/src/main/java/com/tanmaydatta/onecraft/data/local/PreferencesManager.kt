@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -43,10 +44,13 @@ class PreferencesManager(private val context: Context) {
     }
 
     private object Keys {
-        // Appearance
+        // Appearance & OpenTune Player Layouts
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PURE_BLACK_AMOLED = booleanPreferencesKey("pure_black_amoled")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val USE_COVER_ART_ACCENT = booleanPreferencesKey("use_cover_art_accent")
+        val CUSTOM_ACCENT_COLOR_ARGB = longPreferencesKey("custom_accent_color_argb")
+        val PLAYER_LAYOUT = stringPreferencesKey("player_layout")
         val SHOW_MINI_PROGRESS = booleanPreferencesKey("show_mini_progress")
         val FULL_BLEED_PLAYER = booleanPreferencesKey("full_bleed_player")
         val PLAYER_BLUR_BG = booleanPreferencesKey("player_blur_bg")
@@ -67,6 +71,7 @@ class PreferencesManager(private val context: Context) {
         // Playback, Audio & Lyrics
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         val OUTPUT_PRECISION_32BIT = booleanPreferencesKey("output_precision_32bit")
+        val BIT_PERFECT_USB_DAC = booleanPreferencesKey("bit_perfect_usb_dac")
         val DEFAULT_SPEED = floatPreferencesKey("default_speed")
         val CROSSFADE = stringPreferencesKey("crossfade")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
@@ -126,7 +131,7 @@ class PreferencesManager(private val context: Context) {
         val FOLDER_WHITELIST_MODE = booleanPreferencesKey("folder_whitelist_mode")
         val PINNED_STUDIO_TOOLS = stringPreferencesKey("pinned_studio_tools")
 
-        // 10-Band Equalizer & Audio Effects
+        // 15-Band Equalizer, AutoEq & Audio Remix DSP
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BAND_LEVELS = stringPreferencesKey("eq_band_levels")
@@ -135,6 +140,9 @@ class PreferencesManager(private val context: Context) {
         val EQ_VIRT_ENABLED = booleanPreferencesKey("eq_virt_enabled")
         val EQ_VIRT_STRENGTH = intPreferencesKey("eq_virt_strength")
         val EQ_BALANCE = floatPreferencesKey("eq_balance")
+        val EQ_REVERB_WET_PERCENT = intPreferencesKey("eq_reverb_wet_percent")
+        val AUTO_EQ_PROFILE_NAME = stringPreferencesKey("auto_eq_profile_name")
+        val AUDIO_REMIX_PRESET = stringPreferencesKey("audio_remix_preset")
 
         // Auto Update & Download Sheet Prefs
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
@@ -183,9 +191,12 @@ class PreferencesManager(private val context: Context) {
 
     val settings: Flow<OneCraftSettings> = context.oneCraftDataStore.data.map { prefs ->
         OneCraftSettings(
-            themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.LIGHT),
+            themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.SYSTEM),
             pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: true,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            useCoverArtAccent = prefs[Keys.USE_COVER_ART_ACCENT] ?: true,
+            customAccentColorArgb = prefs[Keys.CUSTOM_ACCENT_COLOR_ARGB] ?: 0L,
+            playerLayout = parseEnum(prefs[Keys.PLAYER_LAYOUT], PlayerLayoutPref.ARTWORK),
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
             fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: true,
             playerBlurBackground = prefs[Keys.PLAYER_BLUR_BG] ?: true,
@@ -208,6 +219,7 @@ class PreferencesManager(private val context: Context) {
 
             audioQuality = parseEnum(prefs[Keys.AUDIO_QUALITY], AudioQualityPref.STUDIO),
             outputPrecision32Bit = prefs[Keys.OUTPUT_PRECISION_32BIT] ?: false,
+            bitPerfectUsbDac = prefs[Keys.BIT_PERFECT_USB_DAC] ?: false,
             defaultSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
             crossfade = parseEnum(prefs[Keys.CROSSFADE], CrossfadePref.OFF),
             skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
@@ -284,6 +296,9 @@ class PreferencesManager(private val context: Context) {
             eqVirtualizerEnabled = prefs[Keys.EQ_VIRT_ENABLED] ?: false,
             eqVirtualizerStrength = (prefs[Keys.EQ_VIRT_STRENGTH] ?: 0).coerceIn(0, 1000),
             eqBalance = (prefs[Keys.EQ_BALANCE] ?: 0f).coerceIn(-1f, 1f),
+            eqReverbWetPercent = (prefs[Keys.EQ_REVERB_WET_PERCENT] ?: 0).coerceIn(0, 100),
+            autoEqProfileName = prefs[Keys.AUTO_EQ_PROFILE_NAME].orEmpty(),
+            audioRemixPreset = parseEnum(prefs[Keys.AUDIO_REMIX_PRESET], com.tanmaydatta.onecraft.playback.AudioRemixPreset.NONE),
 
             autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
             updateChannel = parseEnum(prefs[Keys.UPDATE_CHANNEL], UpdateChannelPref.STABLE),
@@ -324,10 +339,13 @@ class PreferencesManager(private val context: Context) {
         )
     }
 
-    // Appearance
+    // Appearance & OpenTune Player Layouts
     suspend fun setThemeMode(mode: ThemeModePref) = edit { it[Keys.THEME_MODE] = mode.name }
     suspend fun setPureBlackAmoled(v: Boolean) = edit { it[Keys.PURE_BLACK_AMOLED] = v }
     suspend fun setDynamicColor(v: Boolean) = edit { it[Keys.DYNAMIC_COLOR] = v }
+    suspend fun setUseCoverArtAccent(v: Boolean) = edit { it[Keys.USE_COVER_ART_ACCENT] = v }
+    suspend fun setCustomAccentColorArgb(argb: Long) = edit { it[Keys.CUSTOM_ACCENT_COLOR_ARGB] = argb }
+    suspend fun setPlayerLayout(layout: PlayerLayoutPref) = edit { it[Keys.PLAYER_LAYOUT] = layout.name }
     suspend fun setShowMiniProgressBar(v: Boolean) = edit { it[Keys.SHOW_MINI_PROGRESS] = v }
     suspend fun setFullBleedPlayer(v: Boolean) = edit { it[Keys.FULL_BLEED_PLAYER] = v }
     suspend fun setPlayerBlurBackground(v: Boolean) = edit { it[Keys.PLAYER_BLUR_BG] = v }
@@ -358,6 +376,7 @@ class PreferencesManager(private val context: Context) {
     // Playback, Audio & Lyrics
     suspend fun setAudioQuality(v: AudioQualityPref) = edit { it[Keys.AUDIO_QUALITY] = v.name }
     suspend fun setOutputPrecision32Bit(v: Boolean) = edit { it[Keys.OUTPUT_PRECISION_32BIT] = v }
+    suspend fun setBitPerfectUsbDac(v: Boolean) = edit { it[Keys.BIT_PERFECT_USB_DAC] = v }
     suspend fun setDefaultSpeed(v: Float) = edit { it[Keys.DEFAULT_SPEED] = v }
     suspend fun setCrossfade(v: CrossfadePref) = edit { it[Keys.CROSSFADE] = v.name }
     suspend fun setSkipSilence(v: Boolean) = edit { it[Keys.SKIP_SILENCE] = v }
@@ -420,7 +439,7 @@ class PreferencesManager(private val context: Context) {
         it[Keys.PINNED_STUDIO_TOOLS] = toolIds.distinct().joinToString(",")
     }
 
-    // 10-Band Equalizer & Audio Effects
+    // 15-Band Equalizer, AutoEq & Audio Remix DSP
     suspend fun saveEqualizerState(state: com.tanmaydatta.onecraft.playback.EqualizerState) = edit { prefs ->
         prefs[Keys.EQ_ENABLED] = state.enabled
         prefs[Keys.EQ_PRESET] = state.preset.name
@@ -429,6 +448,12 @@ class PreferencesManager(private val context: Context) {
         prefs[Keys.EQ_BASS_STRENGTH] = state.bassBoostStrength.coerceIn(0, 1000)
         prefs[Keys.EQ_VIRT_ENABLED] = state.virtualizerEnabled
         prefs[Keys.EQ_VIRT_STRENGTH] = state.virtualizerStrength.coerceIn(0, 1000)
+        prefs[Keys.EQ_REVERB_WET_PERCENT] = state.reverbWetPercent.coerceIn(0, 100)
+        prefs[Keys.AUTO_EQ_PROFILE_NAME] = state.autoEqProfileName
+    }
+
+    suspend fun setAudioRemixPreset(preset: com.tanmaydatta.onecraft.playback.AudioRemixPreset) = edit {
+        it[Keys.AUDIO_REMIX_PRESET] = preset.name
     }
 
     // Auto Update & Downloader Sheet Prefs

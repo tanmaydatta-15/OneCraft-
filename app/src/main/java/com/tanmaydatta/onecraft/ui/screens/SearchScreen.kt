@@ -68,10 +68,12 @@ import coil.compose.SubcomposeAsyncImage
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.data.model.MediaTrack
-import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
-import com.tanmaydatta.onecraft.ui.components.OneCraftBrandBadge
-import com.tanmaydatta.onecraft.ui.components.groupedTrackItems
-import com.tanmaydatta.onecraft.ui.components.rememberSizedImageRequest
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.tanmaydatta.onecraft.ui.component.OneCraftBrandBadge
+import com.tanmaydatta.onecraft.ui.component.OneCraftGlassIconPill
+import com.tanmaydatta.onecraft.ui.component.OneCraftGradientTile
+import com.tanmaydatta.onecraft.ui.component.groupedTrackItems
+import com.tanmaydatta.onecraft.ui.component.rememberSizedImageRequest
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.glassSurfaceColor
 import java.io.File
@@ -262,13 +264,13 @@ fun SearchScreen(
                     }
                     if (searchQuery.isNotEmpty()) {
                         IconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.size(36.dp)
+                            onClick = { onSearchQueryChange("") }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Clear",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -612,7 +614,7 @@ private fun SearchWikipediaKnowledgeBanner(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         ) {
-                            val req = rememberSizedImageRequest(data = posterModel, sizePx = 280)
+                            val req = rememberSizedImageRequest(data = posterModel, targetSizeDp = 88.dp)
                             SubcomposeAsyncImage(
                                 model = req,
                                 contentDescription = entry.matchedTitle,
@@ -678,6 +680,7 @@ private fun SearchWikipediaKnowledgeBanner(
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .height(34.dp)
                             .testTag("search_wikipedia_open_btn")
                     ) {

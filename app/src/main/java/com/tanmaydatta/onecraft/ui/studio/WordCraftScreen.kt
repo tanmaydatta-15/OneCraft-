@@ -103,7 +103,7 @@ import com.tanmaydatta.onecraft.docs.RichDocDocument
 import com.tanmaydatta.onecraft.docs.RichDocSpan
 import com.tanmaydatta.onecraft.docs.RichSpanStyle
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
-import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

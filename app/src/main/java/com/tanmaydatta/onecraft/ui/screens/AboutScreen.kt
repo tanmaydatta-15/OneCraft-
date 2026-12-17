@@ -109,9 +109,11 @@ private enum class AboutModalType(val title: String, val body: String) {
     LICENSES(
         title = "Open Source Licences & Acknowledgements",
         body = "OneCraft is licensed under the GNU General Public License v3.0 (GPL-3.0) and acknowledges these remarkable open-source projects:\n\n" +
+            "• OpenTune (justshivv/Opentune, GPL-3.0) — Jetpack Compose Material 3 UI architecture, 7-layout Now Playing player, spring bottom sheets, cover-art color extraction & wavy MiniPlayer\n" +
+            "• Outfit Font Family (Google Fonts / Rodrigo Fuenzalida, SIL OFL 1.1) — Geometric sans-serif display & UI typography\n" +
             "• ArtCraft (artcraft-dev, GPL-3.0) — Unified offline-first creative studio & office workbench inspiration\n" +
             "• Artefact (Chethan616/Artefact, GPL-3.0) — Liquid Glass surfaces, spring-physics studio dock & tactile motion architecture\n" +
-            "• BitChord (kushagrasinghx/BitChord, GPL-3.0) — Floating glass pill navigation, 13×9 Dynamic Tone Pad equalizer & lyrics inspiration (including upstream lyrics motion credit to binimum)\n" +
+            "• BitChord (kushagrasinghx/BitChord, GPL-3.0) — 13×9 Dynamic Tone Pad equalizer & lyrics inspiration (including upstream lyrics motion credit to binimum)\n" +
             "• Seal (JunkFood02/Seal, GPL-3.0) & YTDLnis (deniscerri/ytdlnis, GPL-3.0) — Granular format selector, yt-dlp updater dialog & download workflow inspiration\n" +
             "• OuterTune / Metrolist (GPL-3.0) — Audio queue management & multi-source lyrics concepts\n" +
             "• NextPlayer (anilbeesetti/nextplayer, GPL-3.0) & Media3 NextLib — Video player gesture controls & dav1d software decoding diagnostics\n" +
@@ -167,7 +169,7 @@ fun AboutScreen(
                 .navigationBarsPadding()
         ) {
             // Unified BitChord Sub-Screen Header (38dp `<` button + 32sp ExtraBold title)
-            com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader(
+            com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader(
                 title = "About",
                 onBack = onBack,
                 backTestTag = "about_back_btn"

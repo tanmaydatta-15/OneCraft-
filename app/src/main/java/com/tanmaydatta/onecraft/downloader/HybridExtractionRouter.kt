@@ -166,6 +166,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
     private val legacyResolver = MediaUrlResolver()
 
     private val cancelledTasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pausedTasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     suspend fun initializeEngines() = withContext(Dispatchers.IO) {
         coroutineScope {
@@ -176,7 +177,24 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         }
     }
 
+    fun isPaused(taskId: String): Boolean = pausedTasks.contains(taskId)
+
+    private fun isHalted(taskId: String): Boolean =
+        cancelledTasks.contains(taskId) || pausedTasks.contains(taskId)
+
+    fun pause(taskId: String) {
+        pausedTasks.add(taskId)
+        ytDlpEngine.cancel(taskId)
+        ytDlpEngine.cancel("${taskId}_mux")
+        ytDlpEngine.cancel("${taskId}_aud")
+        ytDlpEngine.cancel("${taskId}_r2")
+        ytDlpEngine.cancel("${taskId}_r2_mux")
+        ytDlpEngine.cancel("${taskId}_r2_aud")
+        FfmpegKitEngine.cancelTask(taskId)
+    }
+
     fun cancel(taskId: String) {
+        pausedTasks.remove(taskId)
         cancelledTasks.add(taskId)
         ytDlpEngine.cancel(taskId)
         ytDlpEngine.cancel("${taskId}_mux")
@@ -193,6 +211,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         onProgress: (TransferProgress) -> Unit
     ): Result<HybridDownloadOutput> = withContext(Dispatchers.IO) {
         cancelledTasks.remove(req.taskId)
+        pausedTasks.remove(req.taskId)
         if (!req.workDir.exists()) req.workDir.mkdirs()
 
         // Resolve AUTO codec using hardware capability inspector
@@ -222,8 +241,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             if (fastRes.isSuccess) return@withContext fastRes
         }
 
-        if (cancelledTasks.contains(req.taskId)) {
-            return@withContext Result.failure(IllegalStateException("Cancelled"))
+        if (isHalted(req.taskId)) {
+            val reason = if (pausedTasks.contains(req.taskId)) "Paused" else "Cancelled"
+            return@withContext Result.failure(IllegalStateException(reason))
         }
 
         // Route 2A (Accelerated Universal): extract direct CDN URLs via yt-dlp, then fetch with 8x parallel Range workers + FFmpegKit muxing
@@ -231,8 +251,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         if (req.customCommandFlags.isNullOrBlank()) {
             val accelYtRes = executeYtDlpAcceleratedPath(req, effectiveCodec, effectiveContainer, onProgress)
             if (accelYtRes.isSuccess) return@withContext accelYtRes
-            if (cancelledTasks.contains(req.taskId)) {
-                return@withContext Result.failure(IllegalStateException("Cancelled"))
+            if (isHalted(req.taskId)) {
+                val reason = if (pausedTasks.contains(req.taskId)) "Paused" else "Cancelled"
+                return@withContext Result.failure(IllegalStateException(reason))
             }
         }
 
@@ -406,8 +427,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             )
         }
 
-        if (cancelledTasks.contains(req.taskId)) {
-            return@withContext Result.failure(IllegalStateException("Cancelled"))
+        if (isHalted(req.taskId)) {
+            val reason = if (pausedTasks.contains(req.taskId)) "Paused" else "Cancelled"
+            return@withContext Result.failure(IllegalStateException(reason))
         }
 
         // Route 3 Fallback: Pure-Kotlin resolver + parallel Range downloader + FFmpegKit mux
@@ -971,7 +993,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         if (probe != null && probe.supportsRanges && probe.totalBytes >= MIN_PARALLEL_BYTES) {
             val multiRes = downloadParallelRanges(taskId, url, headers, destFile, probe.totalBytes, onProgress)
             if (multiRes.isSuccess) return@withContext multiRes
-            if (cancelledTasks.contains(taskId)) return@withContext multiRes
+            if (isHalted(taskId)) return@withContext multiRes
             runCatching { destFile.delete() }
         }
         downloadFileSingleStream(taskId, url, headers, destFile, onProgress)
@@ -1012,26 +1034,52 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         onProgress: (TransferProgress) -> Unit
     ): Result<File> = runCatching {
         val chunks = planParallelChunks(totalBytes)
-        val queue = ConcurrentLinkedQueue(chunks)
-        val downloadedBytes = AtomicLong(0L)
+        val checkpointFile = File(destFile.parentFile, "${destFile.name}.chunks")
+        val completedStarts = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        if (destFile.exists() && destFile.length() == totalBytes && checkpointFile.exists()) {
+            runCatching {
+                checkpointFile.readLines().forEach { line ->
+                    line.trim().toLongOrNull()?.let { completedStarts.add(it) }
+                }
+            }
+        } else {
+            runCatching { checkpointFile.delete() }
+        }
+        val remainingChunks = chunks.filter { it.first !in completedStarts }
+        val preDownloaded = chunks.filter { it.first in completedStarts }.sumOf { it.last - it.first + 1L }
+
+        val queue = ConcurrentLinkedQueue(remainingChunks)
+        val downloadedBytes = AtomicLong(preDownloaded)
         val startTimeMs = System.currentTimeMillis()
         val lastReportMs = AtomicLong(startTimeMs)
         val failedFlag = AtomicBoolean(false)
+
+        if (preDownloaded > 0L) {
+            onProgress(
+                TransferProgress(
+                    fraction = (preDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.99f),
+                    speedLabel = "Resuming",
+                    etaLabel = null,
+                    downloadedBytes = preDownloaded,
+                    totalBytes = totalBytes
+                )
+            )
+        }
 
         RandomAccessFile(destFile, "rw").use { raf ->
             raf.setLength(totalBytes)
             val channel = raf.channel
 
             coroutineScope {
-                val workerCount = minOf(PARALLEL_CONNECTIONS, chunks.size)
+                val workerCount = minOf(PARALLEL_CONNECTIONS, remainingChunks.size.coerceAtLeast(1))
                 val jobs = (0 until workerCount).map {
                     async(Dispatchers.IO) {
                         val buf = ByteArray(STREAM_BUFFER_BYTES)
-                        while (!failedFlag.get() && !cancelledTasks.contains(taskId)) {
+                        while (!failedFlag.get() && !isHalted(taskId)) {
                             val range = queue.poll() ?: break
                             var attempt = 0
                             var chunkOk = false
-                            while (attempt < 3 && !chunkOk && !failedFlag.get() && !cancelledTasks.contains(taskId)) {
+                            while (attempt < 3 && !chunkOk && !failedFlag.get() && !isHalted(taskId)) {
                                 attempt++
                                 try {
                                     val reqBuilder = Request.Builder()
@@ -1046,8 +1094,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                                         var pos = range.first
                                         body.byteStream().use { input ->
                                             while (true) {
-                                                if (cancelledTasks.contains(taskId) || failedFlag.get()) {
-                                                    error("Cancelled")
+                                                if (isHalted(taskId) || failedFlag.get()) {
+                                                    error(if (pausedTasks.contains(taskId)) "Paused" else "Cancelled")
                                                 }
                                                 val read = input.read(buf)
                                                 if (read <= 0) break
@@ -1060,20 +1108,24 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                                                 val prev = lastReportMs.get()
                                                 if (now - prev >= 180L && lastReportMs.compareAndSet(prev, now)) {
                                                     val elapsedSec = ((now - startTimeMs) / 1000.0).coerceAtLeast(0.1)
-                                                    val bps = done / elapsedSec
+                                                    val bps = (done - preDownloaded).coerceAtLeast(0L) / elapsedSec
                                                     val speedStr = formatSpeed(bps)
                                                     val etaStr = if (totalBytes > done && bps > 100.0) {
                                                         YtDlpEngine.formatEtaSeconds(((totalBytes - done) / bps).toLong())
                                                     } else null
                                                     val frac = (done.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.99f)
-                                                    onProgress(TransferProgress(frac, speedStr, etaStr))
+                                                    onProgress(TransferProgress(frac, speedStr, etaStr, done, totalBytes))
                                                 }
                                             }
                                         }
                                     }
+                                    completedStarts.add(range.first)
+                                    synchronized(checkpointFile) {
+                                        runCatching { checkpointFile.appendText("${range.first}\n") }
+                                    }
                                     chunkOk = true
                                 } catch (e: Throwable) {
-                                    if (attempt >= 3 || cancelledTasks.contains(taskId)) {
+                                    if (attempt >= 3 || isHalted(taskId)) {
                                         failedFlag.set(true)
                                         throw e
                                     }
@@ -1086,14 +1138,18 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             }
         }
 
+        if (pausedTasks.contains(taskId)) {
+            error("Paused")
+        }
         if (cancelledTasks.contains(taskId)) {
-            runCatching { destFile.delete() }
+            runCatching { destFile.delete(); checkpointFile.delete() }
             error("Cancelled")
         }
         if (!destFile.exists() || destFile.length() < totalBytes * 0.98) {
             error("Incomplete parallel download")
         }
-        onProgress(TransferProgress(1f))
+        runCatching { checkpointFile.delete() }
+        onProgress(TransferProgress(1f, downloadedBytes = totalBytes, totalBytes = totalBytes))
         destFile
     }
 
@@ -1105,10 +1161,19 @@ class HybridExtractionRouter private constructor(private val context: Context) {
         onProgress: (TransferProgress) -> Unit
     ): Result<File> {
         return runCatching {
+            val existingBytes = if (destFile.exists() && destFile.length() > 0L) destFile.length() else 0L
             val reqBuilder = Request.Builder().url(url)
             headers.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
+            if (existingBytes > 0L) {
+                reqBuilder.header("Range", "bytes=$existingBytes-")
+            }
             streamClient.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) {
+                val isResumed206 = resp.code == 206 && existingBytes > 0L
+                if (!resp.isSuccessful && resp.code != 206) {
+                    if (resp.code == 416 && existingBytes > 0L) {
+                        onProgress(TransferProgress(1f, downloadedBytes = existingBytes, totalBytes = existingBytes))
+                        return@runCatching destFile
+                    }
                     error("Stream server returned HTTP ${resp.code}")
                 }
                 val cType = resp.header("Content-Type").orEmpty().lowercase()
@@ -1116,16 +1181,20 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     error("Stream URL returned HTML instead of media")
                 }
                 val body = resp.body ?: error("Empty stream response")
-                val total = body.contentLength()
+                val baseOffset = if (isResumed206) existingBytes else 0L
+                val remainingLen = body.contentLength()
+                val total = if (remainingLen > 0L) baseOffset + remainingLen else -1L
                 val buf = ByteArray(STREAM_BUFFER_BYTES)
-                var downloaded = 0L
+                var downloaded = baseOffset
                 val startTimeMs = System.currentTimeMillis()
                 var lastReportMs = startTimeMs
 
                 body.byteStream().use { input ->
-                    FileOutputStream(destFile).use { output ->
+                    FileOutputStream(destFile, isResumed206).use { output ->
                         while (true) {
-                            if (cancelledTasks.contains(taskId)) error("Cancelled")
+                            if (isHalted(taskId)) {
+                                error(if (pausedTasks.contains(taskId)) "Paused" else "Cancelled")
+                            }
                             val read = input.read(buf)
                             if (read <= 0) break
                             output.write(buf, 0, read)
@@ -1134,13 +1203,13 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                             if (now - lastReportMs >= 220L) {
                                 lastReportMs = now
                                 val elapsedSec = ((now - startTimeMs) / 1000.0).coerceAtLeast(0.1)
-                                val bytesPerSec = downloaded / elapsedSec
+                                val bytesPerSec = (downloaded - baseOffset).coerceAtLeast(0L) / elapsedSec
                                 val speedStr = formatSpeed(bytesPerSec)
                                 val etaStr = if (total > downloaded && bytesPerSec > 100.0) {
                                     YtDlpEngine.formatEtaSeconds(((total - downloaded) / bytesPerSec).toLong())
                                 } else null
                                 val frac = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 0.99f) else 0.45f
-                                onProgress(TransferProgress(frac, speedStr, etaStr))
+                                onProgress(TransferProgress(frac, speedStr, etaStr, downloaded, total.coerceAtLeast(0L)))
                             }
                         }
                     }
@@ -1149,7 +1218,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
             if (!destFile.exists() || destFile.length() <= 0L) {
                 error("Downloaded stream file was empty")
             }
-            onProgress(TransferProgress(1f))
+            val finalSize = destFile.length()
+            onProgress(TransferProgress(1f, downloadedBytes = finalSize, totalBytes = finalSize))
             destFile
         }
     }

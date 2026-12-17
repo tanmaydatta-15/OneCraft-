@@ -63,12 +63,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.tanmaydatta.onecraft.ui.glass.GlassFeel
-import com.tanmaydatta.onecraft.ui.glass.OneCraftGlassMotion
-import com.tanmaydatta.onecraft.ui.glass.LocalOneCraftHaptics
-import com.tanmaydatta.onecraft.ui.glass.glassPressScale
-import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
-import com.tanmaydatta.onecraft.ui.theme.OneCraftGreenDark
+import com.tanmaydatta.onecraft.ui.theme.GlassFeel
+import com.tanmaydatta.onecraft.ui.theme.OpenTuneMotion
+import com.tanmaydatta.onecraft.ui.theme.LocalOneCraftHaptics
+import com.tanmaydatta.onecraft.ui.theme.glassPressScale
+import com.tanmaydatta.onecraft.ui.theme.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.theme.isLightScheme
 import kotlinx.coroutines.delay
 
@@ -197,7 +196,7 @@ fun ExpandableStudioQuickDock(
 
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 45f else 0f,
-        animationSpec = OneCraftGlassMotion.floatSpring(),
+        animationSpec = OpenTuneMotion.floatSpring(),
         label = "studio_dock_fab_rotation"
     )
 
@@ -243,13 +242,13 @@ fun ExpandableStudioQuickDock(
                     visible = expanded,
                     enter = fadeIn() +
                         slideInVertically(
-                            animationSpec = OneCraftGlassMotion.offsetSpring(
+                            animationSpec = OpenTuneMotion.offsetSpring(
                                 stiffnessMultiplier = (1.15f - reverseOrder * 0.08f).coerceAtLeast(0.75f)
                             ),
                             initialOffsetY = { (it * (reverseOrder + 1) * 0.45f).toInt() }
                         ) +
                         scaleIn(
-                            animationSpec = OneCraftGlassMotion.floatSpring(),
+                            animationSpec = OpenTuneMotion.floatSpring(),
                             initialScale = 0.82f
                         ),
                     exit = fadeOut() +
@@ -273,7 +272,7 @@ fun ExpandableStudioQuickDock(
             // Customize Dock mini-pill when expanded
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn() + scaleIn(animationSpec = OneCraftGlassMotion.floatSpring(), initialScale = 0.85f),
+                enter = fadeIn() + scaleIn(animationSpec = OpenTuneMotion.floatSpring(), initialScale = 0.85f),
                 exit = fadeOut() + scaleOut(targetScale = 0.85f)
             ) {
                 Box(
@@ -299,7 +298,7 @@ fun ExpandableStudioQuickDock(
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Customize dock",
-                            tint = OneCraftGreenDark,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -320,7 +319,7 @@ fun ExpandableStudioQuickDock(
                     .oneCraftGlassSurface(
                         shape = RoundedCornerShape(20.dp),
                         elevated = true,
-                        backdropTint = if (expanded) Color(0xFF1C1C1E) else OneCraftGreenDark.copy(alpha = 0.22f),
+                        backdropTint = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                         shadowElevation = 12.dp
                     )
                     .clickable {
@@ -340,7 +339,7 @@ fun ExpandableStudioQuickDock(
                             if (expanded) {
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                             } else {
-                                OneCraftGreenDark
+                                MaterialTheme.colorScheme.primary
                             }
                         ),
                     contentAlignment = Alignment.Center
@@ -348,7 +347,7 @@ fun ExpandableStudioQuickDock(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = if (expanded) "Close Studio Quick Dock" else "Open Studio Quick Dock",
-                        tint = if (expanded) MaterialTheme.colorScheme.onSurface else Color.Black,
+                        tint = if (expanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .size(24.dp)
                             .graphicsLayer { rotationZ = rotation }

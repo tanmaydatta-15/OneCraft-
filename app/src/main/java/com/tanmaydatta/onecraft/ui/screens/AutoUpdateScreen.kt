@@ -68,7 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.data.local.UpdateChannelPref
-import com.tanmaydatta.onecraft.ui.components.formatBytes
+import com.tanmaydatta.onecraft.ui.component.formatBytes
 import com.tanmaydatta.onecraft.updater.AppReleaseInfo
 
 @Composable
@@ -121,7 +121,7 @@ fun AutoUpdateScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             // Unified BitChord Sub-Screen Header (38dp `<` button + 32sp ExtraBold title)
-            com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader(
+            com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader(
                 title = "Auto update",
                 onBack = onBack,
                 backTestTag = "auto_update_back_btn",
@@ -176,7 +176,7 @@ fun AutoUpdateScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    com.tanmaydatta.onecraft.ui.components.OneCraftSwitch(
+                    com.tanmaydatta.onecraft.ui.component.OneCraftSwitch(
                         checked = autoUpdateEnabled,
                         onCheckedChange = onToggleAutoUpdate,
                         modifier = Modifier.testTag("auto_update_switch")

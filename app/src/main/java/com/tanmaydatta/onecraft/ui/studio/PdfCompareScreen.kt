@@ -46,6 +46,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -153,7 +154,7 @@ fun PdfCompareScreen(
                         IconButton(onClick = onBack, modifier = Modifier.testTag("pdf_compare_back")) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFF111827))
                         }
-                        Icon(Icons.Rounded.Compare, contentDescription = null, tint = Color(0xFFF25C3B), modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Compare, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Compare Two PDFs", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF111827))
@@ -205,8 +206,8 @@ fun PdfCompareScreen(
                                 onClick = { viewMode = mode },
                                 label = { Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFFF25C3B),
-                                    selectedLabelColor = Color.White
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("pdf_compare_mode_${mode.name.lowercase()}")
                             )
@@ -277,7 +278,7 @@ fun PdfCompareScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, tint = Color(0xFFF25C3B), modifier = Modifier.size(56.dp))
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
                         Text("Select Two Local PDFs to Compare", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF111827))
                         Text(
                             "Inspect page-by-page differences visually with a coral-red pixel heatmap or line-by-line text additions & deletions.",
@@ -289,10 +290,13 @@ fun PdfCompareScreen(
                                 if (uriA == null) pickerA.launch(arrayOf("application/pdf"))
                                 else pickerB.launch(arrayOf("application/pdf"))
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF25C3B)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier.testTag("pdf_compare_primary_pick")
                         ) {
-                            Text(if (uriA == null) "Pick PDF A" else "Pick PDF B", color = Color.White)
+                            Text(if (uriA == null) "Pick PDF A" else "Pick PDF B")
                         }
                     }
                 }
@@ -302,7 +306,7 @@ fun PdfCompareScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(color = Color(0xFFF25C3B))
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Text("Comparing Page ${pageIndex + 1} offline…", fontSize = 13.sp, color = Color(0xFF4B5563))
                     }
                 }

@@ -1,3 +1,9 @@
+/*
+ * OneCraft — OpenTune Downloader & Media Converter Sheets
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Refactored to OpenTune spring ModalBottomSheet & M3 styling.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.ui.sheets
 
 import android.net.Uri
@@ -7,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -27,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Hd
@@ -35,14 +39,11 @@ import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -56,10 +57,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -71,7 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -81,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,20 +95,18 @@ import com.tanmaydatta.onecraft.data.local.AudioFormatPref
 import com.tanmaydatta.onecraft.data.local.DownloadAudioQualityPref
 import com.tanmaydatta.onecraft.data.local.DownloadModePref
 import com.tanmaydatta.onecraft.data.local.PreferredVideoFormatPref
+import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
 import com.tanmaydatta.onecraft.data.local.VideoContainerPref
 import com.tanmaydatta.onecraft.data.local.VideoQualityLimitPref
-import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
 import com.tanmaydatta.onecraft.data.model.AudioTargetFormat
 import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
-import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
-import com.tanmaydatta.onecraft.data.model.PlaylistUi
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.diagnostics.DeviceCapabilityInspector
-import com.tanmaydatta.onecraft.ui.OneCraftTopSheetType
-import com.tanmaydatta.onecraft.ui.components.formatBytes
-import com.tanmaydatta.onecraft.ui.components.formatDuration
-import com.tanmaydatta.onecraft.ui.components.groupedCardShape
+import com.tanmaydatta.onecraft.ui.component.OpenTuneModalSheet
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.component.formatDuration
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class DownloadConfigureType(val label: String) {
@@ -168,7 +166,7 @@ fun MediaDownloaderSheet(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
     val av1SoftwareOnly = remember(context) { DeviceCapabilityInspector.isAv1SoftwareOnly(context) }
 
     var urlText by remember(initialUrl) { mutableStateOf(initialUrl) }
@@ -183,39 +181,19 @@ fun MediaDownloaderSheet(
         )
     }
     var formatSelection by remember { mutableStateOf(DownloadFormatSelection.AUTO) }
-    var preferredVideoFormat by remember(defaultPreferredVideoFormat) {
-        mutableStateOf(defaultPreferredVideoFormat)
-    }
-    var preferredCodec by remember(defaultPreferredCodec) {
-        mutableStateOf(defaultPreferredCodec)
-    }
-    var videoContainer by remember(defaultVideoContainer) {
-        mutableStateOf(defaultVideoContainer)
-    }
-    var videoQualityLimit by remember(defaultVideoQualityLimit) {
-        mutableStateOf(defaultVideoQualityLimit)
-    }
-    var audioFormat by remember(defaultAudioFormat) {
-        mutableStateOf(defaultAudioFormat)
-    }
-    var audioQuality by remember(defaultAudioQuality) {
-        mutableStateOf(defaultAudioQuality)
-    }
-    var mp3Bitrate by remember(defaultMp3Bitrate) {
-        mutableStateOf(defaultMp3Bitrate)
-    }
+    var preferredVideoFormat by remember(defaultPreferredVideoFormat) { mutableStateOf(defaultPreferredVideoFormat) }
+    var preferredCodec by remember(defaultPreferredCodec) { mutableStateOf(defaultPreferredCodec) }
+    var videoContainer by remember(defaultVideoContainer) { mutableStateOf(defaultVideoContainer) }
+    var videoQualityLimit by remember(defaultVideoQualityLimit) { mutableStateOf(defaultVideoQualityLimit) }
+    var audioFormat by remember(defaultAudioFormat) { mutableStateOf(defaultAudioFormat) }
+    var audioQuality by remember(defaultAudioQuality) { mutableStateOf(defaultAudioQuality) }
+    var mp3Bitrate by remember(defaultMp3Bitrate) { mutableStateOf(defaultMp3Bitrate) }
     var convertAudio by remember(defaultConvertAudio) { mutableStateOf(defaultConvertAudio) }
     var customPreset by remember(defaultPreset) { mutableStateOf(defaultPreset) }
 
-    var downloadPlaylist by remember(defaultMode) {
-        mutableStateOf(defaultMode == DownloadModePref.BATCH)
-    }
-    var downloadSubtitles by remember(defaultEmbedSubtitles) {
-        mutableStateOf(defaultEmbedSubtitles)
-    }
-    var saveThumbnail by remember(defaultSaveThumbnail) {
-        mutableStateOf(defaultSaveThumbnail)
-    }
+    var downloadPlaylist by remember(defaultMode) { mutableStateOf(defaultMode == DownloadModePref.BATCH) }
+    var downloadSubtitles by remember(defaultEmbedSubtitles) { mutableStateOf(defaultEmbedSubtitles) }
+    var saveThumbnail by remember(defaultSaveThumbnail) { mutableStateOf(defaultSaveThumbnail) }
 
     var customCommandFlags by remember(
         videoQualityLimit,
@@ -289,11 +267,7 @@ fun MediaDownloaderSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -302,10 +276,7 @@ fun MediaDownloaderSheet(
                 .padding(bottom = 28.dp)
                 .testTag("downloader_bottom_sheet")
         ) {
-            // Centered Seal Header + Top-Right "?" Download Walkthrough button
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -313,39 +284,39 @@ fun MediaDownloaderSheet(
                     Icon(
                         imageVector = Icons.Rounded.DoneAll,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Configure before download",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = cs.onSurface
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Adjust this download",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                 }
                 IconButton(
                     onClick = onOpenHowToGuide,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .minimumInteractiveComponentSize()
                         .testTag("downloader_how_to_btn")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
                         contentDescription = "How to download guide",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = cs.primary
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Video Link Input Box (Seal-style)
             OutlinedTextField(
                 value = urlText,
                 onValueChange = { urlText = it },
@@ -362,10 +333,7 @@ fun MediaDownloaderSheet(
                 trailingIcon = {
                     if (urlText.isNotEmpty()) {
                         IconButton(onClick = { urlText = "" }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Cancel,
-                                contentDescription = "Clear link"
-                            )
+                            Icon(Icons.Outlined.Cancel, contentDescription = "Clear link")
                         }
                     } else {
                         IconButton(
@@ -375,10 +343,7 @@ fun MediaDownloaderSheet(
                                 }
                             }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentPaste,
-                                contentDescription = "Paste link"
-                            )
+                            Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link")
                         }
                     }
                 },
@@ -390,7 +355,6 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Quick In-App Browser & Inline Format/Rename Sheet Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -403,11 +367,7 @@ fun MediaDownloaderSheet(
                         .weight(1f)
                         .testTag("downloader_open_browser_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Web Browser",
@@ -425,11 +385,7 @@ fun MediaDownloaderSheet(
                         .weight(1f)
                         .testTag("downloader_inline_format_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Quick Format",
@@ -442,7 +398,6 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Seal-Grade Granular Format Selector / Spotify & Instagram Carousel Resolver Trigger
             OutlinedButton(
                 onClick = { onInspectFormats(urlText.trim()) },
                 enabled = urlText.isNotBlank(),
@@ -452,11 +407,7 @@ fun MediaDownloaderSheet(
                     .fillMaxWidth()
                     .testTag("downloader_inspect_formats_btn")
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Hd,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Outlined.Hd, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Inspect Formats, Subtitles, Clip, Spotify & IG Carousel",
@@ -468,16 +419,13 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Download type section (Segmented control: Audio | Video | Commands)
             Text(
                 text = "Download type",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 DownloadConfigureType.entries.forEachIndexed { index, type ->
                     val selected = downloadType == type
                     SegmentedButton(
@@ -490,11 +438,7 @@ fun MediaDownloaderSheet(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         icon = {
                             if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                             }
                         },
                         modifier = Modifier.testTag("dl_type_${type.name.lowercase()}")
@@ -511,7 +455,6 @@ fun MediaDownloaderSheet(
                 }
             }
 
-            // Commands custom flags field when Commands is chosen
             AnimatedVisibility(visible = downloadType == DownloadConfigureType.COMMANDS) {
                 Column {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -531,11 +474,10 @@ fun MediaDownloaderSheet(
             if (downloadType != DownloadConfigureType.COMMANDS) {
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Format selection (Auto | Custom)
                 Text(
                     text = "Format selection",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = cs.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -544,13 +486,7 @@ fun MediaDownloaderSheet(
                         onClick = { formatSelection = DownloadFormatSelection.AUTO },
                         label = { Text("Auto") },
                         leadingIcon = if (formatSelection == DownloadFormatSelection.AUTO) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         shape = CircleShape,
                         modifier = Modifier.testTag("dl_format_auto")
@@ -568,13 +504,7 @@ fun MediaDownloaderSheet(
                         },
                         label = { Text("Custom") },
                         leadingIcon = if (formatSelection == DownloadFormatSelection.CUSTOM) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         shape = CircleShape,
                         modifier = Modifier.testTag("dl_format_custom")
@@ -604,19 +534,18 @@ fun MediaDownloaderSheet(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Format preference card (wrapping FlowRow prevents right-edge clipping)
                 Text(
                     text = "Format preference",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = cs.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                    color = cs.surfaceContainer,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
                 ) {
                     FlowRow(
                         modifier = Modifier
@@ -679,14 +608,14 @@ fun MediaDownloaderSheet(
                     Text(
                         text = "Container & Video Codec",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -728,23 +657,21 @@ fun MediaDownloaderSheet(
                     val showAv1Warning = av1SoftwareOnly &&
                         (preferredCodec == VideoCodecPreference.AV1 || resolvedPreset == DownloadFormatPreset.VIDEO_MKV_AV1)
                     AnimatedVisibility(visible = showAv1Warning) {
-                        Av1SoftwareWarningCard(
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
+                        Av1SoftwareWarningCard(modifier = Modifier.padding(top = 8.dp))
                     }
                 } else if (audioFormat == AudioFormatPref.MP3 || resolvedPreset == DownloadFormatPreset.AUDIO_MP3_STANDARD) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "MP3 Bitrate (libmp3lame)",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
                     ) {
                         FlowRow(
                             modifier = Modifier
@@ -768,19 +695,18 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Additional settings wrapped cleanly inside rounded container card (fixes Save thumbnail clipping)
             Text(
                 text = "Additional settings",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
             ) {
                 FlowRow(
                     modifier = Modifier
@@ -794,13 +720,7 @@ fun MediaDownloaderSheet(
                         onClick = { downloadPlaylist = !downloadPlaylist },
                         label = { Text("Download playlist", maxLines = 1) },
                         leadingIcon = if (downloadPlaylist) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("dl_chip_playlist")
@@ -810,13 +730,7 @@ fun MediaDownloaderSheet(
                         onClick = { downloadSubtitles = !downloadSubtitles },
                         label = { Text("Download subtitles", maxLines = 1) },
                         leadingIcon = if (downloadSubtitles) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("dl_chip_subtitles")
@@ -826,13 +740,7 @@ fun MediaDownloaderSheet(
                         onClick = { saveThumbnail = !saveThumbnail },
                         label = { Text("Save thumbnail", maxLines = 1) },
                         leadingIcon = if (saveThumbnail) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("dl_chip_thumbnail")
@@ -842,7 +750,6 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Bottom Cancel & Download action buttons (right-aligned pill buttons)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -854,11 +761,7 @@ fun MediaDownloaderSheet(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     modifier = Modifier.testTag("downloader_cancel_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Cancel,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(Icons.Outlined.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Cancel")
                 }
@@ -906,11 +809,7 @@ fun MediaDownloaderSheet(
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                     modifier = Modifier.testTag("downloader_start_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DownloadDone,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(Icons.Rounded.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Download")
                 }
@@ -956,7 +855,7 @@ fun MediaDownloaderSheet(
 
 @Composable
 private fun DownloadActionChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     selected: Boolean = false,
     onClick: () -> Unit,
@@ -967,11 +866,7 @@ private fun DownloadActionChip(
         onClick = onClick,
         label = { Text(label, maxLines = 1) },
         leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
         },
         shape = RoundedCornerShape(10.dp),
         border = FilterChipDefaults.filterChipBorder(
@@ -990,22 +885,16 @@ private fun PreferredVideoFormatDialog(
     onConfirm: (PreferredVideoFormatPref) -> Unit
 ) {
     var pending by remember(initialSelection) { mutableStateOf(initialSelection) }
+    val cs = MaterialTheme.colorScheme
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         icon = {
-            Icon(
-                imageVector = Icons.Outlined.VideoFile,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Icon(Icons.Outlined.VideoFile, contentDescription = null, tint = cs.onSurfaceVariant)
         },
         title = {
-            Text(
-                text = "Preferred video format",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Text("Preferred video format", style = MaterialTheme.typography.headlineSmall)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1018,36 +907,21 @@ private fun PreferredVideoFormatDialog(
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(
-                            selected = pending == option,
-                            onClick = { pending = option }
-                        )
+                        RadioButton(selected = pending == option, onClick = { pending = option })
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = option.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(text = option.label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                            Text(text = option.description, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pending) }) {
-                Text("Confirm")
-            }
+            TextButton(onClick = { onConfirm(pending) }) { Text("Confirm") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -1059,29 +933,23 @@ private fun VideoQualityDialog(
     onConfirm: (VideoQualityLimitPref) -> Unit
 ) {
     var pending by remember(initialQuality) { mutableStateOf(initialQuality) }
+    val cs = MaterialTheme.colorScheme
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         icon = {
-            Icon(
-                imageVector = Icons.Outlined.Hd,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Icon(Icons.Outlined.Hd, contentDescription = null, tint = cs.onSurfaceVariant)
         },
         title = {
-            Text(
-                text = "Video quality",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Text("Video quality", style = MaterialTheme.typography.headlineSmall)
         },
         text = {
             Column {
                 Text(
                     text = "Limit the video quality when multiple are present",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = cs.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(
@@ -1099,30 +967,19 @@ private fun VideoQualityDialog(
                                 .padding(vertical = 6.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(
-                                selected = pending == option,
-                                onClick = { pending = option }
-                            )
+                            RadioButton(selected = pending == option, onClick = { pending = option })
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Text(text = option.label, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pending) }) {
-                Text("Confirm")
-            }
+            TextButton(onClick = { onConfirm(pending) }) { Text("Confirm") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -1151,10 +1008,7 @@ private fun AudioFormatDialog(
             )
         },
         title = {
-            Text(
-                text = "Audio format",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Text("Audio format", style = MaterialTheme.typography.headlineSmall)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1167,15 +1021,8 @@ private fun AudioFormatDialog(
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Preferred audio format") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.AudioFile,
-                                contentDescription = null
-                            )
-                        },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = formatMenuExpanded)
-                        },
+                        leadingIcon = { Icon(Icons.Outlined.AudioFile, contentDescription = null) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = formatMenuExpanded) },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1206,15 +1053,8 @@ private fun AudioFormatDialog(
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Audio quality") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Hd,
-                                contentDescription = null
-                            )
-                        },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = qualityMenuExpanded)
-                        },
+                        leadingIcon = { Icon(Icons.Outlined.Hd, contentDescription = null) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = qualityMenuExpanded) },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1238,19 +1078,15 @@ private fun AudioFormatDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pendingFormat, pendingQuality) }) {
-                Text("Confirm")
-            }
+            TextButton(onClick = { onConfirm(pendingFormat, pendingQuality) }) { Text("Confirm") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhotoConverterSheet(
     defaultFormat: PhotoTargetFormat = PhotoTargetFormat.WEBP,
@@ -1260,6 +1096,7 @@ fun PhotoConverterSheet(
     onDismiss: () -> Unit,
     onStartConvert: (List<Uri>, PhotoTargetFormat, Int, Int, Boolean) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     var selectedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var format by remember(defaultFormat) { mutableStateOf(defaultFormat) }
     var quality by remember(defaultQuality) { mutableFloatStateOf(defaultQuality.toFloat()) }
@@ -1272,10 +1109,7 @@ fun PhotoConverterSheet(
         if (uris.isNotEmpty()) selectedUris = uris
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1291,7 +1125,7 @@ fun PhotoConverterSheet(
             Text(
                 text = "Batch resize, compress & convert between JPEG, PNG, and WebP",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -1357,22 +1191,14 @@ fun PhotoConverterSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text("Quality: ${quality.roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = quality,
-                onValueChange = { quality = it },
-                valueRange = 15f..100f
-            )
+            Slider(value = quality, onValueChange = { quality = it }, valueRange = 15f..100f)
 
             Text("Resolution Scale: ${scalePercent.roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = scalePercent,
-                onValueChange = { scalePercent = it },
-                valueRange = 25f..100f
-            )
+            Slider(value = scalePercent, onValueChange = { scalePercent = it }, valueRange = 25f..100f)
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1384,7 +1210,7 @@ fun PhotoConverterSheet(
                         Text(
                             "Smart storage guard avoids larger outputs",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = cs.onSurfaceVariant
                         )
                     }
                     Switch(checked = skipIfNotSmaller, onCheckedChange = { skipIfNotSmaller = it })
@@ -1414,7 +1240,7 @@ fun PhotoConverterSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoCompressorSheet(
     preselectedUri: Uri?,
@@ -1440,6 +1266,7 @@ fun VideoCompressorSheet(
     ) -> Unit
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val av1SoftwareOnly = remember(context) { DeviceCapabilityInspector.isAv1SoftwareOnly(context) }
 
     var selectedUri by remember(preselectedUri) { mutableStateOf(preselectedUri) }
@@ -1460,10 +1287,7 @@ fun VideoCompressorSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1479,7 +1303,7 @@ fun VideoCompressorSheet(
             Text(
                 text = preselectedTitle ?: "AV1 / HEVC / VP9 / H.264 encoding & lossless MP4 ↔ MKV remuxing",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -1511,7 +1335,7 @@ fun VideoCompressorSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    color = cs.secondaryContainer.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1553,7 +1377,7 @@ fun VideoCompressorSheet(
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1565,7 +1389,7 @@ fun VideoCompressorSheet(
                         Text(
                             "Instant container switch via FFmpeg (-c copy) without re-encoding",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = cs.onSurfaceVariant
                         )
                     }
                     Switch(checked = remuxOnly, onCheckedChange = { remuxOnly = it })
@@ -1615,7 +1439,7 @@ fun VideoCompressorSheet(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Target Bitrate: ${String.format("%.1f", bitrateMbps)} Mbps",
+                        text = "Target Bitrate: ${String.format(Locale.US, "%.1f", bitrateMbps)} Mbps",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Slider(
@@ -1626,7 +1450,7 @@ fun VideoCompressorSheet(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -1636,7 +1460,7 @@ fun VideoCompressorSheet(
                                     Text(
                                         "Remove audio stream for silent / smaller clips",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = cs.onSurfaceVariant
                                     )
                                 }
                                 Switch(checked = stripAudio, onCheckedChange = { stripAudio = it })
@@ -1647,7 +1471,7 @@ fun VideoCompressorSheet(
                                     Text(
                                         "Smart storage guard avoids larger outputs",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = cs.onSurfaceVariant
                                     )
                                 }
                                 Switch(checked = skipIfNotSmaller, onCheckedChange = { skipIfNotSmaller = it })
@@ -1688,7 +1512,7 @@ fun VideoCompressorSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AudioExtractorSheet(
     preselectedUri: Uri?,
@@ -1697,6 +1521,7 @@ fun AudioExtractorSheet(
     onDismiss: () -> Unit,
     onStartExtract: (Uri, String?, AudioTargetFormat, Mp3BitrateOption) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     var selectedUri by remember(preselectedUri) { mutableStateOf(preselectedUri) }
     var customName by remember(preselectedTitle) { mutableStateOf(preselectedTitle.orEmpty()) }
     var targetFormat by remember { mutableStateOf(AudioTargetFormat.OPUS) }
@@ -1714,10 +1539,7 @@ fun AudioExtractorSheet(
         if (uri != null) selectedUri = uri
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1734,7 +1556,7 @@ fun AudioExtractorSheet(
             Text(
                 text = "Extract from video or convert audio into IAMF (AOMedia), Opus, MP3, M4A, or FLAC",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -1769,7 +1591,7 @@ fun AudioExtractorSheet(
                 Text(
                     text = "Source media ready • Tap above to change",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = cs.secondary
                 )
             }
 
@@ -1777,14 +1599,14 @@ fun AudioExtractorSheet(
             Text(
                 text = "Target Audio Format",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cs.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
             ) {
                 FlowRow(
                     modifier = Modifier
@@ -1819,14 +1641,14 @@ fun AudioExtractorSheet(
                     Text(
                         text = bitrateHeading,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
                     ) {
                         FlowRow(
                             modifier = Modifier
@@ -1883,11 +1705,12 @@ fun AudioExtractorSheet(
 
 @Composable
 private fun Av1SoftwareWarningCard(modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
+        color = cs.tertiaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -1896,7 +1719,7 @@ private fun Av1SoftwareWarningCard(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Rounded.WarningAmber,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = cs.tertiary,
                 modifier = Modifier
                     .padding(top = 2.dp)
                     .size(20.dp)
@@ -1907,271 +1730,13 @@ private fun Av1SoftwareWarningCard(modifier: Modifier = Modifier) {
                     text = "AV1 is Software-Only on this device",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = cs.onTertiaryContainer
                 )
                 Text(
                     text = "OneCraft plays AV1 smoothly using Media3 dav1d software decoding, though encoding uses more CPU/battery. Choose Auto, HEVC, or VP9 for hardware acceleration.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = cs.onTertiaryContainer
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun CreatePlaylistDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New Playlist") },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Playlist name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(name.ifBlank { "My Playlist" }) },
-                shape = CircleShape
-            ) {
-                Text("Create")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-fun AddToPlaylistDialog(
-    track: MediaTrack,
-    playlists: List<PlaylistUi>,
-    onDismiss: () -> Unit,
-    onSelectPlaylist: (Long) -> Unit,
-    onCreateNewPlaylist: (String) -> Unit
-) {
-    var newName by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add \"${track.title}\"") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                playlists.forEach { playlist ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectPlaylist(playlist.id) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(playlist.name, style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("Or create new playlist") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            if (newName.isNotBlank()) {
-                Button(onClick = { onCreateNewPlaylist(newName) }) {
-                    Text("Create & Add")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun OneCraftTopActionSheet(
-    sheetType: OneCraftTopSheetType,
-    tracks: List<MediaTrack>,
-    downloads: List<com.tanmaydatta.onecraft.data.model.DownloadTaskUi> = emptyList(),
-    onOpenNewDownload: () -> Unit = {},
-    onRetryDownload: (String) -> Unit = {},
-    onDismissDownload: (String) -> Unit = {},
-    onPlayTrack: (MediaTrack) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            when (sheetType) {
-                OneCraftTopSheetType.HISTORY -> {
-                    Text("Recently Played", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val recent = tracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(8)
-                    if (recent.isEmpty()) {
-                        Text(
-                            text = "No playback history yet. Play a local or downloaded track to see it here.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        recent.forEachIndexed { idx, track ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 2.dp)
-                                    .clickable {
-                                        onPlayTrack(track)
-                                        onDismiss()
-                                    },
-                                shape = groupedCardShape(idx, recent.size),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
-                            ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(track.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${track.playCount} plays", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-                OneCraftTopSheetType.DOWNLOADS_QUEUE -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Downloads Queue",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                onDismiss()
-                                onOpenNewDownload()
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("New URL", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (downloads.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "No active yt-dlp downloads",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Paste any YouTube, SoundCloud, Instagram, or direct media URL to download or extract audio.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        downloads.take(6).forEachIndexed { idx, task ->
-                            Surface(
-                                shape = groupedCardShape(idx, downloads.take(6).size),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 2.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = task.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val statusDetail = when (task.status) {
-                                                com.tanmaydatta.onecraft.data.model.JobStatus.COMPLETED -> "Completed"
-                                                com.tanmaydatta.onecraft.data.model.JobStatus.FAILED -> task.errorMessage ?: "Failed"
-                                                com.tanmaydatta.onecraft.data.model.JobStatus.RUNNING -> listOfNotNull(task.speedLabel, task.etaLabel).joinToString(" • ").ifBlank { "${(task.progress * 100).toInt()}%" }
-                                                com.tanmaydatta.onecraft.data.model.JobStatus.QUEUED -> "Queued"
-                                            }
-                                            Text(
-                                                text = "${task.preset.label} • $statusDetail",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (task.status == com.tanmaydatta.onecraft.data.model.JobStatus.FAILED) {
-                                            IconButton(onClick = { onRetryDownload(task.id) }) {
-                                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry")
-                                            }
-                                        }
-                                        IconButton(onClick = { onDismissDownload(task.id) }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
-                                        }
-                                    }
-                                    if (task.status == com.tanmaydatta.onecraft.data.model.JobStatus.RUNNING ||
-                                        task.status == com.tanmaydatta.onecraft.data.model.JobStatus.QUEUED
-                                    ) {
-                                        LinearProgressIndicator(
-                                            progress = { task.progress.coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                OneCraftTopSheetType.CODECS,
-                OneCraftTopSheetType.DOWNLOAD -> {
-                    onDismiss()
-                }
             }
         }
     }

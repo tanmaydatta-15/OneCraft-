@@ -59,9 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
-import com.tanmaydatta.onecraft.ui.components.TrackArtwork
-import com.tanmaydatta.onecraft.ui.components.cleanArtistLabel
-import com.tanmaydatta.onecraft.ui.components.formatDuration
+import com.tanmaydatta.onecraft.ui.component.TrackArtwork
+import com.tanmaydatta.onecraft.ui.component.cleanArtistLabel
+import com.tanmaydatta.onecraft.ui.component.formatDuration
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

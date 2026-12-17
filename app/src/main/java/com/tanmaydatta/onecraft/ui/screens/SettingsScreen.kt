@@ -120,9 +120,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanmaydatta.onecraft.data.local.AudioFormatPref
 import com.tanmaydatta.onecraft.data.local.AudioQualityPref
@@ -131,9 +156,13 @@ import com.tanmaydatta.onecraft.data.local.ChartRegionPref
 import com.tanmaydatta.onecraft.data.local.CrossfadePref
 import com.tanmaydatta.onecraft.data.local.DownloadModePref
 import com.tanmaydatta.onecraft.data.local.FilenameTemplatePref
+import com.tanmaydatta.onecraft.data.local.GlassModePref
 import com.tanmaydatta.onecraft.data.local.LyricsPriorityPref
 import com.tanmaydatta.onecraft.data.local.OneCraftSettings
 import com.tanmaydatta.onecraft.data.local.PhotoPrefixPref
+import com.tanmaydatta.onecraft.data.local.PlayerLayoutPref
+import com.tanmaydatta.onecraft.data.local.SpringMotionPref
+import com.tanmaydatta.onecraft.data.local.ThemeModePref
 import com.tanmaydatta.onecraft.data.local.UserAgentPref
 import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
 import com.tanmaydatta.onecraft.data.local.VideoContainerPref
@@ -145,15 +174,26 @@ import com.tanmaydatta.onecraft.converter.VideoCodecOption
 import com.tanmaydatta.onecraft.converter.VideoCompressionPreset
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.ui.OneCraftViewModel
-import com.tanmaydatta.onecraft.ui.components.OneCraftSegmentedPill
-import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
-import com.tanmaydatta.onecraft.ui.components.OneCraftSwitch
-import com.tanmaydatta.onecraft.ui.components.OneCraftThickSlider
-import com.tanmaydatta.onecraft.ui.components.formatBytes
+import com.tanmaydatta.onecraft.ui.component.OneCraftSegmentedPill
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.OneCraftSwitch
+import com.tanmaydatta.onecraft.ui.component.OneCraftThickSlider
+import com.tanmaydatta.onecraft.ui.component.OpenTuneModalSheet
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.theme.GlassFeel
+import com.tanmaydatta.onecraft.ui.theme.LocalOneCraftHaptics
+import com.tanmaydatta.onecraft.ui.theme.OpenTuneAccentSwatches
+import com.tanmaydatta.onecraft.ui.theme.OpenTuneMotion
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
+import com.tanmaydatta.onecraft.ui.theme.glassPressScale
+import com.tanmaydatta.onecraft.ui.theme.isLightScheme
+import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
+import com.tanmaydatta.onecraft.ui.theme.oneCraftGlassSurface
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private enum class SettingsPickerKind {
+    PLAYER_LAYOUT,
     LYRICS_PRIORITY,
     AUDIO_QUALITY,
     DEFAULT_SPEED,
@@ -253,7 +293,8 @@ fun SettingsScreen(
 
     val searchIndex = remember {
         listOf(
-            SettingsSearchEntry("Theme & AMOLED Dark", "System, Light, Dark, Pure Black AMOLED", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "theme dark light amoled color appearance"),
+            SettingsSearchEntry("Theme, Accent Swatches & AMOLED", "System, Light, Dark, Cover-Art Palette & Swatches", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "theme dark light amoled color accent cover art swatch appearance"),
+            SettingsSearchEntry("Now Playing Layout", "7 OpenTune layouts: Artwork, Vinyl, Cassette, Halo, Liquid Glass & Video", Icons.Rounded.ViewCarousel, SettingsSubPage.APPEARANCE, "now playing layout vinyl cassette halo liquid glass video player"),
             SettingsSearchEntry("Reduce animation", "Minimize UI transitions and motion", Icons.Rounded.Animation, SettingsSubPage.APPEARANCE, "animation motion reduce speed"),
             SettingsSearchEntry("Reduce dynamic blur", "Opaque surfaces & lower GPU overhead", Icons.Rounded.BlurOff, SettingsSubPage.APPEARANCE, "blur dynamic gpu render"),
             SettingsSearchEntry("Liquid Glass & Motion", "AMOLED Off, Frosted, Crystal, Clear & Spring physics", Icons.Rounded.WaterDrop, SettingsSubPage.LIQUID_GLASS_MOTION, "liquid glass blur translucent crystal frosted clear spring bouncy jelly calm haptics"),
@@ -261,7 +302,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Blur unfocused lyrics", "Softly blur inactive synced lyric lines", Icons.Rounded.Lyrics, SettingsSubPage.APPEARANCE, "lyrics blur word synced"),
             SettingsSearchEntry("Show total duration", "Show total length instead of remaining time", Icons.Rounded.Timer, SettingsSubPage.APPEARANCE, "duration remaining time"),
             SettingsSearchEntry("High performance mode", "Full animations, blur & higher refresh rate", Icons.Rounded.Speed, SettingsSubPage.PERFORMANCE, "performance fps refresh rate gpu"),
-            SettingsSearchEntry("Output precision", "16-bit PCM or 32-bit float AudioTrack", Icons.Rounded.HighQuality, SettingsSubPage.PLAYBACK, "pcm float 32-bit 16-bit audio output"),
+            SettingsSearchEntry("Output precision & Bit-Perfect USB DAC", "16-bit PCM, 32-bit float & Android 14+ USB DAC bypass", Icons.Rounded.Usb, SettingsSubPage.PLAYBACK, "pcm float 32-bit 16-bit audio output usb dac bit perfect"),
             SettingsSearchEntry("Loudness normalization", "Balance volume across tracks", Icons.Rounded.VolumeUp, SettingsSubPage.PLAYBACK, "loudness normalize volume gain"),
             SettingsSearchEntry("Crossfade", "Smooth overlap between tracks", Icons.Rounded.Tune, SettingsSubPage.PLAYBACK, "crossfade gapless transition"),
             SettingsSearchEntry("Skip silence", "Skip silent gaps automatically", Icons.Rounded.FastForward, SettingsSubPage.PLAYBACK, "skip silence exoplayer"),
@@ -371,14 +412,13 @@ fun SettingsScreen(
                                     }
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(
-                                            onClick = { searchQuery = "" },
-                                            modifier = Modifier.size(24.dp)
+                                            onClick = { searchQuery = "" }
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = "Clear search",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -675,18 +715,18 @@ fun SettingsScreen(
                                 backTestTag = "appearance_back_btn"
                             )
                         }
-                        item { SettingsSectionHeader("Theme") }
+                        item { SettingsSectionHeader("Theme & Palette") }
                         item {
                             SettingsCardGroup {
                                 ThemeModeCardRow(
                                     index = 0,
-                                    total = 3,
+                                    total = 5,
                                     selectedMode = settings.themeMode,
                                     onSelectMode = viewModel::setThemeMode
                                 )
                                 SettingsSwitchRow(
                                     index = 1,
-                                    total = 3,
+                                    total = 5,
                                     icon = Icons.Rounded.Contrast,
                                     title = "Pure Black AMOLED",
                                     subtitle = "True #000000 canvas in dark mode",
@@ -696,13 +736,27 @@ fun SettingsScreen(
                                 )
                                 SettingsSwitchRow(
                                     index = 2,
-                                    total = 3,
+                                    total = 5,
                                     icon = Icons.Rounded.Palette,
                                     title = "Dynamic Color",
                                     subtitle = "Tint subtle accents from system palette",
                                     checked = settings.dynamicColor,
                                     onCheckedChange = viewModel::setDynamicColor,
                                     testTag = "setting_dynamic_color"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 5,
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Cover-art color extraction",
+                                    subtitle = "Adapt theme accents from active album artwork",
+                                    checked = settings.useCoverArtAccent,
+                                    onCheckedChange = viewModel::setUseCoverArtAccent,
+                                    testTag = "setting_cover_art_accent"
+                                )
+                                AccentColorSwatchesRow(
+                                    selectedArgb = settings.customAccentColorArgb,
+                                    onSelectSwatch = viewModel::setCustomAccentColorArgb
                                 )
                             }
                         }
@@ -753,9 +807,18 @@ fun SettingsScreen(
                         item { SettingsSectionHeader("Player & Lyrics") }
                         item {
                             SettingsCardGroup {
-                                SettingsSwitchRow(
+                                SettingsClickRow(
                                     index = 0,
-                                    total = 8,
+                                    total = 9,
+                                    icon = Icons.Rounded.ViewCarousel,
+                                    title = "Now Playing layout",
+                                    subtitle = settings.playerLayout.label,
+                                    onClick = { activePicker = SettingsPickerKind.PLAYER_LAYOUT },
+                                    testTag = "setting_player_layout"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 9,
                                     icon = Icons.Rounded.OpenInFull,
                                     title = "Full-screen cover art",
                                     subtitle = "Edge-to-edge album artwork in Now Playing",
@@ -764,8 +827,8 @@ fun SettingsScreen(
                                     testTag = "setting_full_bleed"
                                 )
                                 SettingsSwitchRow(
-                                    index = 1,
-                                    total = 8,
+                                    index = 2,
+                                    total = 9,
                                     icon = Icons.Rounded.Timer,
                                     title = "Show total duration",
                                     subtitle = "Display total track length instead of remaining time",
@@ -774,8 +837,8 @@ fun SettingsScreen(
                                     testTag = "setting_show_total_duration"
                                 )
                                 SettingsSwitchRow(
-                                    index = 2,
-                                    total = 8,
+                                    index = 3,
+                                    total = 9,
                                     icon = Icons.Rounded.Lyrics,
                                     title = "Blur unfocused lyrics",
                                     subtitle = "Softly blur non-active lines in synced lyrics",
@@ -784,8 +847,8 @@ fun SettingsScreen(
                                     testTag = "setting_blur_lyrics"
                                 )
                                 SettingsSwitchRow(
-                                    index = 3,
-                                    total = 8,
+                                    index = 4,
+                                    total = 9,
                                     icon = Icons.Rounded.AutoAwesome,
                                     title = "Word-by-word lyrics",
                                     subtitle = "Highlight each word smoothly as the track plays",
@@ -794,8 +857,8 @@ fun SettingsScreen(
                                     testTag = "setting_word_lyrics"
                                 )
                                 SettingsSwitchRow(
-                                    index = 4,
-                                    total = 8,
+                                    index = 5,
+                                    total = 9,
                                     icon = Icons.Rounded.LinearScale,
                                     title = "Mini-player progress bar",
                                     subtitle = "Show slim progress line at bottom of mini-player",
@@ -804,8 +867,8 @@ fun SettingsScreen(
                                     testTag = "setting_mini_progress"
                                 )
                                 SettingsSwitchRow(
-                                    index = 5,
-                                    total = 8,
+                                    index = 6,
+                                    total = 9,
                                     icon = Icons.Rounded.Verified,
                                     title = "Show format quality badge",
                                     subtitle = "Display FLAC / WAV / M4A quality indicator",
@@ -814,8 +877,8 @@ fun SettingsScreen(
                                     testTag = "setting_quality_badge"
                                 )
                                 SettingsSwitchRow(
-                                    index = 6,
-                                    total = 8,
+                                    index = 7,
+                                    total = 9,
                                     icon = Icons.Rounded.BlurOn,
                                     title = "Blurred artwork backdrop",
                                     subtitle = "Ambient cover blur behind Now Playing",
@@ -824,8 +887,8 @@ fun SettingsScreen(
                                     testTag = "setting_player_blur"
                                 )
                                 SettingsClickRow(
-                                    index = 7,
-                                    total = 8,
+                                    index = 8,
+                                    total = 9,
                                     icon = Icons.Rounded.MusicNote,
                                     title = "Lyrics provider priority",
                                     subtitle = settings.lyricsPriority.label,
@@ -838,7 +901,7 @@ fun SettingsScreen(
                 }
 
                 SettingsSubPage.LIQUID_GLASS_MOTION -> {
-                    LiquidGlassSettingsScreen(
+                    LiquidGlassSettingsContent(
                         settings = settings,
                         onSelectGlassMode = viewModel::setGlassMode,
                         onSelectSpringMotion = viewModel::setSpringMotion,
@@ -999,7 +1062,7 @@ fun SettingsScreen(
                                 SettingsRowDivider()
                                 SettingsSwitchRow(
                                     index = 2,
-                                    total = 4,
+                                    total = 5,
                                     icon = Icons.Rounded.FastForward,
                                     title = "Skip silence",
                                     subtitle = "Trim silent pauses inside Media3 ExoPlayer",
@@ -1009,13 +1072,23 @@ fun SettingsScreen(
                                 )
                                 SettingsSwitchRow(
                                     index = 3,
-                                    total = 4,
+                                    total = 5,
                                     icon = Icons.Rounded.VolumeDown,
                                     title = "Fade out before pausing",
                                     subtitle = "Smooth volume ramp when pausing playback",
                                     checked = settings.fadeOutBeforePausing,
                                     onCheckedChange = viewModel::setFadeOutBeforePausing,
                                     testTag = "setting_fade_out_pause"
+                                )
+                                SettingsSwitchRow(
+                                    index = 4,
+                                    total = 5,
+                                    icon = Icons.Rounded.Usb,
+                                    title = "Bit-Perfect USB DAC",
+                                    subtitle = "Bypass Android mixer resampling on Android 14+ USB DACs",
+                                    checked = settings.bitPerfectUsbDac,
+                                    onCheckedChange = viewModel::setBitPerfectUsbDac,
+                                    testTag = "setting_bit_perfect_usb_dac"
                                 )
                             }
                         }
@@ -2025,6 +2098,15 @@ fun SettingsScreen(
     }
 
     when (activePicker) {
+        SettingsPickerKind.PLAYER_LAYOUT -> OneCraftSingleChoiceSheet(
+            title = "Now Playing layout",
+            subtitle = "Switch anytime between OpenTune's 7 adaptive player views",
+            options = PlayerLayoutPref.entries.map { SingleChoiceOption(it, it.label, it.subtitle) },
+            selectedValue = settings.playerLayout,
+            onSelect = viewModel::setPlayerLayout,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_player_layout"
+        )
         SettingsPickerKind.LYRICS_PRIORITY -> OneCraftSingleChoiceSheet(
             title = "Lyrics provider priority",
             subtitle = "Choose which local or online lyrics source is checked first",
@@ -2274,5 +2356,1037 @@ fun SettingsScreen(
             testTagPrefix = "picker_cache_limit"
         )
         null -> Unit
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccentColorSwatchesRow(
+    selectedArgb: Long,
+    onSelectSwatch: (Long) -> Unit
+) {
+    val haptics = LocalOneCraftHaptics.current
+    val activeLabel = OpenTuneAccentSwatches.firstOrNull { it.argb == selectedArgb }?.name ?: "Custom"
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("setting_custom_accent_swatches"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Accent color swatch",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = activeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OpenTuneAccentSwatches.forEachIndexed { idx, swatch ->
+                val selected = swatch.argb == selectedArgb
+                val fillColor = if (swatch.argb == 0L) MaterialTheme.colorScheme.primary else swatch.color
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(fillColor)
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            haptics.play(GlassFeel.Tap)
+                            onSelectSwatch(swatch.argb)
+                        }
+                        .testTag("accent_swatch_$idx"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "${swatch.name} selected",
+                            tint = if (fillColor == Color.White) Color.Black else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            letterSpacing = 0.9.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 7.dp)
+    )
+}
+
+@Composable
+internal fun SettingsCaptionText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        lineHeight = 17.sp,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 7.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+internal fun SettingsCardGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    }
+}
+
+@Composable
+internal fun SettingsRowDivider(insetStart: Boolean = true) {
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.oneCraftDividerColor(),
+        modifier = Modifier.padding(start = if (insetStart) 52.dp else 16.dp, end = 16.dp)
+    )
+}
+
+@Composable
+internal fun ThemeModeCardRow(
+    index: Int,
+    total: Int,
+    selectedMode: ThemeModePref,
+    onSelectMode: (ThemeModePref) -> Unit
+) {
+    val options = listOf(ThemeModePref.SYSTEM, ThemeModePref.LIGHT, ThemeModePref.DARK)
+    val selectedIdx = options.indexOf(selectedMode).coerceAtLeast(0)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("setting_theme_mode")
+    ) {
+        Text(
+            text = "Theme",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OneCraftSegmentedPill(
+            options = options.map { it.label },
+            selectedIndex = selectedIdx,
+            onSelect = { idx -> onSelectMode(options[idx]) },
+            testTagPrefix = "theme_mode"
+        )
+    }
+    if (index < total - 1) {
+        SettingsRowDivider(insetStart = false)
+    }
+}
+
+@Composable
+internal fun SettingsSwitchRow(
+    index: Int,
+    total: Int,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.width(15.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            OneCraftSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+        if (index < total - 1) {
+            SettingsRowDivider()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBadgeSwitchRow(
+    index: Int,
+    total: Int,
+    icon: ImageVector,
+    title: String,
+    badgeText: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val badgeBg = if (checked) {
+        Color(0xFFFF9F0A).copy(alpha = if (isLight) 0.16f else 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val badgeFg = if (checked) {
+        if (isLight) Color(0xFFB25000) else Color(0xFFFFB340)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.width(15.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                letterSpacing = 0.6.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            OneCraftSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+        if (index < total - 1) {
+            SettingsRowDivider()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsClickRow(
+    index: Int,
+    total: Int,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    showChevron: Boolean = true,
+    isDestructive: Boolean = false,
+    testTag: String
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.width(15.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (showChevron) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (index < total - 1) {
+            SettingsRowDivider()
+        }
+    }
+}
+
+internal data class SingleChoiceOption<T>(
+    val value: T,
+    val label: String,
+    val description: String? = null
+)
+
+@Composable
+internal fun <T> OneCraftSingleChoiceSheet(
+    title: String,
+    subtitle: String? = null,
+    options: List<SingleChoiceOption<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    testTagPrefix: String = "single_choice"
+) {
+    OpenTuneModalSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp)
+                .testTag("${testTagPrefix}_sheet"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            options.forEachIndexed { idx, opt ->
+                val isSelected = opt.value == selectedValue
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+                    },
+                    border = BorderStroke(
+                        width = if (isSelected) 1.2.dp else 0.5.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            onSelect(opt.value)
+                            onDismiss()
+                        }
+                        .testTag("${testTagPrefix}_opt_$idx")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = {
+                                onSelect(opt.value)
+                                onDismiss()
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (!opt.description.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = opt.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassSettingsContent(
+    settings: OneCraftSettings,
+    onSelectGlassMode: (GlassModePref) -> Unit,
+    onSelectSpringMotion: (SpringMotionPref) -> Unit,
+    onToggleAdaptiveLuminance: (Boolean) -> Unit,
+    onToggleGlassHaptics: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    val haptics = LocalOneCraftHaptics.current
+    val scope = rememberCoroutineScope()
+    val bounceAnim = remember { Animatable(0f) }
+    var brightBackdropPreview by remember { mutableStateOf(false) }
+
+    val previewScale by animateFloatAsState(
+        targetValue = if (bounceAnim.value > 0.5f) 1.07f else 1f,
+        animationSpec = OpenTuneMotion.floatSpring(),
+        label = "glass_preview_bounce_scale"
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("liquid_glass_settings_screen"),
+        contentPadding = PaddingValues(bottom = 44.dp)
+    ) {
+        item(key = "header") {
+            OneCraftSubScreenHeader(
+                title = "Liquid Glass & Motion",
+                onBack = onBack,
+                backTestTag = "liquid_glass_back_btn"
+            )
+        }
+
+        item(key = "live_preview") {
+            val previewTint = if (brightBackdropPreview) Color(0xFFE7F9EE) else Color(0xFF0E1814)
+            val previewInk = if (brightBackdropPreview && settings.adaptiveGlassLuminance) {
+                Color(0xFF0F172A)
+            } else {
+                Color.White
+            }
+            val previewSecondaryInk = if (brightBackdropPreview && settings.adaptiveGlassLuminance) {
+                Color(0xFF334155)
+            } else {
+                Color(0xFFCBD5E1)
+            }
+            val primaryColor = MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(206.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        brush = if (brightBackdropPreview) {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFA7F3D0),
+                                    Color(0xFF34D399),
+                                    Color(0xFF60A5FA),
+                                    Color(0xFFFDE68A)
+                                )
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF09120E),
+                                    Color(0xFF143826),
+                                    Color(0xFF1E293B),
+                                    Color(0xFF0A0D10)
+                                )
+                            )
+                        }
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .padding(16.dp)
+                    .testTag("liquid_glass_preview_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(110.dp)
+                        .offset(x = (-18).dp, y = (-20).dp)
+                        .clip(CircleShape)
+                        .background(primaryColor.copy(alpha = 0.48f))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 16.dp, y = 20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF38BDF8).copy(alpha = 0.42f))
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .oneCraftGlassSurface(
+                                    shape = CircleShape,
+                                    backdropTint = previewTint
+                                )
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "${settings.glassMode.label} • ${settings.springMotion.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = previewInk
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .glassPressScale(pressedScale = 0.92f)
+                                .oneCraftGlassSurface(
+                                    shape = CircleShape,
+                                    backdropTint = previewTint
+                                )
+                                .clickable {
+                                    haptics.play(GlassFeel.Confirm)
+                                    brightBackdropPreview = !brightBackdropPreview
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                                .testTag("glass_preview_backdrop_toggle")
+                        ) {
+                            Text(
+                                text = if (brightBackdropPreview) "Dark Art" else "Light Art",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = previewInk
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset { IntOffset(0, (bounceAnim.value * -14f).roundToInt()) }
+                            .graphicsLayer {
+                                scaleX = previewScale
+                                scaleY = previewScale
+                            }
+                            .glassPressScale(pressedScale = 0.95f)
+                            .oneCraftGlassSurface(
+                                shape = RoundedCornerShape(24.dp),
+                                backdropTint = previewTint,
+                                shadowElevation = 10.dp
+                            )
+                            .clickable {
+                                haptics.play(GlassFeel.Rise)
+                                scope.launch {
+                                    bounceAnim.snapTo(1f)
+                                    bounceAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = OpenTuneMotion.rawFloatSpring(settings.springMotion)
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("glass_preview_pill")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(primaryColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tap to test ${settings.springMotion.label} spring",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = previewInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "ζ=${settings.springMotion.dampingRatio} • k=${settings.springMotion.stiffness.roundToInt()} • α=${(settings.glassMode.surfaceAlpha * 100).roundToInt()}%",
+                                    style = TabularMonoTextStyle.copy(fontSize = 11.sp),
+                                    color = previewSecondaryInk,
+                                    maxLines = 1
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(previewInk.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Test spring",
+                                    tint = previewInk,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .glassPressScale(pressedScale = 0.92f)
+                                .oneCraftGlassSurface(
+                                    shape = CircleShape,
+                                    backdropTint = previewTint
+                                )
+                                .clickable {
+                                    haptics.play(GlassFeel.Rise)
+                                    scope.launch {
+                                        bounceAnim.snapTo(1.25f)
+                                        bounceAnim.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = OpenTuneMotion.rawFloatSpring(settings.springMotion)
+                                        )
+                                    }
+                                }
+                                .padding(vertical = 9.dp)
+                                .testTag("glass_preview_spring_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.TouchApp,
+                                    contentDescription = null,
+                                    tint = previewInk,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Bounce Demo",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = previewInk
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .glassPressScale(pressedScale = 0.92f)
+                                .oneCraftGlassSurface(
+                                    shape = CircleShape,
+                                    backdropTint = previewTint
+                                )
+                                .clickable {
+                                    scope.launch {
+                                        haptics.cascade(count = 4, feel = GlassFeel.Tick, stepDelayMs = 36L)
+                                    }
+                                }
+                                .padding(vertical = 9.dp)
+                                .testTag("glass_preview_haptic_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Vibration,
+                                    contentDescription = null,
+                                    tint = previewInk,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Cascade Haptics",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = previewInk
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "glass_mode_header") {
+            SettingsSectionHeader("Glass Material Mode")
+        }
+        item(key = "glass_mode_group") {
+            val accentColor = MaterialTheme.colorScheme.primary
+            SettingsCardGroup {
+                GlassModePref.entries.forEachIndexed { idx, mode ->
+                    val selected = settings.glassMode == mode
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassPressScale(pressedScale = 0.985f, feelOnPress = null)
+                                .clickable {
+                                    haptics.play(GlassFeel.Tap)
+                                    onSelectGlassMode(mode)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("glass_mode_${mode.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WaterDrop,
+                                contentDescription = null,
+                                tint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        Text(
+                                            text = if (mode == GlassModePref.AMOLED_OFF) "0% blur" else "α ${(mode.surfaceAlpha * 100).roundToInt()}%",
+                                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                                            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = mode.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        if (idx < GlassModePref.entries.lastIndex) {
+                            SettingsRowDivider()
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "spring_header") {
+            SettingsSectionHeader("Spring Physics Motion")
+        }
+        item(key = "spring_group") {
+            val accentColor = MaterialTheme.colorScheme.primary
+            SettingsCardGroup {
+                SpringMotionPref.entries.forEachIndexed { idx, preset ->
+                    val selected = settings.springMotion == preset
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassPressScale(pressedScale = 0.985f, feelOnPress = null)
+                                .clickable {
+                                    haptics.play(GlassFeel.Confirm)
+                                    onSelectSpringMotion(preset)
+                                    scope.launch {
+                                        bounceAnim.snapTo(1.1f)
+                                        bounceAnim.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = OpenTuneMotion.rawFloatSpring(preset)
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("spring_preset_${preset.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        Text(
+                                            text = "ζ=${preset.dampingRatio} • k=${preset.stiffness.roundToInt()}",
+                                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                                            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = preset.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        if (idx < SpringMotionPref.entries.lastIndex) {
+                            SettingsRowDivider()
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "optics_header") {
+            SettingsSectionHeader("Optics & Tactile Feedback")
+        }
+        item(key = "optics_group") {
+            SettingsCardGroup {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("setting_adaptive_luminance"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Contrast,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(modifier = Modifier.width(15.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Adaptive luminance ink",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Automatically invert glass labels over bright or dark artwork",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    OneCraftSwitch(
+                        checked = settings.adaptiveGlassLuminance,
+                        onCheckedChange = { enabled ->
+                            haptics.play(if (enabled) GlassFeel.Confirm else GlassFeel.Tick)
+                            onToggleAdaptiveLuminance(enabled)
+                        }
+                    )
+                }
+                SettingsRowDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("setting_glass_haptics"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Vibration,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(modifier = Modifier.width(15.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Synchronized glass haptics",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Crisp tactile clicks and cascading ticks for pills and dock",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    OneCraftSwitch(
+                        checked = settings.glassHapticsEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleGlassHaptics(enabled)
+                        }
+                    )
+                }
+            }
+        }
     }
 }

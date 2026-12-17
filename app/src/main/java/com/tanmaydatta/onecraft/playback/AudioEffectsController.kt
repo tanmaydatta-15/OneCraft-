@@ -2,6 +2,7 @@ package com.tanmaydatta.onecraft.playback
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import android.os.Bundle
 import android.util.Log
@@ -11,20 +12,33 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /**
- * 10-band graphic equalizer frequencies (32 Hz through 16 kHz) with ±12 dB gain range.
+ * 15-band ISO graphic equalizer frequencies (25 Hz through 16 kHz) with +/-12 dB gain range.
  */
 object EqualizerSpec {
     const val MIN_DB = -12f
     const val MAX_DB = 12f
-    const val BAND_COUNT = 10
+    const val BAND_COUNT = 15
 
-    val BAND_FREQS_HZ = listOf(32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
-    val BAND_LABELS = listOf("32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+    val BAND_FREQS_HZ = listOf(
+        25, 40, 63, 100, 160, 250, 400, 630,
+        1000, 1600, 2500, 4000, 6300, 10000, 16000
+    )
+    val BAND_LABELS = listOf(
+        "25", "40", "63", "100", "160", "250", "400", "630",
+        "1k", "1.6k", "2.5k", "4k", "6.3k", "10k", "16k"
+    )
 
     fun clampDb(db: Float): Float = db.coerceIn(MIN_DB, MAX_DB)
 
-    fun normalizeBands(raw: List<Float>): List<Float> =
-        List(BAND_COUNT) { idx -> clampDb(raw.getOrElse(idx) { 0f }) }
+    fun normalizeBands(raw: List<Float>): List<Float> = when {
+        raw.isEmpty() -> List(BAND_COUNT) { 0f }
+        raw.size == BAND_COUNT -> List(BAND_COUNT) { idx -> clampDb(raw[idx]) }
+        raw.size == 10 -> {
+            // Smoothly upsample legacy 10-band curves saved from older preferences into 15 ISO bands
+            AutoEqCatalog.resampleBandCurve(raw, BAND_COUNT)
+        }
+        else -> List(BAND_COUNT) { idx -> clampDb(raw.getOrElse(idx) { 0f }) }
+    }
 
     fun encodeBandLevels(levels: List<Float>): String =
         normalizeBands(levels).joinToString(",") { "%.1f".format(java.util.Locale.US, it) }
@@ -40,16 +54,33 @@ enum class EqualizerPreset(
     val label: String,
     val bandLevelsDb: List<Float>
 ) {
-    FLAT("Flat", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
-    ACOUSTIC("Acoustic", listOf(4f, 4f, 3f, 1f, 2f, 2f, 3f, 4f, 3f, 2f)),
-    BASS_BOOSTER("Bass Booster", listOf(7f, 6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f, 0f)),
-    BASS_REDUCER("Bass Reducer", listOf(-6f, -5f, -4f, -2f, -1f, 0f, 0f, 1f, 1f, 1f)),
-    CLASSICAL("Classical", listOf(4f, 3f, 2f, 1f, -1f, -1f, 0f, 2f, 3f, 4f)),
-    DANCE("Dance", listOf(5f, 6f, 4f, 1f, 0f, -1f, 2f, 4f, 5f, 4f)),
-    POP("Pop", listOf(-1f, 1f, 3f, 4f, 3f, 1f, -1f, 1f, 2f, 3f)),
-    ROCK("Rock", listOf(5f, 4f, 3f, 1f, -1f, 0f, 2f, 4f, 5f, 5f)),
-    VOCAL_BOOSTER("Vocal Booster", listOf(-2f, -2f, -1f, 1f, 4f, 5f, 4f, 2f, 0f, -1f)),
-    CUSTOM("Custom", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f))
+    FLAT("Flat", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    ACOUSTIC("Acoustic", listOf(4f, 4f, 3.5f, 3f, 2f, 1f, 1.5f, 2f, 2f, 2.5f, 3f, 4f, 3.5f, 3f, 2f)),
+    BASS_BOOSTER("Bass Booster", listOf(7f, 6.5f, 6f, 5f, 4f, 3f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    BASS_REDUCER("Bass Reducer", listOf(-6f, -5.5f, -5f, -4f, -3f, -2f, -1f, -0.5f, 0f, 0f, 0.5f, 1f, 1f, 1f, 1f)),
+    CLASSICAL("Classical", listOf(4f, 3.5f, 3f, 2.5f, 1.5f, 1f, 0f, -1f, -1f, 0f, 1f, 2f, 3f, 3.5f, 4f)),
+    DANCE("Dance", listOf(5f, 6f, 5.5f, 4f, 2.5f, 1f, 0.5f, 0f, -1f, 0.5f, 2f, 4f, 4.5f, 5f, 4f)),
+    POP("Pop", listOf(-1f, 0f, 1f, 2.5f, 3.5f, 4f, 3.5f, 2f, 1f, 0f, -1f, 1f, 2f, 2.5f, 3f)),
+    ROCK("Rock", listOf(5f, 4.5f, 4f, 3f, 2f, 1f, 0f, -1f, 0f, 1f, 2f, 4f, 4.5f, 5f, 5f)),
+    VOCAL_BOOSTER("Vocal Booster", listOf(-2f, -2f, -2f, -1f, 0f, 1f, 3f, 4f, 5f, 4.5f, 4f, 2f, 1f, 0f, -1f)),
+    SLOWED_REVERB("Slowed + Warm", listOf(4.5f, 4f, 3f, 2f, 1f, 0f, -0.5f, -0.5f, -1f, -1.5f, -2f, -2.5f, -3f, -3.5f, -4f)),
+    NIGHTCORE_CRISP("Nightcore Crisp", listOf(2f, 2f, 1.5f, 1f, 0f, 0f, 0.5f, 1f, 1.5f, 2.5f, 3.5f, 4f, 4.5f, 4f, 3f)),
+    CUSTOM("Custom", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f))
+}
+
+enum class AudioRemixPreset(
+    val label: String,
+    val subtitle: String,
+    val speed: Float,
+    val pitch: Float,
+    val defaultReverbWetPercent: Int,
+    val eqPreset: EqualizerPreset
+) {
+    NONE("Original", "Neutral speed, pitch, and dry room", 1.0f, 1.0f, 0, EqualizerPreset.FLAT),
+    SLOWED_REVERB("Slowed + Reverb", "0.86x dreamy tempo, lowered pitch & atmospheric hall reverb", 0.86f, 0.88f, 55, EqualizerPreset.SLOWED_REVERB),
+    NIGHTCORE("Nightcore", "1.22x energetic tempo & lifted vocal sparkle", 1.22f, 1.18f, 12, EqualizerPreset.NIGHTCORE_CRISP),
+    BASS_BOOST("Bass Boost", "Sub-bass punch with dynamic low-end headroom", 1.0f, 1.0f, 0, EqualizerPreset.BASS_BOOSTER),
+    VOCAL_CLARITY("Vocal Clarity", "Presence lift across 630 Hz - 4 kHz speech & lyrics band", 1.0f, 1.0f, 8, EqualizerPreset.VOCAL_BOOSTER)
 }
 
 data class EqualizerState(
@@ -59,7 +90,9 @@ data class EqualizerState(
     val bassBoostEnabled: Boolean = false,
     val bassBoostStrength: Int = 0, // 0..1000
     val virtualizerEnabled: Boolean = false,
-    val virtualizerStrength: Int = 0 // 0..1000
+    val virtualizerStrength: Int = 0, // 0..1000
+    val reverbWetPercent: Int = 0, // 0..100
+    val autoEqProfileName: String = ""
 ) {
     fun toBundle(): Bundle = Bundle().apply {
         putBoolean(KEY_ENABLED, enabled)
@@ -69,6 +102,8 @@ data class EqualizerState(
         putInt(KEY_BASS_STRENGTH, bassBoostStrength.coerceIn(0, 1000))
         putBoolean(KEY_VIRT_ENABLED, virtualizerEnabled)
         putInt(KEY_VIRT_STRENGTH, virtualizerStrength.coerceIn(0, 1000))
+        putInt(KEY_REVERB_WET, reverbWetPercent.coerceIn(0, 100))
+        putString(KEY_AUTOEQ_NAME, autoEqProfileName)
     }
 
     companion object {
@@ -79,6 +114,8 @@ data class EqualizerState(
         private const val KEY_BASS_STRENGTH = "eq_bass_strength"
         private const val KEY_VIRT_ENABLED = "eq_virt_enabled"
         private const val KEY_VIRT_STRENGTH = "eq_virt_strength"
+        private const val KEY_REVERB_WET = "eq_reverb_wet"
+        private const val KEY_AUTOEQ_NAME = "eq_autoeq_name"
 
         fun fromBundle(bundle: Bundle): EqualizerState {
             val presetName = bundle.getString(KEY_PRESET, EqualizerPreset.FLAT.name)
@@ -91,23 +128,24 @@ data class EqualizerState(
                 bassBoostEnabled = bundle.getBoolean(KEY_BASS_ENABLED, false),
                 bassBoostStrength = bundle.getInt(KEY_BASS_STRENGTH, 0).coerceIn(0, 1000),
                 virtualizerEnabled = bundle.getBoolean(KEY_VIRT_ENABLED, false),
-                virtualizerStrength = bundle.getInt(KEY_VIRT_STRENGTH, 0).coerceIn(0, 1000)
+                virtualizerStrength = bundle.getInt(KEY_VIRT_STRENGTH, 0).coerceIn(0, 1000),
+                reverbWetPercent = bundle.getInt(KEY_REVERB_WET, 0).coerceIn(0, 100),
+                autoEqProfileName = bundle.getString(KEY_AUTOEQ_NAME, "")
             )
         }
     }
 }
 
 /**
- * Manages Android DSP AudioEffects (Equalizer, BassBoost, Virtualizer) attached directly to
- * Media3 ExoPlayer's active audio session ID, interpolating the 10-band UI curve cleanly onto
- * whatever number of hardware EQ bands the device exposes.
+ * Manages Android DSP AudioEffects (15-band interpolated Equalizer, BassBoost, Virtualizer, PresetReverb)
+ * attached directly to Media3 ExoPlayer's active audio session ID.
  */
 class AudioEffectsController {
     companion object {
         private const val TAG = "AudioEffectsController"
 
         /**
-         * Interpolates a target frequency (in Hz) onto the 10-band UI curve in log-frequency space
+         * Interpolates a target frequency (in Hz) onto the 15-band UI curve in log-frequency space
          * and converts dB to millibels (1 dB = 100 mB), clamped to the hardware range.
          */
         internal fun interpolateBandMillibels(
@@ -115,16 +153,33 @@ class AudioEffectsController {
             uiBandsDb: List<Float>,
             minLevelMb: Short,
             maxLevelMb: Short
-        ): Short = OneCraftCoreBridge.interpolateBandMillibels(
-            targetFreqHz = targetFreqHz,
-            uiBandsDb = uiBandsDb,
-            minLevelMb = minLevelMb,
-            maxLevelMb = maxLevelMb
-        ) {
+        ): Short {
             val normalized = EqualizerSpec.normalizeBands(uiBandsDb)
             val freqs = EqualizerSpec.BAND_FREQS_HZ
             val safeFreq = targetFreqHz.coerceAtLeast(1)
 
+            // Route legacy 10-band sizes cleanly through native bridge only when size == 10;
+            // use full 15-band ISO log interpolation for 15-band precision.
+            if (uiBandsDb.size == 10) {
+                return OneCraftCoreBridge.interpolateBandMillibels(
+                    targetFreqHz = safeFreq,
+                    uiBandsDb = uiBandsDb,
+                    minLevelMb = minLevelMb,
+                    maxLevelMb = maxLevelMb
+                ) {
+                    computeLogInterpolatedMb(safeFreq, normalized, freqs, minLevelMb, maxLevelMb)
+                }
+            }
+            return computeLogInterpolatedMb(safeFreq, normalized, freqs, minLevelMb, maxLevelMb)
+        }
+
+        private fun computeLogInterpolatedMb(
+            safeFreq: Int,
+            normalized: List<Float>,
+            freqs: List<Int>,
+            minLevelMb: Short,
+            maxLevelMb: Short
+        ): Short {
             val db = when {
                 safeFreq <= freqs.first() -> normalized.first()
                 safeFreq >= freqs.last() -> normalized.last()
@@ -142,9 +197,8 @@ class AudioEffectsController {
                     (normalized[lowerIdx] + (normalized[upperIdx] - normalized[lowerIdx]) * t.toFloat())
                 }
             }
-
             val mb = (db * 100f).roundToInt()
-            mb.coerceIn(minLevelMb.toInt(), maxLevelMb.toInt()).toShort()
+            return mb.coerceIn(minLevelMb.toInt(), maxLevelMb.toInt()).toShort()
         }
     }
 
@@ -152,6 +206,7 @@ class AudioEffectsController {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
+    private var presetReverb: PresetReverb? = null
     private var currentState: EqualizerState = EqualizerState()
 
     fun attachToSession(audioSessionId: Int) {
@@ -173,6 +228,10 @@ class AudioEffectsController {
         @Suppress("DEPRECATION")
         virtualizer = runCatching { Virtualizer(0, audioSessionId) }
             .onFailure { Log.w(TAG, "Hardware Virtualizer unavailable on session $audioSessionId", it) }
+            .getOrNull()
+
+        presetReverb = runCatching { PresetReverb(0, audioSessionId) }
+            .onFailure { Log.w(TAG, "Hardware PresetReverb unavailable on session $audioSessionId", it) }
             .getOrNull()
 
         applyState(currentState)
@@ -224,6 +283,24 @@ class AudioEffectsController {
                 }
             }.onFailure { Log.w(TAG, "Failed updating Virtualizer", it) }
         }
+
+        presetReverb?.let { reverb ->
+            runCatching {
+                val wet = state.reverbWetPercent.coerceIn(0, 100)
+                val active = masterOn && wet > 0
+                reverb.enabled = active
+                if (active) {
+                    reverb.preset = when {
+                        wet >= 70 -> PresetReverb.PRESET_LARGEHALL
+                        wet >= 40 -> PresetReverb.PRESET_MEDIUMHALL
+                        wet >= 20 -> PresetReverb.PRESET_MEDIUMROOM
+                        else -> PresetReverb.PRESET_SMALLROOM
+                    }
+                } else {
+                    reverb.preset = PresetReverb.PRESET_NONE
+                }
+            }.onFailure { Log.w(TAG, "Failed updating PresetReverb", it) }
+        }
     }
 
     fun release() {
@@ -231,9 +308,11 @@ class AudioEffectsController {
         runCatching { bassBoost?.release() }
         @Suppress("DEPRECATION")
         runCatching { virtualizer?.release() }
+        runCatching { presetReverb?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
+        presetReverb = null
         attachedSessionId = 0
     }
 }

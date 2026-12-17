@@ -1,113 +1,148 @@
+/*
+ * OneCraft — Unified Offline-First Media & Creative Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * OpenTune Library Hub + Consolidated Artists Grid/List Browser.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.ui.screens
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Outbox
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.tanmaydatta.onecraft.R
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.data.model.LibraryQuickCategory
 import com.tanmaydatta.onecraft.data.model.LibrarySortOption
 import com.tanmaydatta.onecraft.data.model.MediaSource
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
 import com.tanmaydatta.onecraft.data.model.PlaylistUi
-import com.tanmaydatta.onecraft.ui.components.OneCraftBackButton
-import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
-import com.tanmaydatta.onecraft.ui.components.OneCraftBrandBadge
-import com.tanmaydatta.onecraft.ui.components.OneCraftBrandEmblem
-import com.tanmaydatta.onecraft.ui.components.cleanArtistLabel
-import com.tanmaydatta.onecraft.ui.components.groupedCardShape
-import com.tanmaydatta.onecraft.ui.components.groupedTrackItems
-import com.tanmaydatta.onecraft.ui.components.rememberSizedImageRequest
-import com.tanmaydatta.onecraft.ui.components.safeDrawableResId
-import androidx.compose.ui.graphics.Brush
-import com.tanmaydatta.onecraft.ui.components.BoxyMusicSquareCard
-import com.tanmaydatta.onecraft.ui.components.TrackArtwork
-import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
-import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
-import com.tanmaydatta.onecraft.ui.theme.oneCraftBackPillColor
-import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
+import com.tanmaydatta.onecraft.data.repository.ArtistArtworkManager
+import com.tanmaydatta.onecraft.ui.component.BoxyMusicSquareCard
+import com.tanmaydatta.onecraft.ui.component.OneCraftBackButton
+import com.tanmaydatta.onecraft.ui.component.OneCraftBrandBadge
+import com.tanmaydatta.onecraft.ui.component.OneCraftBrandEmblem
+import com.tanmaydatta.onecraft.ui.component.TrackArtwork
+import com.tanmaydatta.onecraft.ui.component.YouTubeStyleVideoCard
+import com.tanmaydatta.onecraft.ui.component.cleanArtistLabel
+import com.tanmaydatta.onecraft.ui.component.groupedTrackItems
+import com.tanmaydatta.onecraft.ui.component.rememberSizedImageRequest
+import com.tanmaydatta.onecraft.ui.component.safeDrawableResId
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.glassSurfaceColor
 import com.tanmaydatta.onecraft.ui.theme.isLightScheme
+import com.tanmaydatta.onecraft.ui.theme.oneCraftBackPillColor
+import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.roundToInt
 
 private val libraryFilterChips = listOf(
     "Playlists",
@@ -118,6 +153,14 @@ private val libraryFilterChips = listOf(
     "FLAC / Lossless",
     "MP3 / M4A",
     "Artists"
+)
+
+@Immutable
+data class ArtistGroupItem(
+    val name: String,
+    val tracks: List<MediaTrack>,
+    val cachedPhotoPath: String?,
+    val fallbackTrackArtUri: String?
 )
 
 @Composable
@@ -428,9 +471,10 @@ fun LibraryScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .testTag("library_screen")
         ) {
-            ArtistsTabContent(
+            ArtistsTabSection(
                 tracks = tracks,
                 artistArtworks = artistArtworks,
                 onSelectArtist = { name, _ -> selectedArtistName = name },
@@ -446,13 +490,13 @@ fun LibraryScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .testTag("library_screen")
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 164.dp)
         ) {
-            // Exact Page 26 Top Bar: Right-aligned dual-icon capsule (Replay clock + Settings gear) + large 32sp Library header
             item(key = "library_header", contentType = "header") {
                 Column(
                     modifier = Modifier
@@ -474,9 +518,7 @@ fun LibraryScreen(
                             ) {
                                 IconButton(
                                     onClick = onOpenFolders,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("library_folders_btn")
+                                    modifier = Modifier.testTag("library_folders_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Folder,
@@ -493,9 +535,7 @@ fun LibraryScreen(
                                 )
                                 IconButton(
                                     onClick = onOpenSettings,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("library_settings_btn")
+                                    modifier = Modifier.testTag("library_settings_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Settings,
@@ -508,13 +548,19 @@ fun LibraryScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    // YouTube-Style Workspace / "You" Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        OneCraftBrandBadge(size = 54.dp, onClick = onLogoClick)
+                        OneCraftBrandEmblem(
+                            size = 54.dp,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable(onClick = onLogoClick)
+                                .testTag("library_brand_emblem_btn")
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "OneCraft Workspace",
@@ -534,10 +580,7 @@ fun LibraryScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Quick Pills: Incognito Mode, Codec Radar, Scan Media
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item("hub_incognito") {
                             FilterChip(
                                 selected = isIncognito,
@@ -567,7 +610,6 @@ fun LibraryScreen(
                         }
                     }
 
-                    // Horizontal History > Carousel
                     val recentHistory = remember(tracks) {
                         tracks
                             .filter { it.lastPlayedAt > 0L || it.playCount > 0 }
@@ -580,6 +622,7 @@ fun LibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(onClick = onOpenHistory)
                                 .padding(vertical = 4.dp)
@@ -620,7 +663,6 @@ fun LibraryScreen(
                                     TrackArtwork(
                                         track = item,
                                         cornerRadius = 10.dp,
-                                        decodeSizePx = 280,
                                         showVideoBadge = false,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -646,7 +688,6 @@ fun LibraryScreen(
                         }
                     }
 
-                    // Clean You-Hub Rows: Your videos, Downloads, Offline Audio
                     Spacer(modifier = Modifier.height(8.dp))
                     val videoCount = remember(tracks) { tracks.count { it.mediaType == MediaType.VIDEO } }
                     val audioCount = remember(tracks) { tracks.count { it.mediaType == MediaType.AUDIO } }
@@ -660,6 +701,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
                                     .clickable { onSelectChip("Videos") }
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                                     .testTag("library_row_your_videos"),
@@ -675,6 +717,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
                                     .clickable(onClick = onOpenDownloads)
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                                     .testTag("library_row_downloads"),
@@ -690,6 +733,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
                                     .clickable { onSelectChip("Songs") }
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                                     .testTag("library_row_offline_audio"),
@@ -717,7 +761,6 @@ fun LibraryScreen(
                 }
             }
 
-            // Clean Monochrome Chevron Rows
             if (selectedChip == "Playlists") {
                 item(key = "library_chevron_rows", contentType = "chevron_rows") {
                     Column(
@@ -725,7 +768,7 @@ fun LibraryScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 4.dp)
                     ) {
-                        OneCraftLibraryChevronRow(
+                        LibraryChevronRow(
                             icon = Icons.Rounded.Folder,
                             title = "Local Music",
                             count = quickCounts[3],
@@ -733,7 +776,7 @@ fun LibraryScreen(
                             testTag = "quick_card_local"
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.oneCraftDividerColor())
-                        OneCraftLibraryChevronRow(
+                        LibraryChevronRow(
                             icon = Icons.Rounded.Download,
                             title = "yt-dlp Downloads",
                             count = quickCounts[1],
@@ -741,7 +784,7 @@ fun LibraryScreen(
                             testTag = "quick_card_downloaded"
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.oneCraftDividerColor())
-                        OneCraftLibraryChevronRow(
+                        LibraryChevronRow(
                             icon = Icons.Rounded.Outbox,
                             title = "FFmpeg Converted",
                             count = quickCounts[2],
@@ -749,7 +792,7 @@ fun LibraryScreen(
                             testTag = "quick_card_exported"
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.oneCraftDividerColor())
-                        OneCraftLibraryChevronRow(
+                        LibraryChevronRow(
                             icon = Icons.Rounded.Favorite,
                             title = "Liked Favorites",
                             count = quickCounts[0],
@@ -760,13 +803,11 @@ fun LibraryScreen(
                 }
             }
 
-            // Format & View Filter Chips
             item(key = "library_chips", contentType = "chips") {
                 Spacer(modifier = Modifier.height(6.dp))
                 libraryChipsRow()
             }
 
-            // Sort Pill Row (when viewing track/album lists)
             if (selectedChip != "Playlists") {
                 item(key = "library_sort", contentType = "sort_bar") {
                     Row(
@@ -780,6 +821,7 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable(onClick = onCycleSortOption)
                                 .testTag("library_sort_pill")
@@ -792,24 +834,16 @@ fun LibraryScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onToggleSortDirection)
-                                .testTag("library_sort_dir_btn")
+                        IconButton(
+                            onClick = onToggleSortDirection,
+                            modifier = Modifier.testTag("library_sort_dir_btn")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                    contentDescription = "Sort direction",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                                contentDescription = "Sort direction",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
@@ -823,7 +857,6 @@ fun LibraryScreen(
 
             when (selectedChip) {
                 "Playlists" -> {
-                    // Exact Page 26 Playlists 2-Column Square Grid: New Playlist (+) & My Top 50 + Room playlists
                     item(key = "playlists_header", contentType = "section_header") {
                         Text(
                             text = stringResource(R.string.playlists_section),
@@ -841,7 +874,7 @@ fun LibraryScreen(
                                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OneCraftActionPlaylistSquareCard(
+                            ActionPlaylistSquareCard(
                                 title = "New Playlist",
                                 subtitle = "Saved locally in Room",
                                 onClick = onCreatePlaylistClick,
@@ -855,7 +888,7 @@ fun LibraryScreen(
                                     modifier = Modifier.size(34.dp)
                                 )
                             }
-                            OneCraftActionPlaylistSquareCard(
+                            ActionPlaylistSquareCard(
                                 title = "My Top 50",
                                 subtitle = "Most replayed tracks",
                                 onClick = { onOpenQuickCategory(LibraryQuickCategory.TOP_50) },
@@ -916,13 +949,13 @@ fun LibraryScreen(
                             contentType = { "yt_video_card" }
                         ) { video ->
                             YouTubeStyleVideoCard(
-                                track = video,
-                                isActive = video.id == currentTrackId,
-                                onPlay = { onPlayTrack(video, videoTracks) },
-                                onExtractAudio = { onConvertOrExtract(video) },
+                                video = video,
+                                isCurrent = video.id == currentTrackId,
+                                smartMetadata = smartMetadataMap[video.id],
+                                onClick = { onPlayTrack(video, videoTracks) },
+                                onConvertOrExtract = { onConvertOrExtract(video) },
                                 onShare = { onShareTrack(video) },
                                 onDelete = { onDeleteTrack(video) },
-                                smartMetadata = smartMetadataMap[video.id],
                                 onFetchEmbedPoster = { onFetchEmbedPoster(video) },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -957,13 +990,13 @@ fun LibraryScreen(
                                 contentType = { "yt_video_card" }
                             ) { video ->
                                 YouTubeStyleVideoCard(
-                                    track = video,
-                                    isActive = video.id == currentTrackId,
-                                    onPlay = { onPlayTrack(video, videoTracks) },
-                                    onExtractAudio = { onConvertOrExtract(video) },
+                                    video = video,
+                                    isCurrent = video.id == currentTrackId,
+                                    smartMetadata = smartMetadataMap[video.id],
+                                    onClick = { onPlayTrack(video, videoTracks) },
+                                    onConvertOrExtract = { onConvertOrExtract(video) },
                                     onShare = { onShareTrack(video) },
                                     onDelete = { onDeleteTrack(video) },
-                                    smartMetadata = smartMetadataMap[video.id],
                                     onFetchEmbedPoster = { onFetchEmbedPoster(video) },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -996,9 +1029,8 @@ fun LibraryScreen(
                                     pair.forEach { track ->
                                         BoxyMusicSquareCard(
                                             track = track,
-                                            isActive = track.id == currentTrackId,
+                                            isCurrent = track.id == currentTrackId,
                                             onClick = { onPlayTrack(track, audioTracks) },
-                                            smartMetadata = smartMetadataMap[track.id],
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -1035,7 +1067,7 @@ fun LibraryScreen(
                                 pair.forEach { track ->
                                     BoxyMusicSquareCard(
                                         track = track,
-                                        isActive = track.id == currentTrackId,
+                                        isCurrent = track.id == currentTrackId,
                                         onClick = { onPlayTrack(track, audioTracks) },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1130,7 +1162,6 @@ fun LibraryScreen(
                                         TrackArtwork(
                                             track = rep,
                                             cornerRadius = 16.dp,
-                                            decodeSizePx = 360,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f)
@@ -1165,8 +1196,567 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OneCraftLibraryChevronRow(
+fun ArtistsTabSection(
+    tracks: List<MediaTrack>,
+    artistArtworks: Map<String, String>,
+    onSelectArtist: (String, List<MediaTrack>) -> Unit,
+    onChangeArtistImage: (artistName: String, imageUri: Uri) -> Unit,
+    onRequestPrefetchArtists: (List<String>) -> Unit,
+    chipsSlot: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var query by remember { mutableStateOf("") }
+    var sortAscending by remember { mutableStateOf(true) }
+    var isGridMode by remember { mutableStateOf(true) }
+    var pendingImageArtist by remember { mutableStateOf<String?>(null) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val artist = pendingImageArtist
+        pendingImageArtist = null
+        if (uri != null && !artist.isNullOrBlank()) {
+            onChangeArtistImage(artist, uri)
+        }
+    }
+
+    val allArtists = remember(tracks, artistArtworks, sortAscending, query) {
+        val grouped = tracks.groupBy { it.artist.trim().ifBlank { "Unknown Artist" } }
+        val items = grouped.map { (name, list) ->
+            val key = ArtistArtworkManager.normalizeArtistKey(name)
+            val cached = artistArtworks[key]?.takeIf { File(it).exists() }
+            val fallbackUri = list.firstNotNullOfOrNull { t ->
+                t.artworkUriString?.takeIf { it.isNotBlank() }
+            }
+            ArtistGroupItem(
+                name = name,
+                tracks = list,
+                cachedPhotoPath = cached,
+                fallbackTrackArtUri = fallbackUri
+            )
+        }
+        val filtered = if (query.isBlank()) {
+            items
+        } else {
+            val q = query.trim().lowercase()
+            items.filter { it.name.lowercase().contains(q) }
+        }
+        if (sortAscending) filtered.sortedBy { it.name.lowercase() }
+        else filtered.sortedByDescending { it.name.lowercase() }
+    }
+
+    LaunchedEffect(allArtists.map { it.name }) {
+        if (allArtists.isNotEmpty()) {
+            onRequestPrefetchArtists(allArtists.map { it.name })
+        }
+    }
+
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    var isFastScrolling by remember { mutableStateOf(false) }
+    var fastScrollFraction by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("artists_tab_content")
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .height(52.dp)
+                .testTag("artists_search_pill")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Search artists",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                )
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search your music",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("artists_search_input")
+                    )
+                }
+
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("artists_cast_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Cast,
+                            contentDescription = "Cast media",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        chipsSlot?.invoke()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            FilterChip(
+                selected = true,
+                onClick = { sortAscending = !sortAscending },
+                label = {
+                    Text(
+                        text = if (sortAscending) "NAME ↑" else "NAME ↓",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.testTag("artists_sort_chip")
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${allArtists.size} artists",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+                IconButton(
+                    onClick = { isGridMode = !isGridMode },
+                    modifier = Modifier.testTag("artists_layout_toggle_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isGridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                        contentDescription = if (isGridMode) "Switch to list view" else "Switch to grid view",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        if (allArtists.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (query.isBlank()) "No artists in your library yet." else "No artists matching \"$query\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                val trackHeightPx = with(LocalDensity.current) { maxHeight.toPx().coerceAtLeast(1f) }
+                val thumbHeightDp = 44.dp
+                val thumbHeightPx = with(LocalDensity.current) { thumbHeightDp.toPx() }
+
+                val currentScrollFraction = if (isFastScrolling) {
+                    fastScrollFraction
+                } else {
+                    val total = allArtists.size.coerceAtLeast(1)
+                    val firstVis = if (isGridMode) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
+                    (firstVis.toFloat() / (total - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                }
+
+                if (isGridMode) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 8.dp, bottom = 120.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("artists_grid")
+                    ) {
+                        items(allArtists, key = { it.name }) { item ->
+                            ArtistGridCard(
+                                item = item,
+                                onClick = { onSelectArtist(item.name, item.tracks) },
+                                onChangeImage = {
+                                    pendingImageArtist = item.name
+                                    imagePickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 6.dp, bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("artists_list")
+                    ) {
+                        items(allArtists, key = { it.name }) { item ->
+                            ArtistListRow(
+                                item = item,
+                                onClick = { onSelectArtist(item.name, item.tracks) },
+                                onChangeImage = {
+                                    pendingImageArtist = item.name
+                                    imagePickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (allArtists.size >= 4) {
+                    val usableHeight = (trackHeightPx - thumbHeightPx - 120f).coerceAtLeast(1f)
+                    val thumbOffsetY = (currentScrollFraction * usableHeight).roundToInt()
+                    val activeIndex = ((allArtists.lastIndex) * currentScrollFraction).roundToInt()
+                        .coerceIn(0, allArtists.lastIndex)
+                    val activeLetter = allArtists[activeIndex].name.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+
+                    if (isFastScrolling) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset { IntOffset(-132, (thumbOffsetY - 8).coerceAtLeast(0)) }
+                                .size(54.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = activeLetter,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .fillMaxHeight()
+                            .width(26.dp)
+                            .pointerInput(allArtists.size, isGridMode) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { offset ->
+                                        isFastScrolling = true
+                                        val frac = (offset.y / usableHeight).coerceIn(0f, 1f)
+                                        fastScrollFraction = frac
+                                        val targetIdx = (frac * allArtists.lastIndex).roundToInt()
+                                            .coerceIn(0, allArtists.lastIndex)
+                                        scope.launch {
+                                            if (isGridMode) gridState.scrollToItem(targetIdx)
+                                            else listState.scrollToItem(targetIdx)
+                                        }
+                                    },
+                                    onDragEnd = { isFastScrolling = false },
+                                    onDragCancel = { isFastScrolling = false },
+                                    onVerticalDrag = { change, _ ->
+                                        change.consume()
+                                        val frac = (change.position.y / usableHeight).coerceIn(0f, 1f)
+                                        fastScrollFraction = frac
+                                        val targetIdx = (frac * allArtists.lastIndex).roundToInt()
+                                            .coerceIn(0, allArtists.lastIndex)
+                                        scope.launch {
+                                            if (isGridMode) gridState.scrollToItem(targetIdx)
+                                            else listState.scrollToItem(targetIdx)
+                                        }
+                                    }
+                                )
+                            }
+                            .testTag("artists_fast_scroll_track")
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
+                            color = if (isFastScrolling) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset { IntOffset(0, thumbOffsetY) }
+                                .width(if (isFastScrolling) 10.dp else 6.dp)
+                                .height(thumbHeightDp)
+                        ) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArtistGridCard(
+    item: ArtistGroupItem,
+    onClick: () -> Unit,
+    onChangeImage: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuExpanded = true }
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .aspectRatio(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            ArtistCircularAvatar(
+                cachedPhotoPath = item.cachedPhotoPath,
+                fallbackTrackArtUri = item.fallbackTrackArtUri,
+                artistName = item.name,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+            ) {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "Artist options for ${item.name}",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Change artist image") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onChangeImage()
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = item.name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "${item.tracks.size} ${if (item.tracks.size == 1) "track" else "tracks"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun ArtistListRow(
+    item: ArtistGroupItem,
+    onClick: () -> Unit,
+    onChangeImage: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ArtistCircularAvatar(
+                cachedPhotoPath = item.cachedPhotoPath,
+                fallbackTrackArtUri = item.fallbackTrackArtUri,
+                artistName = item.name,
+                modifier = Modifier.size(54.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${item.tracks.size} ${if (item.tracks.size == 1) "track" else "tracks"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Artist options"
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Change artist image") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onChangeImage()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ArtistCircularAvatar(
+    cachedPhotoPath: String?,
+    fallbackTrackArtUri: String?,
+    artistName: String,
+    modifier: Modifier = Modifier
+) {
+    val model: Any? = remember(cachedPhotoPath, fallbackTrackArtUri) {
+        when {
+            !cachedPhotoPath.isNullOrBlank() && File(cachedPhotoPath).exists() -> File(cachedPhotoPath)
+            !fallbackTrackArtUri.isNullOrBlank() -> Uri.parse(fallbackTrackArtUri)
+            else -> null
+        }
+    }
+
+    var failedToLoad by remember(model) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        if (model != null && !failedToLoad) {
+            val req = rememberSizedImageRequest(model, 140.dp)
+            AsyncImage(
+                model = req,
+                contentDescription = artistName,
+                contentScale = ContentScale.Crop,
+                onError = { failedToLoad = true },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = artistName,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                modifier = Modifier.fillMaxSize(0.46f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryChevronRow(
     icon: ImageVector,
     title: String,
     count: Int,
@@ -1176,6 +1766,7 @@ private fun OneCraftLibraryChevronRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .padding(vertical = 15.dp)
             .testTag(testTag),
@@ -1215,7 +1806,7 @@ private fun OneCraftLibraryChevronRow(
 }
 
 @Composable
-private fun OneCraftActionPlaylistSquareCard(
+private fun ActionPlaylistSquareCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -1278,7 +1869,7 @@ private fun PlaylistSquareCard(
             .clickable(onClick = onClick)
             .testTag("playlist_card_${playlist.id}")
     ) {
-        val safeCoverRes = safeDrawableResId(playlist.coverResId, R.drawable.bg_cover_aurora)
+        val safeCoverRes = safeDrawableResId(playlist.coverResId) ?: R.drawable.bg_cover_aurora
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1338,7 +1929,9 @@ private fun LibraryDetailList(
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 164.dp)
     ) {
         item {
@@ -1434,7 +2027,10 @@ private fun EmptyLibraryNotice(
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onAction)
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onAction)
                 ) {
                     Text(
                         text = actionLabel,

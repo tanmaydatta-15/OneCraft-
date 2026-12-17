@@ -1,3 +1,10 @@
+/*
+ * OneCraft — OpenTune Concurrent Downloads Manager (Pause / Resume / Multi-Format)
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Supports real concurrent HTTP Range / yt-dlp --continue Pause & Resume,
+ * Pause All / Resume All controls, live speed/ETA/MB telemetry, and categorized local vault.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.ui.screens
 
 import android.content.Intent
@@ -5,7 +12,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,37 +29,42 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +77,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.tanmaydatta.onecraft.data.local.DocumentRecordEntity
 import com.tanmaydatta.onecraft.data.model.DownloadTaskUi
@@ -72,7 +85,11 @@ import com.tanmaydatta.onecraft.data.model.JobStatus
 import com.tanmaydatta.onecraft.data.model.MediaSource
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
-import com.tanmaydatta.onecraft.ui.components.formatBytes
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.OpenTuneFilterChipRow
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
+import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,7 +98,7 @@ import java.util.Locale
 private data class DownloadFileEntry(
     val id: String,
     val name: String,
-    val category: String, // "Audio", "Video", "Documents", "Other"
+    val category: String,
     val sizeBytes: Long,
     val sourceLabel: String,
     val timestampMs: Long,
@@ -99,6 +116,12 @@ fun DownloadsScreen(
     onPlayTrack: (MediaTrack, List<MediaTrack>) -> Unit,
     onOpenDocumentUri: (Uri, String) -> Unit,
     onCancelDownload: (String) -> Unit,
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onPauseAll: () -> Unit = {},
+    onResumeAll: () -> Unit = {},
+    onRetryDownload: (DownloadTaskUi) -> Unit = {},
+    onOpenNewDownload: () -> Unit = {},
     onShareTrack: (MediaTrack) -> Unit,
     onDeleteTrack: (MediaTrack) -> Unit,
     onBack: () -> Unit,
@@ -106,6 +129,7 @@ fun DownloadsScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
 
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -113,7 +137,7 @@ fun DownloadsScreen(
     var infoEntry by remember { mutableStateOf<DownloadFileEntry?>(null) }
     var renameEntry by remember { mutableStateOf<DownloadFileEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
 
     val storageStats = remember(refreshKey) {
         runCatching {
@@ -121,12 +145,23 @@ fun DownloadsScreen(
             val totalGb = (stat.blockCountLong * stat.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
             val freeGb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
             val usedGb = (totalGb - freeGb).coerceAtLeast(0.0)
-            String.format(Locale.US, "Using %.1f GB of %.1f GB", usedGb, totalGb)
+            String.format(Locale.US, "Using %.1f GB of %.1f GB • %.1f GB free", usedGb, totalGb, freeGb)
         }.getOrDefault("Offline local storage")
     }
 
-    val activeDownloads = remember(downloads) {
-        downloads.filter { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
+    val queueTasks = remember(downloads) {
+        downloads.filter {
+            it.status == JobStatus.RUNNING ||
+                it.status == JobStatus.QUEUED ||
+                it.status == JobStatus.PAUSED ||
+                it.status == JobStatus.FAILED
+        }
+    }
+    val runningCount = remember(queueTasks) {
+        queueTasks.count { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
+    }
+    val pausedCount = remember(queueTasks) {
+        queueTasks.count { it.status == JobStatus.PAUSED }
     }
 
     val allDownloadedEntries = remember(downloads, tracks, documents, refreshKey) {
@@ -156,15 +191,15 @@ fun DownloadsScreen(
                 val isAudio = fmtStr.contains("MP3", true) ||
                     fmtStr.contains("OPUS", true) ||
                     fmtStr.contains("M4A", true) ||
+                    fmtStr.contains("FLAC", true) ||
                     fmtStr.contains("Audio", true)
-                val host = runCatching { Uri.parse(dl.url).host?.removePrefix("www.") }.getOrNull()
-                    ?: "OneCraft"
+                val host = runCatching { Uri.parse(dl.url).host?.removePrefix("www.") }.getOrNull() ?: "OneCraft"
                 list += DownloadFileEntry(
                     id = "dl_${dl.id}",
                     name = dl.title,
                     category = if (isAudio) "Audio" else "Video",
-                    sizeBytes = 0L,
-                    sourceLabel = host,
+                    sizeBytes = dl.totalBytes.coerceAtLeast(dl.downloadedBytes),
+                    sourceLabel = "$host • ${dl.formatBadge ?: dl.preset.extension.uppercase()}",
                     timestampMs = dl.createdAt,
                     uriString = dl.localUriString.orEmpty()
                 )
@@ -185,7 +220,6 @@ fun DownloadsScreen(
             )
         }
 
-        // Also inspect public Download/OneCraft folder for any other files
         runCatching {
             val dlDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OneCraft")
             if (dlDir.exists() && dlDir.isDirectory) {
@@ -237,7 +271,7 @@ fun DownloadsScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("downloads_manager_screen"),
-        color = MaterialTheme.colorScheme.background
+        color = cs.background
     ) {
         Column(
             modifier = Modifier
@@ -245,38 +279,34 @@ fun DownloadsScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Chrome-Style Downloads Header: Downloads + ⚙ + 🔍 + ✕
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Downloads",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("downloads_settings_btn")
-                ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "Download settings")
+            OneCraftSubScreenHeader(
+                title = "Downloads",
+                subtitle = storageStats,
+                onBack = onBack,
+                backTestTag = "downloads_close_btn",
+                trailingTopContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenNewDownload,
+                            modifier = Modifier.testTag("downloads_add_btn")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "New download")
+                        }
+                        IconButton(
+                            onClick = { showSearch = !showSearch },
+                            modifier = Modifier.testTag("downloads_search_btn")
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search downloads")
+                        }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("downloads_settings_btn")
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Download settings")
+                        }
+                    }
                 }
-                IconButton(
-                    onClick = { showSearch = !showSearch },
-                    modifier = Modifier.testTag("downloads_search_btn")
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Search downloads")
-                }
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("downloads_close_btn")
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close downloads")
-                }
-            }
+            )
 
             if (showSearch) {
                 OutlinedTextField(
@@ -286,8 +316,8 @@ fun DownloadsScreen(
                     singleLine = true,
                     shape = CircleShape,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = cs.surfaceContainerHigh,
+                        unfocusedContainerColor = cs.surfaceContainerHigh,
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent
                     ),
@@ -297,270 +327,189 @@ fun DownloadsScreen(
                 )
             }
 
-            // Live StatFs Storage Readout
-            Text(
-                text = storageStats,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            OpenTuneFilterChipRow(
+                items = listOf("All", "Audio", "Video", "Documents", "Other"),
+                selectedItem = selectedCategory,
+                onSelect = { selectedCategory = it }
             )
 
-            // Chrome Material You Filter Chips: ✓ All, Audio, Video, Documents, Other
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(listOf("All", "Audio", "Video", "Documents", "Other"), key = { "dl_chip_$it" }) { chip ->
-                    val selected = selectedCategory == chip
-                    FilterChip(
-                        selected = selected,
-                        onClick = { selectedCategory = chip },
-                        leadingIcon = if (selected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else null,
-                        label = { Text(chip) },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ),
-                        modifier = Modifier.testTag("downloads_filter_${chip.lowercase()}")
-                    )
-                }
-            }
-
             LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 112.dp)
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Active Downloads Section
-                if (activeDownloads.isNotEmpty()) {
-                    item(key = "dl_active_hdr") {
-                        Text(
-                            text = "Downloading (${activeDownloads.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
-                    }
-                    items(activeDownloads, key = { "dl_active_${it.id}" }) { task ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                if (queueTasks.isNotEmpty()) {
+                    item(key = "dl_active_header") {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 5.dp)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = task.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = { onCancelDownload(task.id) }) {
-                                        Text("Cancel")
-                                    }
-                                }
-                                LinearProgressIndicator(
-                                    progress = { task.progress.coerceIn(0f, 1f) },
+                            Text(
+                                text = "TRANSFERS (${queueTasks.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (runningCount > 0) {
+                                OutlinedButton(
+                                    onClick = onPauseAll,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                )
-                                Text(
-                                    text = "${(task.progress * 100).toInt()}% • ${task.speedLabel?.takeIf { it.isNotBlank() } ?: task.status.name} • ${task.formatBadge ?: task.preset.label}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("downloads_pause_all_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Pause All", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            if (pausedCount > 0) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                FilledTonalButton(
+                                    onClick = onResumeAll,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("downloads_resume_all_btn")
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Resume All", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
+
+                    items(queueTasks, key = { "active_dl_${it.id}" }) { task ->
+                        ConcurrentDownloadTaskCard(
+                            task = task,
+                            onPause = { onPauseDownload(task.id) },
+                            onResume = { onResumeDownload(task.id) },
+                            onRetry = { onRetryDownload(task) },
+                            onCancel = { onCancelDownload(task.id) }
+                        )
+                    }
                 }
 
-                if (filteredEntries.isEmpty() && activeDownloads.isEmpty()) {
+                if (filteredEntries.isEmpty() && queueTasks.isEmpty()) {
                     item(key = "dl_empty") {
-                        Column(
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, cs.glassBorderColor()),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(36.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(top = 24.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Text(
-                                text = "No downloads in this category",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Media & documents downloaded in OneCraft appear here grouped by date.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Text(
+                                    text = "No downloads yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Download MP4, MKV, Opus, MP3, FLAC, or documents with HTTP Range pause & resume.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                FilledTonalButton(onClick = onOpenNewDownload, shape = CircleShape) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Download URL")
+                                }
+                            }
                         }
                     }
                 } else {
-                    groupedByDate.forEach { (dateLabel, entries) ->
-                        item(key = "dl_date_$dateLabel") {
+                    groupedByDate.forEach { (dateLabel, dayEntries) ->
+                        item(key = "dl_day_$dateLabel") {
                             Text(
                                 text = dateLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
                             )
                         }
-                        items(entries, key = { it.id }) { entry ->
-                            var showMenu by remember { mutableStateOf(false) }
-                            val icon = when (entry.category) {
-                                "Video" -> Icons.Rounded.Movie
-                                "Audio" -> Icons.Rounded.AudioFile
-                                "Documents" -> Icons.Rounded.Description
-                                else -> Icons.Rounded.InsertDriveFile
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (entry.linkedTrack != null) {
-                                            onPlayTrack(entry.linkedTrack, tracks)
-                                        } else if (entry.uriString.isNotBlank()) {
+                        items(dayEntries, key = { it.id }) { entry ->
+                            DownloadCompletedEntryCard(
+                                entry = entry,
+                                onOpen = {
+                                    when {
+                                        entry.linkedTrack != null -> onPlayTrack(entry.linkedTrack, tracks)
+                                        entry.category == "Documents" && entry.uriString.isNotBlank() ->
                                             onOpenDocumentUri(Uri.parse(entry.uriString), entry.name)
+                                        entry.uriString.isNotBlank() -> {
+                                            runCatching {
+                                                val targetUri = if (entry.localPath != null) {
+                                                    FileProvider.getUriForFile(
+                                                        context,
+                                                        "${context.packageName}.fileprovider",
+                                                        File(entry.localPath)
+                                                    )
+                                                } else {
+                                                    Uri.parse(entry.uriString)
+                                                }
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW)
+                                                        .setData(targetUri)
+                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                )
+                                            }
                                         }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                                    .testTag("download_row_${entry.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = entry.category,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = entry.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${formatBytes(entry.sizeBytes)} • ${entry.sourceLabel}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Box {
-                                    IconButton(onClick = { showMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = "File options")
-                                    }
-                                    DropdownMenu(
-                                        expanded = showMenu,
-                                        onDismissRequest = { showMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Play / Open") },
-                                            onClick = {
-                                                showMenu = false
-                                                if (entry.linkedTrack != null) {
-                                                    onPlayTrack(entry.linkedTrack, tracks)
-                                                } else if (entry.uriString.isNotBlank()) {
-                                                    onOpenDocumentUri(Uri.parse(entry.uriString), entry.name)
-                                                }
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Share") },
-                                            onClick = {
-                                                showMenu = false
-                                                if (entry.linkedTrack != null) {
-                                                    onShareTrack(entry.linkedTrack)
-                                                } else if (entry.localPath != null) {
-                                                    runCatching {
-                                                        val f = File(entry.localPath)
-                                                        val contentUri = FileProvider.getUriForFile(
-                                                            context,
-                                                            "${context.packageName}.fileprovider",
-                                                            f
-                                                        )
-                                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                                            type = "*/*"
-                                                            putExtra(Intent.EXTRA_STREAM, contentUri)
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        context.startActivity(Intent.createChooser(intent, "Share ${entry.name}"))
-                                                    }
-                                                }
-                                            }
-                                        )
-                                        if (entry.localPath != null) {
-                                            DropdownMenuItem(
-                                                text = { Text("Rename") },
-                                                onClick = {
-                                                    showMenu = false
-                                                    renameEntry = entry
-                                                    renameText = entry.name
-                                                }
+                                },
+                                onShare = {
+                                    if (entry.linkedTrack != null) {
+                                        onShareTrack(entry.linkedTrack)
+                                    } else if (entry.localPath != null) {
+                                        runCatching {
+                                            val uri = FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                File(entry.localPath)
                                             )
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "*/*"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Share ${entry.name}"))
                                         }
-                                        DropdownMenuItem(
-                                            text = { Text("File Info") },
-                                            onClick = {
-                                                showMenu = false
-                                                infoEntry = entry
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Delete") },
-                                            onClick = {
-                                                showMenu = false
-                                                if (entry.linkedTrack != null) {
-                                                    onDeleteTrack(entry.linkedTrack)
-                                                } else if (entry.localPath != null) {
-                                                    runCatching { File(entry.localPath).delete() }
-                                                    refreshKey++
-                                                }
-                                            }
-                                        )
+                                    }
+                                },
+                                onRename = {
+                                    renameEntry = entry
+                                    renameText = entry.name
+                                },
+                                onInfo = { infoEntry = entry },
+                                onDelete = {
+                                    if (entry.linkedTrack != null) {
+                                        onDeleteTrack(entry.linkedTrack)
+                                    } else if (entry.localPath != null) {
+                                        runCatching { File(entry.localPath).delete() }
+                                        refreshKey++
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -571,18 +520,19 @@ fun DownloadsScreen(
     infoEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { infoEntry = null },
-            title = { Text("File Info") },
+            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Name: ${entry.name}", style = MaterialTheme.typography.bodySmall)
-                    Text("Category: ${entry.category}", style = MaterialTheme.typography.bodySmall)
-                    Text("Size: ${formatBytes(entry.sizeBytes)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Source: ${entry.sourceLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text("Location: ${entry.localPath ?: entry.uriString}", style = MaterialTheme.typography.bodySmall)
+                    Text("Category: ${entry.category}")
+                    Text("Source: ${entry.sourceLabel}")
+                    Text("Size: ${if (entry.sizeBytes > 0L) formatBytes(entry.sizeBytes) else "Unknown"}")
+                    if (!entry.localPath.isNullOrBlank()) {
+                        Text("Path: ${entry.localPath}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { infoEntry = null }) { Text("Done") }
+                TextButton(onClick = { infoEntry = null }) { Text("Close") }
             }
         )
     }
@@ -590,34 +540,311 @@ fun DownloadsScreen(
     renameEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { renameEntry = null },
-            title = { Text("Rename File") },
+            title = { Text("Rename file") },
             text = {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    label = { Text("Filename") }
+                    label = { Text("File name") },
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val path = entry.localPath
-                        if (path != null && renameText.isNotBlank()) {
+                        val clean = renameText.trim()
+                        if (!path.isNullOrBlank() && clean.isNotBlank()) {
                             runCatching {
                                 val src = File(path)
-                                val dst = File(src.parentFile, renameText.trim())
-                                if (src.exists()) src.renameTo(dst)
+                                val dest = File(src.parentFile, clean)
+                                if (src.exists()) src.renameTo(dest)
                             }
                             refreshKey++
                         }
                         renameEntry = null
                     }
-                ) { Text("Rename") }
+                ) {
+                    Text("Rename")
+                }
             },
             dismissButton = {
                 TextButton(onClick = { renameEntry = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun ConcurrentDownloadTaskCard(
+    task: DownloadTaskUi,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val pct = (task.progress.coerceIn(0f, 1f) * 100f).toInt()
+    val transferredText = remember(task.downloadedBytes, task.totalBytes) {
+        when {
+            task.totalBytes > 0L -> "${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}"
+            task.downloadedBytes > 0L -> "${formatBytes(task.downloadedBytes)} downloaded"
+            else -> task.preset.label
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = when (task.status) {
+                JobStatus.FAILED -> cs.error.copy(alpha = 0.55f)
+                JobStatus.PAUSED -> cs.outlineVariant
+                else -> cs.primary.copy(alpha = 0.45f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("download_task_${task.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = when (task.status) {
+                        JobStatus.FAILED -> cs.errorContainer
+                        JobStatus.PAUSED -> cs.surfaceContainerHighest
+                        else -> cs.primaryContainer
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = when (task.status) {
+                                JobStatus.FAILED -> Icons.Rounded.ErrorOutline
+                                JobStatus.PAUSED -> Icons.Rounded.Pause
+                                else -> Icons.Rounded.Download
+                            },
+                            contentDescription = null,
+                            tint = when (task.status) {
+                                JobStatus.FAILED -> cs.onErrorContainer
+                                JobStatus.PAUSED -> cs.onSurfaceVariant
+                                else -> cs.onPrimaryContainer
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = buildString {
+                            append(task.formatBadge ?: task.preset.extension.uppercase())
+                            task.engineLabel?.let { append(" • $it") }
+                            append(" • $transferredText")
+                        },
+                        style = TabularMonoTextStyle.copy(fontSize = 11.sp),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = "$pct%",
+                    style = TabularMonoTextStyle,
+                    fontWeight = FontWeight.Bold,
+                    color = if (task.status == JobStatus.FAILED) cs.error else cs.primary
+                )
+            }
+
+            if (task.status == JobStatus.RUNNING || task.status == JobStatus.PAUSED || task.status == JobStatus.QUEUED) {
+                LinearProgressIndicator(
+                    progress = { task.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val telemetry = when (task.status) {
+                    JobStatus.QUEUED -> "Queued..."
+                    JobStatus.PAUSED -> "Paused • Tap Resume to continue"
+                    JobStatus.FAILED -> task.errorMessage ?: "Transfer interrupted"
+                    JobStatus.RUNNING -> buildString {
+                        append(task.speedLabel ?: "Downloading...")
+                        task.etaLabel?.let { append(" • ETA $it") }
+                    }
+                    JobStatus.COMPLETED -> "Completed"
+                }
+                Text(
+                    text = telemetry,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (task.status == JobStatus.FAILED) cs.error else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when (task.status) {
+                        JobStatus.RUNNING, JobStatus.QUEUED -> {
+                            IconButton(
+                                onClick = onPause,
+                                modifier = Modifier.testTag("download_pause_${task.id}")
+                            ) {
+                                Icon(Icons.Rounded.Pause, contentDescription = "Pause download", tint = cs.primary)
+                            }
+                        }
+                        JobStatus.PAUSED -> {
+                            IconButton(
+                                onClick = onResume,
+                                modifier = Modifier.testTag("download_resume_${task.id}")
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume download", tint = cs.primary)
+                            }
+                        }
+                        JobStatus.FAILED -> {
+                            IconButton(
+                                onClick = onRetry,
+                                modifier = Modifier.testTag("download_retry_${task.id}")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry download", tint = cs.primary)
+                            }
+                        }
+                        JobStatus.COMPLETED -> Unit
+                    }
+                    IconButton(
+                        onClick = onCancel,
+                        modifier = Modifier.testTag("download_cancel_${task.id}")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Cancel download", tint = cs.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadCompletedEntryCard(
+    entry: DownloadFileEntry,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onRename: () -> Unit,
+    onInfo: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, cs.glassBorderColor()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = cs.primaryContainer.copy(alpha = 0.72f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = when (entry.category) {
+                            "Audio" -> Icons.Rounded.AudioFile
+                            "Video" -> Icons.Rounded.Movie
+                            "Documents" -> Icons.Rounded.Description
+                            else -> Icons.Rounded.InsertDriveFile
+                        },
+                        contentDescription = null,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val sizeStr = if (entry.sizeBytes > 0L) formatBytes(entry.sizeBytes) else entry.category
+                Text(
+                    text = "${entry.sourceLabel} • $sizeStr",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Open") },
+                        onClick = { menuExpanded = false; onOpen() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        onClick = { menuExpanded = false; onShare() }
+                    )
+                    if (!entry.localPath.isNullOrBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("Rename") },
+                            onClick = { menuExpanded = false; onRename() }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Info") },
+                        onClick = { menuExpanded = false; onInfo() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = cs.error) },
+                        onClick = { menuExpanded = false; onDelete() }
+                    )
+                }
+            }
+        }
     }
 }

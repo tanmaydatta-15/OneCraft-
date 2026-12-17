@@ -32,6 +32,7 @@ import com.tanmaydatta.onecraft.data.local.UserAgentPref
 import com.tanmaydatta.onecraft.data.local.VideoContainerPref
 import com.tanmaydatta.onecraft.data.local.VideoQualityLimitPref
 import com.tanmaydatta.onecraft.data.local.VideoResolutionPref
+import com.tanmaydatta.onecraft.data.local.PlayerLayoutPref
 import com.tanmaydatta.onecraft.data.local.ThemeModePref
 import com.tanmaydatta.onecraft.data.local.UpdateChannelPref
 import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
@@ -59,9 +60,12 @@ import com.tanmaydatta.onecraft.metadata.LyricsRepository
 import com.tanmaydatta.onecraft.metadata.LyricsUiState
 import com.tanmaydatta.onecraft.metadata.SmartMetadataResolver
 import com.tanmaydatta.onecraft.metadata.SongDetailedMetadata
+import com.tanmaydatta.onecraft.playback.AudioRemixPreset
+import com.tanmaydatta.onecraft.playback.AutoEqProfile
 import com.tanmaydatta.onecraft.playback.EqualizerPreset
 import com.tanmaydatta.onecraft.playback.EqualizerSpec
 import com.tanmaydatta.onecraft.playback.EqualizerState
+import com.tanmaydatta.onecraft.playback.OneCraftMediaSessionService
 import com.tanmaydatta.onecraft.playback.PlaybackController
 import com.tanmaydatta.onecraft.playback.PlaybackUiState
 import com.tanmaydatta.onecraft.BuildConfig
@@ -352,8 +356,12 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             refreshCacheSizes()
             playbackController.applyAudioEngineSettings(
                 skipSilence = initialSettings.skipSilence,
-                pauseOnHeadsetDisconnect = initialSettings.pauseOnHeadsetDisconnect
+                pauseOnHeadsetDisconnect = initialSettings.pauseOnHeadsetDisconnect,
+                crossfadeSec = initialSettings.crossfade.seconds,
+                fadeOnPause = initialSettings.fadeOutBeforePausing,
+                bitPerfectUsbDac = initialSettings.bitPerfectUsbDac
             )
+            downloadManager.setMaxConcurrentDownloads(initialSettings.concurrentDownloads)
             playbackController.applyEqualizerState(initialSettings.toEqualizerState())
             if (initialSettings.autoUpdateEnabled &&
                 (initialSettings.updateRepoSlug.isNotBlank() || initialSettings.directUpdateFeedUrl.isNotBlank())
@@ -402,6 +410,37 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                         title = title ?: "OneCraft",
                         subtitle = artist ?: "Tap to open offline audio & media",
                         isPlaying = playing
+                    )
+                }
+        }
+        viewModelScope.launch {
+            preferences.settings
+                .map { it.concurrentDownloads }
+                .distinctUntilChanged()
+                .collect { limit ->
+                    downloadManager.setMaxConcurrentDownloads(limit)
+                }
+        }
+        viewModelScope.launch {
+            preferences.settings
+                .map { s ->
+                    listOf(
+                        s.skipSilence,
+                        s.pauseOnHeadsetDisconnect,
+                        s.crossfade.seconds,
+                        s.fadeOutBeforePausing,
+                        s.bitPerfectUsbDac
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { _ ->
+                    val s = settings.value
+                    playbackController.applyAudioEngineSettings(
+                        skipSilence = s.skipSilence,
+                        pauseOnHeadsetDisconnect = s.pauseOnHeadsetDisconnect,
+                        crossfadeSec = s.crossfade.seconds,
+                        fadeOnPause = s.fadeOutBeforePausing,
+                        bitPerfectUsbDac = s.bitPerfectUsbDac
                     )
                 }
         }
@@ -1304,6 +1343,18 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setDynamicColor(v) }
     }
 
+    fun setUseCoverArtAccent(v: Boolean) {
+        viewModelScope.launch { preferences.setUseCoverArtAccent(v) }
+    }
+
+    fun setCustomAccentColorArgb(argb: Long) {
+        viewModelScope.launch { preferences.setCustomAccentColorArgb(argb) }
+    }
+
+    fun setPlayerLayout(layout: PlayerLayoutPref) {
+        viewModelScope.launch { preferences.setPlayerLayout(layout) }
+    }
+
     fun setShowMiniProgressBar(v: Boolean) {
         viewModelScope.launch { preferences.setShowMiniProgressBar(v) }
     }
@@ -1399,6 +1450,21 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     fun setOutputPrecision32Bit(v: Boolean) {
         viewModelScope.launch { preferences.setOutputPrecision32Bit(v) }
     }
+
+    fun setBitPerfectUsbDac(enabled: Boolean) {
+        viewModelScope.launch { preferences.setBitPerfectUsbDac(enabled) }
+        val s = settings.value
+        playbackController.applyAudioEngineSettings(
+            skipSilence = s.skipSilence,
+            pauseOnHeadsetDisconnect = s.pauseOnHeadsetDisconnect,
+            crossfadeSec = s.crossfade.seconds,
+            fadeOnPause = s.fadeOutBeforePausing,
+            bitPerfectUsbDac = enabled
+        )
+    }
+
+    fun isUsbDacConnected(): Boolean =
+        OneCraftMediaSessionService.isUsbDacConnected(getApplication())
 
     fun setDefaultSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
@@ -1832,10 +1898,54 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             } else {
                 current.copy(
                     preset = preset,
-                    bandLevelsDb = preset.bandLevelsDb
+                    bandLevelsDb = preset.bandLevelsDb,
+                    autoEqProfileName = ""
                 )
             }
         }
+    }
+
+    fun applyAutoEqProfile(profile: AutoEqProfile) {
+        val label = "${profile.brand} ${profile.model}".trim()
+        updateEqualizerState { current ->
+            current.copy(
+                enabled = true,
+                preset = EqualizerPreset.CUSTOM,
+                bandLevelsDb = EqualizerSpec.normalizeBands(profile.bandLevelsDb),
+                autoEqProfileName = label
+            )
+        }
+        showStatus("Applied AutoEq curve: $label")
+    }
+
+    fun clearAutoEqProfile() {
+        updateEqualizerState { current ->
+            current.copy(autoEqProfileName = "")
+        }
+    }
+
+    fun setEqReverbWetPercent(wetPercent: Int) {
+        updateEqualizerState { current ->
+            current.copy(reverbWetPercent = wetPercent.coerceIn(0, 100))
+        }
+    }
+
+    fun applyAudioRemixPreset(preset: AudioRemixPreset) {
+        viewModelScope.launch { preferences.setAudioRemixPreset(preset) }
+        playbackController.setPlaybackSpeed(preset.speed)
+        playbackController.setPlaybackPitch(preset.pitch)
+        updateEqualizerState { current ->
+            current.copy(
+                enabled = if (preset == AudioRemixPreset.NONE) current.enabled else true,
+                preset = preset.eqPreset,
+                bandLevelsDb = preset.eqPreset.bandLevelsDb,
+                bassBoostEnabled = if (preset == AudioRemixPreset.BASS_BOOST) true else current.bassBoostEnabled,
+                bassBoostStrength = if (preset == AudioRemixPreset.BASS_BOOST) 650 else current.bassBoostStrength,
+                reverbWetPercent = preset.defaultReverbWetPercent,
+                autoEqProfileName = if (preset == AudioRemixPreset.NONE) current.autoEqProfileName else ""
+            )
+        }
+        showStatus("Remix mode: ${preset.label}")
     }
 
     fun setEqBandDb(bandIndex: Int, db: Float) {
@@ -1846,7 +1956,8 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             updated[bandIndex] = db.coerceIn(EqualizerSpec.MIN_DB, EqualizerSpec.MAX_DB)
             current.copy(
                 preset = EqualizerPreset.CUSTOM,
-                bandLevelsDb = updated
+                bandLevelsDb = updated,
+                autoEqProfileName = ""
             )
         }
     }
@@ -1857,7 +1968,8 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             current.copy(
                 enabled = true,
                 preset = EqualizerPreset.CUSTOM,
-                bandLevelsDb = normalized
+                bandLevelsDb = normalized,
+                autoEqProfileName = ""
             )
         }
     }
@@ -1879,6 +1991,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resetEqualizerFlat() {
+        viewModelScope.launch { preferences.setAudioRemixPreset(AudioRemixPreset.NONE) }
+        playbackController.setPlaybackSpeed(1.0f)
+        playbackController.setPlaybackPitch(1.0f)
         updateEqualizerState { current ->
             current.copy(
                 preset = EqualizerPreset.FLAT,
@@ -1886,7 +2001,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 bassBoostEnabled = false,
                 bassBoostStrength = 0,
                 virtualizerEnabled = false,
-                virtualizerStrength = 0
+                virtualizerStrength = 0,
+                reverbWetPercent = 0,
+                autoEqProfileName = ""
             )
         }
     }
@@ -2152,8 +2269,30 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun retryDownload(task: com.tanmaydatta.onecraft.data.model.DownloadTaskUi) {
-        downloadManager.dismissTask(task.id)
-        startDownload(task.url, null, task.preset)
+        if (task.status == JobStatus.PAUSED) {
+            downloadManager.resumeTask(task.id)
+        } else {
+            downloadManager.dismissTask(task.id)
+            startDownload(task.url, null, task.preset)
+        }
+    }
+
+    fun pauseDownload(taskId: String) {
+        downloadManager.pauseTask(taskId)
+    }
+
+    fun resumeDownload(taskId: String) {
+        downloadManager.resumeTask(taskId)
+    }
+
+    fun pauseAllDownloads() {
+        downloadManager.pauseAll()
+        showStatus("Paused active downloads")
+    }
+
+    fun resumeAllDownloads() {
+        downloadManager.resumeAll()
+        showStatus("Resumed paused downloads")
     }
 
     fun dismissDownload(taskId: String) {
@@ -2706,6 +2845,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun clearArtworkCache() {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()

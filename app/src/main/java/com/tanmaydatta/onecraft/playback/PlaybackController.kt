@@ -66,9 +66,13 @@ class PlaybackController(
     private var mediaController: MediaController? = null
     private var progressJob: Job? = null
     private var artworkWarmupJob: Job? = null
+    private var volumeRampJob: Job? = null
     private var pendingQueue: Pair<List<MediaTrack>, Int>? = null
     private var pendingTrackId: String? = null
     private var pauseAfterCurrentTrack: Boolean = false
+    private var crossfadeSeconds: Int = 0
+    private var fadeOutBeforePausing: Boolean = true
+    private var crossfadeTriggeredForItem: String? = null
     private val artworkByteCache = ConcurrentHashMap<String, ByteArray>()
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
@@ -188,6 +192,12 @@ class PlaybackController(
                 }
                 if (track.id != previousTrackId) {
                     onTrackStarted(track.id)
+                    crossfadeTriggeredForItem = null
+                    if (crossfadeSeconds > 0 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        rampVolume(from = 0.15f, to = 1.0f, durationMs = (crossfadeSeconds * 350L).coerceIn(300L, 2400L))
+                    } else {
+                        controller.volume = 1.0f
+                    }
                 }
                 // Warm artwork cache in background ONLY for next session/neighbors without calling replaceMediaItem on active playback
                 prewarmNeighborArtwork(queue, resolvedIdx)
@@ -561,13 +571,55 @@ class PlaybackController(
     fun togglePlayPause() {
         val controller = mediaController ?: return
         if (controller.isPlaying) {
-            controller.pause()
+            if (fadeOutBeforePausing) {
+                rampVolumeThen(from = controller.volume.coerceIn(0.1f, 1f), to = 0f, durationMs = 260L) {
+                    controller.pause()
+                    controller.volume = 1f
+                }
+            } else {
+                controller.pause()
+            }
         } else {
+            volumeRampJob?.cancel()
             if (controller.playbackState == Player.STATE_IDLE && _uiState.value.currentTrack != null) {
                 playTrack(_uiState.value.currentTrack!!, _uiState.value.queue)
             } else {
+                if (fadeOutBeforePausing) {
+                    rampVolume(from = 0.08f, to = 1f, durationMs = 240L)
+                } else {
+                    controller.volume = 1f
+                }
                 controller.play()
             }
+        }
+    }
+
+    private fun rampVolume(from: Float, to: Float, durationMs: Long) {
+        val controller = mediaController ?: return
+        volumeRampJob?.cancel()
+        volumeRampJob = scope.launch {
+            val steps = 10
+            val stepMs = (durationMs / steps).coerceAtLeast(16L)
+            for (i in 0..steps) {
+                val frac = i.toFloat() / steps.toFloat()
+                controller.volume = (from + (to - from) * frac).coerceIn(0f, 1f)
+                delay(stepMs)
+            }
+        }
+    }
+
+    private fun rampVolumeThen(from: Float, to: Float, durationMs: Long, onDone: () -> Unit) {
+        val controller = mediaController ?: return
+        volumeRampJob?.cancel()
+        volumeRampJob = scope.launch {
+            val steps = 8
+            val stepMs = (durationMs / steps).coerceAtLeast(16L)
+            for (i in 0..steps) {
+                val frac = i.toFloat() / steps.toFloat()
+                controller.volume = (from + (to - from) * frac).coerceIn(0f, 1f)
+                delay(stepMs)
+            }
+            onDone()
         }
     }
 
@@ -719,7 +771,15 @@ class PlaybackController(
         )
     }
 
-    fun applyAudioEngineSettings(skipSilence: Boolean, pauseOnHeadsetDisconnect: Boolean) {
+    fun applyAudioEngineSettings(
+        skipSilence: Boolean,
+        pauseOnHeadsetDisconnect: Boolean,
+        crossfadeSec: Int = crossfadeSeconds,
+        fadeOnPause: Boolean = fadeOutBeforePausing,
+        bitPerfectUsbDac: Boolean = false
+    ) {
+        crossfadeSeconds = crossfadeSec.coerceIn(0, 12)
+        fadeOutBeforePausing = fadeOnPause
         val controller = mediaController ?: return
         controller.sendCustomCommand(
             SessionCommand(OneCraftMediaSessionService.CMD_SET_SKIP_SILENCE, Bundle.EMPTY),
@@ -728,6 +788,10 @@ class PlaybackController(
         controller.sendCustomCommand(
             SessionCommand(OneCraftMediaSessionService.CMD_SET_NOISY_PAUSE, Bundle.EMPTY),
             Bundle().apply { putBoolean(OneCraftMediaSessionService.EXTRA_ENABLED, pauseOnHeadsetDisconnect) }
+        )
+        controller.sendCustomCommand(
+            SessionCommand(OneCraftMediaSessionService.CMD_SET_BIT_PERFECT_USB, Bundle.EMPTY),
+            Bundle().apply { putBoolean(OneCraftMediaSessionService.EXTRA_ENABLED, bitPerfectUsbDac) }
         )
     }
 
@@ -739,6 +803,15 @@ class PlaybackController(
                 if (controller != null && _uiState.value.currentTrack != null && pendingTrackId == null) {
                     val pos = controller.currentPosition.coerceAtLeast(0L)
                     val dur = controller.duration.takeIf { it > 0L } ?: 0L
+                    val cfMs = crossfadeSeconds * 1000L
+                    val activeId = controller.currentMediaItem?.mediaId
+                    if (cfMs > 0L && dur > cfMs + 2000L && controller.hasNextMediaItem() &&
+                        dur - pos <= cfMs && crossfadeTriggeredForItem != activeId
+                    ) {
+                        crossfadeTriggeredForItem = activeId
+                        val fadeOutDur = (dur - pos).coerceIn(500L, 3500L)
+                        rampVolume(from = controller.volume.coerceIn(0.2f, 1f), to = 0.15f, durationMs = fadeOutDur)
+                    }
                     _uiState.update { state ->
                         if (state.currentTrack == null) state
                         else state.copy(

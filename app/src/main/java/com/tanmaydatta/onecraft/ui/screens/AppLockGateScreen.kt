@@ -64,11 +64,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.tanmaydatta.onecraft.R
-import com.tanmaydatta.onecraft.ui.glass.GlassFeel
-import com.tanmaydatta.onecraft.ui.glass.LocalOneCraftHaptics
-import com.tanmaydatta.onecraft.ui.glass.glassPressScale
-import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
-import com.tanmaydatta.onecraft.ui.theme.OneCraftGreenDark
+import com.tanmaydatta.onecraft.ui.theme.GlassFeel
+import com.tanmaydatta.onecraft.ui.theme.LocalOneCraftHaptics
+import com.tanmaydatta.onecraft.ui.theme.glassPressScale
+import com.tanmaydatta.onecraft.ui.theme.oneCraftGlassSurface
 import java.security.MessageDigest
 
 object AppLockSecurity {
@@ -199,12 +198,12 @@ fun AppLockGateScreen(
                                     .size(16.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (filled) Color(0xFFA1101D)
+                                        if (filled) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.surfaceContainerHighest
                                     )
                                     .border(
                                         1.dp,
-                                        if (filled) Color(0xFFA1101D) else MaterialTheme.colorScheme.outlineVariant,
+                                        if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         CircleShape
                                     )
                             )
@@ -272,7 +271,7 @@ fun AppLockGateScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Fingerprint,
                                         contentDescription = "Unlock with biometrics",
-                                        tint = OneCraftGreenDark,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(30.dp)
                                     )
                                 }

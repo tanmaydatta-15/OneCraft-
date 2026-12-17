@@ -1,7 +1,14 @@
 package com.tanmaydatta.onecraft.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes as PlatformAudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioMixerAttributes
+import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -32,7 +39,19 @@ class OneCraftMediaSessionService : MediaSessionService() {
         const val CMD_SET_SKIP_SILENCE = "com.tanmaydatta.onecraft.playback.SET_SKIP_SILENCE"
         const val CMD_SET_NOISY_PAUSE = "com.tanmaydatta.onecraft.playback.SET_NOISY_PAUSE"
         const val CMD_APPLY_AUDIO_EFFECTS = "com.tanmaydatta.onecraft.playback.APPLY_AUDIO_EFFECTS"
+        const val CMD_SET_BIT_PERFECT_USB = "com.tanmaydatta.onecraft.playback.SET_BIT_PERFECT_USB"
         const val EXTRA_ENABLED = "enabled"
+
+        fun isUsbDacConnected(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            return outputs.any { dev ->
+                dev.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                    dev.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && dev.type == AudioDeviceInfo.TYPE_USB_ACCESSORY)
+            }
+        }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -48,8 +67,7 @@ class OneCraftMediaSessionService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        // Use hardware MediaCodec decoders first for instant, glitch-free track switching,
-        // falling back seamlessly to NextLib software decoders (e.g. AV1 / exotic audio) only when needed.
+        // Hardware MediaCodec decoders first for instant track switching, NextLib fallback when needed
         val renderersFactory = runCatching {
             NextRenderersFactory(this)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -66,7 +84,6 @@ class OneCraftMediaSessionService : MediaSessionService() {
             .build()
         exoPlayer = player
 
-        // Bind DSP Equalizer, BassBoost, and Virtualizer directly to ExoPlayer's audio session ID
         if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
             audioEffectsController.attachToSession(player.audioSessionId)
         }
@@ -78,11 +95,11 @@ class OneCraftMediaSessionService : MediaSessionService() {
             }
         })
 
-        // Restore persisted equalizer state immediately on service start
         serviceScope.launch {
             runCatching {
                 val saved = PreferencesManager(applicationContext).settings.first()
                 audioEffectsController.applyState(saved.toEqualizerState())
+                applyBitPerfectUsbMixer(saved.bitPerfectUsbDac)
             }
         }
 
@@ -105,6 +122,7 @@ class OneCraftMediaSessionService : MediaSessionService() {
                     .add(SessionCommand(CMD_SET_SKIP_SILENCE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_NOISY_PAUSE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_APPLY_AUDIO_EFFECTS, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_BIT_PERFECT_USB, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -121,6 +139,7 @@ class OneCraftMediaSessionService : MediaSessionService() {
                 when (customCommand.customAction) {
                     CMD_SET_SKIP_SILENCE -> exoPlayer?.skipSilenceEnabled = enabled
                     CMD_SET_NOISY_PAUSE -> exoPlayer?.setHandleAudioBecomingNoisy(enabled)
+                    CMD_SET_BIT_PERFECT_USB -> applyBitPerfectUsbMixer(enabled)
                     CMD_APPLY_AUDIO_EFFECTS -> {
                         val eqState = EqualizerState.fromBundle(args)
                         exoPlayer?.audioSessionId?.let { sid ->
@@ -139,6 +158,41 @@ class OneCraftMediaSessionService : MediaSessionService() {
             .setSessionActivity(sessionActivityPendingIntent)
             .setCallback(callback)
             .build()
+    }
+
+    private fun applyBitPerfectUsbMixer(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val platformAttrs = PlatformAudioAttributes.Builder()
+            .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+            .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        val usbDevices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        usbDevices.forEach { device ->
+            runCatching {
+                if (enabled) {
+                    val supported = am.getSupportedMixerAttributes(device)
+                    val bitPerfect = supported.firstOrNull {
+                        it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+                    }
+                    if (bitPerfect != null) {
+                        am.setPreferredMixerAttributes(platformAttrs, device, bitPerfect)
+                    } else {
+                        val pcmFloat = supported.firstOrNull {
+                            it.format.encoding == AudioFormat.ENCODING_PCM_FLOAT ||
+                                it.format.encoding == AudioFormat.ENCODING_PCM_24BIT_PACKED
+                        }
+                        if (pcmFloat != null) {
+                            am.setPreferredMixerAttributes(platformAttrs, device, pcmFloat)
+                        }
+                    }
+                } else {
+                    am.clearPreferredMixerAttributes(platformAttrs, device)
+                }
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {

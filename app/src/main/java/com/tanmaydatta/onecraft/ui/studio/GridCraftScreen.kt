@@ -78,7 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.docs.DocumentRepository
 import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
-import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import kotlinx.coroutines.Dispatchers

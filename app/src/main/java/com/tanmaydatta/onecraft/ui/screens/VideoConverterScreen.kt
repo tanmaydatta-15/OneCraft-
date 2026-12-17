@@ -88,7 +88,7 @@ import com.tanmaydatta.onecraft.data.model.MediaType
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.nativecore.NativeVideoConvertRequest
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
-import com.tanmaydatta.onecraft.ui.components.formatBytes
+import com.tanmaydatta.onecraft.ui.component.formatBytes
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import java.util.Locale
 import kotlin.math.roundToLong

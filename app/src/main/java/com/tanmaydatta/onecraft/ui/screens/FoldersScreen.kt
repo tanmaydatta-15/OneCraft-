@@ -1,7 +1,7 @@
 /*
  * OneCraft — Unified Offline-First Media & Creative Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Local folder browser screen.
+ * OpenTune-themed local media folder browser screen.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.screens
@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanmaydatta.onecraft.data.model.MediaTrack
-import com.tanmaydatta.onecraft.ui.components.GroupedTrackRow
-import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
-import com.tanmaydatta.onecraft.ui.components.formatBytes
+import com.tanmaydatta.onecraft.ui.component.GroupedTrackRow
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.component.groupedCardShape
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
@@ -131,6 +133,7 @@ fun FoldersScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .minimumInteractiveComponentSize()
                                                 .clickable { selectedFolder = folder }
                                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -138,7 +141,7 @@ fun FoldersScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.Folder,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                             Spacer(modifier = Modifier.width(14.dp))
@@ -203,14 +206,14 @@ fun FoldersScreen(
                     itemsIndexed(folderTracks, key = { _, it -> it.id }) { index, track ->
                         GroupedTrackRow(
                             track = track,
-                            index = index,
-                            totalCount = folderTracks.size,
-                            isActive = track.id == currentTrackId,
+                            isCurrent = track.id == currentTrackId,
+                            shape = groupedCardShape(index, folderTracks.size),
+                            showDivider = index < folderTracks.lastIndex,
                             onClick = { onPlayTrack(track, folderTracks) },
                             onPlayNext = { onPlayNext(track) },
-                            onToggleLike = { onToggleLike(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
-                            onSongInfo = { onShowSongInfo(track) }
+                            onToggleLike = { onToggleLike(track) },
+                            onShowInfo = { onShowSongInfo(track) }
                         )
                     }
                 }

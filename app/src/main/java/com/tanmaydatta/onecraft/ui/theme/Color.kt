@@ -1,123 +1,144 @@
 /*
- * OneCraft — Unified Android Media Suite
+ * OneCraft — OpenTune Compose Design System Palette
  * Copyright (C) 2025-2026 Tanmay Datta
- * Light & Dark/AMOLED monochrome + emerald-green design tokens adapted with GPL-3.0 inspiration
- * from BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Theme system & color architecture adapted from OpenTune (justshivv/Opentune, GPL-3.0).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// BitChord-Matched Monochrome & Emerald Green Design Tokens (No Pink Theme)
-val OneCraftGreenLight = Color(0xFF34C759)
-val OneCraftGreenDark = Color(0xFF30D158)
-val OneCraftSwitchOffLight = Color(0xFFE5E5EA)
-val OneCraftSwitchOffDark = Color(0xFF39393D)
+data class AccentSwatch(
+    val name: String,
+    val argb: Long
+) {
+    val color: Color get() = Color(argb.toInt())
+}
 
-val OneCraftBackPillLight = Color(0xFFE5E5EA)
-val OneCraftBackPillDark = Color(0xFF1C1C1E)
+// Curated OpenTune Expressive Accent Swatches (0L = Cover-Art / System Default)
+val OpenTuneAccentSwatches: List<AccentSwatch> = listOf(
+    AccentSwatch("Cover Art / Indigo", 0L),
+    AccentSwatch("Electric Violet", 0xFF8B5CF6L),
+    AccentSwatch("OpenTune Emerald", 0xFF10B981L),
+    AccentSwatch("Ocean Blue", 0xFF3B82F6L),
+    AccentSwatch("Crimson Coral", 0xFFF43F5EL),
+    AccentSwatch("Amber Gold", 0xFFF59E0BL),
+    AccentSwatch("Cyan Teal", 0xFF06B6D4L),
+    AccentSwatch("Monochrome", 0xFFFFFFFFL)
+)
 
-val OneCraftNavActiveLight = Color(0xFFE5E5EA)
-val OneCraftNavActiveDark = Color(0xFF3A3A3C)
+// Core Brand & Utility Tokens
+val OpenTuneIndigo = Color(0xFF6366F1)
+val OpenTuneViolet = Color(0xFF8B5CF6)
+val OpenTuneEmerald = Color(0xFF10B981)
+val OpenTuneEmeraldLight = Color(0xFF059669)
+val OpenTuneCoral = Color(0xFFF24E42)
+val OpenTuneReplayAccent = Color(0xFFFF375F)
+val OpenTuneAmber = Color(0xFFF59E0B)
+val OpenTuneBlue = Color(0xFF3B82F6)
 
-val OneCraftDividerLight = Color(0xFFE5E5EA)
-val OneCraftDividerDark = Color(0xFF2C2C2E)
+// Switch / Pill Helpers
+val OneCraftGreenLight = Color(0xFF10B981)
+val OneCraftGreenDark = Color(0xFF34D399)
+val OneCraftSwitchOffLight = Color(0xFFE2E8F0)
+val OneCraftSwitchOffDark = Color(0xFF2D2D35)
 
-val OneCraftGlassBorderDark = Color(0x1FFFFFFF)
-val OneCraftGlassBorderLight = Color(0x12000000)
+val OneCraftBackPillLight = Color(0xFFEAECEF)
+val OneCraftBackPillDark = Color(0xFF1E1E24)
 
-// Replay rank indicator accent (Page 1 numeric rank only)
-val OneCraftReplayRankAccent = Color(0xFFFF375F)
+val OneCraftNavActiveLight = Color(0xFFE2E6F3)
+val OneCraftNavActiveDark = Color(0xFF272730)
 
-// Compatibility aliases kept clean (no pink surfaces)
-val OneCraftAccentPrimary = Color(0xFF000000)
-val OneCraftAccentSurface = Color(0xFF1C1C1E)
-val OneCraftAccentContainer = Color(0xFF2C2C2E)
+val OneCraftDividerLight = Color(0xFFE4E6EB)
+val OneCraftDividerDark = Color(0xFF23232B)
+
+val OneCraftGlassBorderDark = Color(0x22FFFFFF)
+val OneCraftGlassBorderLight = Color(0x14000000)
+
+// Compatibility Aliases
+val OneCraftAccentPrimary = OpenTuneIndigo
+val OneCraftAccentSurface = Color(0xFF17171C)
+val OneCraftAccentContainer = Color(0xFF23232B)
 val OneCraftObsidian = Color(0xFF000000)
-val OneCraftBrandAccent = Color(0xFF1C1C1E)
-val OneCraftBrandAccentEnd = Color(0xFF3A3A3C)
-val OneCraftEspresso = Color(0xFF1C1C1E)
-val OneCraftBlushTint = Color(0xFFEFEFF4)
 
-// BitChord Light Mode Palette (Pages 1, 3–11: #F5F5F7 canvas, #FFFFFF / #EFEFF4 grouped cards, #000000 text, #8E8E93 secondary)
-val OneCraftLightPrimary = Color(0xFF000000)
-val OneCraftLightOnPrimary = Color(0xFFFFFFFF)
-val OneCraftLightPrimaryContainer = Color(0xFFE5E5EA)
-val OneCraftLightOnPrimaryContainer = Color(0xFF000000)
+// OpenTune Light Palette
+val OpenTuneLightPrimary = Color(0xFF4F46E5)
+val OpenTuneLightOnPrimary = Color(0xFFFFFFFF)
+val OpenTuneLightPrimaryContainer = Color(0xFFE0E7FF)
+val OpenTuneLightOnPrimaryContainer = Color(0xFF1E1B4B)
 
-val OneCraftLightSecondary = Color(0xFF34C759)
-val OneCraftLightOnSecondary = Color(0xFFFFFFFF)
-val OneCraftLightSecondaryContainer = Color(0xFFE5E5EA)
-val OneCraftLightOnSecondaryContainer = Color(0xFF000000)
+val OpenTuneLightSecondary = Color(0xFF059669)
+val OpenTuneLightOnSecondary = Color(0xFFFFFFFF)
+val OpenTuneLightSecondaryContainer = Color(0xFFD1FAE5)
+val OpenTuneLightOnSecondaryContainer = Color(0xFF064E3B)
 
-val OneCraftLightTertiary = Color(0xFF007AFF)
-val OneCraftLightOnTertiary = Color(0xFFFFFFFF)
-val OneCraftLightTertiaryContainer = Color(0xFFE5F1FF)
-val OneCraftLightOnTertiaryContainer = Color(0xFF003B7A)
+val OpenTuneLightTertiary = Color(0xFF0284C7)
+val OpenTuneLightOnTertiary = Color(0xFFFFFFFF)
+val OpenTuneLightTertiaryContainer = Color(0xFFE0F2FE)
+val OpenTuneLightOnTertiaryContainer = Color(0xFF0C4A6E)
 
-val OneCraftLightError = Color(0xFFFF3B30)
-val OneCraftLightOnError = Color(0xFFFFFFFF)
-val OneCraftLightErrorContainer = Color(0xFFFFE5E4)
-val OneCraftLightOnErrorContainer = Color(0xFF8C1D18)
+val OpenTuneLightError = Color(0xFFDC2626)
+val OpenTuneLightOnError = Color(0xFFFFFFFF)
+val OpenTuneLightErrorContainer = Color(0xFFFEE2E2)
+val OpenTuneLightOnErrorContainer = Color(0xFF7F1D1D)
 
-val OneCraftLightBackground = Color(0xFFF5F5F7)
-val OneCraftLightOnBackground = Color(0xFF000000)
-val OneCraftLightSurface = Color(0xFFF5F5F7)
-val OneCraftLightSurfaceDim = Color(0xFFE5E5EA)
-val OneCraftLightSurfaceBright = Color(0xFFFFFFFF)
-val OneCraftLightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val OneCraftLightSurfaceContainerLow = Color(0xFFFFFFFF)
-val OneCraftLightSurfaceContainer = Color(0xFFEFEFF4)
-val OneCraftLightSurfaceContainerHigh = Color(0xFFE5E5EA)
-val OneCraftLightSurfaceContainerHighest = Color(0xFFD1D1D6)
+val OpenTuneLightBackground = Color(0xFFF6F7FA)
+val OpenTuneLightOnBackground = Color(0xFF111827)
+val OpenTuneLightSurface = Color(0xFFF6F7FA)
+val OpenTuneLightSurfaceDim = Color(0xFFE8EBF0)
+val OpenTuneLightSurfaceBright = Color(0xFFFFFFFF)
+val OpenTuneLightSurfaceContainerLowest = Color(0xFFFFFFFF)
+val OpenTuneLightSurfaceContainerLow = Color(0xFFFFFFFF)
+val OpenTuneLightSurfaceContainer = Color(0xFFEEF0F5)
+val OpenTuneLightSurfaceContainerHigh = Color(0xFFE5E8F0)
+val OpenTuneLightSurfaceContainerHighest = Color(0xFFD8DCE6)
 
-val OneCraftLightOnSurface = Color(0xFF000000)
-val OneCraftLightSurfaceVariant = Color(0xFFEFEFF4)
-val OneCraftLightOnSurfaceVariant = Color(0xFF8E8E93)
-val OneCraftLightOutline = Color(0xFFC7C7CC)
-val OneCraftLightOutlineVariant = Color(0xFFE5E5EA)
-val OneCraftLightInverseSurface = Color(0xFF1C1C1E)
-val OneCraftLightInverseOnSurface = Color(0xFFFFFFFF)
-val OneCraftLightInversePrimary = Color(0xFFFFFFFF)
+val OpenTuneLightOnSurface = Color(0xFF111827)
+val OpenTuneLightSurfaceVariant = Color(0xFFEEF0F5)
+val OpenTuneLightOnSurfaceVariant = Color(0xFF6B7280)
+val OpenTuneLightOutline = Color(0xFFC4C9D4)
+val OpenTuneLightOutlineVariant = Color(0xFFE2E5EC)
+val OpenTuneLightInverseSurface = Color(0xFF18181D)
+val OpenTuneLightInverseOnSurface = Color(0xFFF9FAFB)
+val OpenTuneLightInversePrimary = Color(0xFFA5B4FC)
 
-// BitChord Dark / Pure AMOLED Mode Palette (Pages 12–23: Pure #000000 canvas, #1C1C1E grouped cards, #2C2C2E dividers)
-val OneCraftPrimary = Color(0xFFFFFFFF)
-val OneCraftOnPrimary = Color(0xFF000000)
-val OneCraftPrimaryContainer = Color(0xFF2C2C2E)
-val OneCraftOnPrimaryContainer = Color(0xFFFFFFFF)
+// OpenTune Elevated Dark Palette (#111114 canvas, #1A1A20 cards)
+val OpenTuneDarkPrimary = Color(0xFF818CF8)
+val OpenTuneDarkOnPrimary = Color(0xFF0B0E24)
+val OpenTuneDarkPrimaryContainer = Color(0xFF282A4D)
+val OpenTuneDarkOnPrimaryContainer = Color(0xFFE0E7FF)
 
-val OneCraftSecondary = Color(0xFF30D158)
-val OneCraftOnSecondary = Color(0xFF000000)
-val OneCraftSecondaryContainer = Color(0xFF3A3A3C)
-val OneCraftOnSecondaryContainer = Color(0xFFFFFFFF)
+val OpenTuneDarkSecondary = Color(0xFF34D399)
+val OpenTuneDarkOnSecondary = Color(0xFF022C22)
+val OpenTuneDarkSecondaryContainer = Color(0xFF14382C)
+val OpenTuneDarkOnSecondaryContainer = Color(0xFFD1FAE5)
 
-val OneCraftTertiary = Color(0xFF0A84FF)
-val OneCraftOnTertiary = Color(0xFFFFFFFF)
-val OneCraftTertiaryContainer = Color(0xFF1C2C40)
-val OneCraftOnTertiaryContainer = Color(0xFFD6E9FF)
+val OpenTuneDarkTertiary = Color(0xFF38BDF8)
+val OpenTuneDarkOnTertiary = Color(0xFF082F49)
+val OpenTuneDarkTertiaryContainer = Color(0xFF142D42)
+val OpenTuneDarkOnTertiaryContainer = Color(0xFFE0F2FE)
 
-val OneCraftError = Color(0xFFFF453A)
-val OneCraftOnError = Color(0xFFFFFFFF)
-val OneCraftErrorContainer = Color(0xFF4A1210)
-val OneCraftOnErrorContainer = Color(0xFFFFDAD6)
+val OpenTuneDarkError = Color(0xFFF87171)
+val OpenTuneDarkOnError = Color(0xFF450A0A)
+val OpenTuneDarkErrorContainer = Color(0xFF4C1414)
+val OpenTuneDarkOnErrorContainer = Color(0xFFFEE2E2)
 
-val OneCraftBackground = Color(0xFF000000)
-val OneCraftOnBackground = Color(0xFFFFFFFF)
-val OneCraftSurface = Color(0xFF000000)
-val OneCraftSurfaceDim = Color(0xFF000000)
-val OneCraftSurfaceBright = Color(0xFF2C2C2E)
-val OneCraftSurfaceContainerLowest = Color(0xFF000000)
-val OneCraftSurfaceContainerLow = Color(0xFF1C1C1E)
-val OneCraftSurfaceContainer = Color(0xFF1C1C1E)
-val OneCraftSurfaceContainerHigh = Color(0xFF2C2C2E)
-val OneCraftSurfaceContainerHighest = Color(0xFF3A3A3C)
+val OpenTuneDarkBackground = Color(0xFF111114)
+val OpenTuneDarkOnBackground = Color(0xFFF4F4F6)
+val OpenTuneDarkSurface = Color(0xFF111114)
+val OpenTuneDarkSurfaceDim = Color(0xFF0C0C0F)
+val OpenTuneDarkSurfaceBright = Color(0xFF24242C)
+val OpenTuneDarkSurfaceContainerLowest = Color(0xFF0B0B0E)
+val OpenTuneDarkSurfaceContainerLow = Color(0xFF17171C)
+val OpenTuneDarkSurfaceContainer = Color(0xFF1E1E24)
+val OpenTuneDarkSurfaceContainerHigh = Color(0xFF26262E)
+val OpenTuneDarkSurfaceContainerHighest = Color(0xFF31313B)
 
-val OneCraftOnSurface = Color(0xFFFFFFFF)
-val OneCraftSurfaceVariant = Color(0xFF2C2C2E)
-val OneCraftOnSurfaceVariant = Color(0xFF8E8E93)
-val OneCraftOutline = Color(0xFF48484A)
-val OneCraftOutlineVariant = Color(0xFF2C2C2E)
-val OneCraftInverseSurface = Color(0xFFF5F5F7)
-val OneCraftInverseOnSurface = Color(0xFF000000)
-val OneCraftInversePrimary = Color(0xFF000000)
+val OpenTuneDarkOnSurface = Color(0xFFF4F4F6)
+val OpenTuneDarkSurfaceVariant = Color(0xFF22222A)
+val OpenTuneDarkOnSurfaceVariant = Color(0xFF9CA3AF)
+val OpenTuneDarkOutline = Color(0xFF444452)
+val OpenTuneDarkOutlineVariant = Color(0xFF282832)
+val OpenTuneDarkInverseSurface = Color(0xFFF4F4F6)
+val OpenTuneDarkInverseOnSurface = Color(0xFF111114)
+val OpenTuneDarkInversePrimary = Color(0xFF4F46E5)

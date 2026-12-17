@@ -40,6 +40,7 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
         setContent {
             val settings by echoViewModel.settings.collectAsStateWithLifecycle()
+            val playbackState by echoViewModel.playbackState.collectAsStateWithLifecycle()
             val systemInDark = isSystemInDarkTheme()
             val useDarkTheme = when (settings.themeMode) {
                 ThemeModePref.SYSTEM -> systemInDark
@@ -60,6 +61,10 @@ class MainActivity : FragmentActivity() {
                 darkTheme = useDarkTheme,
                 pureBlackAmoled = settings.pureBlackAmoled,
                 dynamicColor = settings.dynamicColor,
+                useCoverArtAccent = settings.useCoverArtAccent,
+                customAccentColorArgb = settings.customAccentColorArgb,
+                activeArtworkUri = playbackState.currentTrack?.artworkUriString,
+                activeArtworkResId = playbackState.currentTrack?.artworkResId,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
                 reduceAnimation = settings.reduceAnimation,
                 disableBlendEffects = settings.disableBlendEffects,

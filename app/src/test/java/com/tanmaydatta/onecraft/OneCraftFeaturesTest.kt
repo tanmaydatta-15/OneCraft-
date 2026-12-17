@@ -101,13 +101,13 @@ class OneCraftFeaturesTest {
     }
 
     @Test
-    fun equalizerPresetsAndInterpolation_coverTenBandsWithinRange() {
-        assertEquals(10, EqualizerPreset.entries.size)
-        assertEquals(10, EqualizerSpec.BAND_FREQS_HZ.size)
-        assertEquals(10, EqualizerSpec.BAND_LABELS.size)
+    fun equalizerPresetsAndInterpolation_coverFifteenBandsWithinRange() {
+        assertEquals(12, EqualizerPreset.entries.size)
+        assertEquals(15, EqualizerSpec.BAND_FREQS_HZ.size)
+        assertEquals(15, EqualizerSpec.BAND_LABELS.size)
 
         for (preset in EqualizerPreset.entries) {
-            assertEquals("Preset ${preset.label} must have 10 bands", 10, preset.bandLevelsDb.size)
+            assertEquals("Preset ${preset.label} must have 15 bands", 15, preset.bandLevelsDb.size)
             for (db in preset.bandLevelsDb) {
                 assertTrue(db in EqualizerSpec.MIN_DB..EqualizerSpec.MAX_DB)
             }
@@ -117,8 +117,8 @@ class OneCraftFeaturesTest {
         val decoded = EqualizerSpec.decodeBandLevels(encoded)
         assertEquals(EqualizerPreset.ROCK.bandLevelsDb, decoded)
 
-        // Log-frequency interpolation at exact 1 kHz band should match 1 kHz dB * 100 mB
-        val bands = listOf(0f, 0f, 0f, 0f, 0f, 6f, 0f, 0f, 0f, 0f)
+        // Log-frequency interpolation at exact 1 kHz band (index 8) should match 1 kHz dB * 100 mB
+        val bands = List(15) { idx -> if (idx == 8) 6f else 0f }
         val mb1k = AudioEffectsController.interpolateBandMillibels(
             targetFreqHz = 1000,
             uiBandsDb = bands,

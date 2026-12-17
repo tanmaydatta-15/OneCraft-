@@ -80,8 +80,9 @@ import com.tanmaydatta.onecraft.metadata.AudioMetadataEngine
 import com.tanmaydatta.onecraft.metadata.EditableAudioTags
 import com.tanmaydatta.onecraft.metadata.SongDetailedMetadata
 import com.tanmaydatta.onecraft.metadata.TagSaveResult
-import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
-import com.tanmaydatta.onecraft.ui.components.TrackArtwork
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.tanmaydatta.onecraft.ui.component.OneCraftSubScreenHeader
+import com.tanmaydatta.onecraft.ui.component.TrackArtwork
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
 import com.tanmaydatta.onecraft.ui.theme.oneCraftSwitchOnColor
@@ -253,6 +254,7 @@ fun TagEditorScreen(
                             color = saveAccent,
                             contentColor = Color.White,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(38.dp)
                                 .testTag("tag_editor_save_btn")
                         ) {
@@ -342,6 +344,7 @@ fun TagEditorScreen(
                             contentColor = Color.White,
                             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(44.dp)
                                 .testTag("tag_editor_pick_cover_btn")
                         ) {
@@ -364,6 +367,7 @@ fun TagEditorScreen(
                             contentColor = Color.White,
                             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(44.dp)
                                 .testTag("tag_editor_delete_cover_btn")
                         ) {

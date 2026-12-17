@@ -60,6 +60,8 @@ class MediaDownloadWorker(
         const val KEY_SPEED = "speed"
         const val KEY_ETA = "eta"
         const val KEY_ENGINE = "engine"
+        const val KEY_DOWNLOADED_BYTES = "downloaded_bytes"
+        const val KEY_TOTAL_BYTES = "total_bytes"
         const val KEY_TITLE = "title"
         const val KEY_BADGE = "badge"
         const val KEY_OUTPUT_URI = "output_uri"
@@ -134,6 +136,7 @@ class MediaDownloadWorker(
         }
 
         val workDir = File(applicationContext.cacheDir, "dl_work/wm_$taskId").apply { mkdirs() }
+        var pausedByRequest = false
         return try {
             val req = HybridDownloadRequest(
                 taskId = taskId,
@@ -160,7 +163,12 @@ class MediaDownloadWorker(
                 },
                 onProgress = { tp ->
                     if (isStopped) {
-                        router.cancel(taskId)
+                        if (router.isPaused(taskId)) {
+                            pausedByRequest = true
+                            router.pause(taskId)
+                        } else {
+                            router.cancel(taskId)
+                        }
                         return@execute
                     }
                     val pct = (tp.fraction * 100f).toInt().coerceIn(0, 99)
@@ -170,6 +178,8 @@ class MediaDownloadWorker(
                             .putString(KEY_SPEED, tp.speedLabel)
                             .putString(KEY_ETA, tp.etaLabel)
                             .putString(KEY_ENGINE, activeRouteBadge)
+                            .putLong(KEY_DOWNLOADED_BYTES, tp.downloadedBytes)
+                            .putLong(KEY_TOTAL_BYTES, tp.totalBytes)
                             .build()
                     )
                     val now = System.currentTimeMillis()
@@ -180,13 +190,22 @@ class MediaDownloadWorker(
                 }
             )
 
-            if (isStopped) {
+            if (isStopped || router.isPaused(taskId)) {
+                if (router.isPaused(taskId)) {
+                    pausedByRequest = true
+                    router.pause(taskId)
+                    return Result.failure(Data.Builder().putString(KEY_ERROR, "Paused").build())
+                }
                 router.cancel(taskId)
                 return Result.failure(Data.Builder().putString(KEY_ERROR, "Cancelled").build())
             }
 
             if (outputResult.isFailure) {
                 val err = outputResult.exceptionOrNull()?.message ?: "Download failed"
+                if (err.equals("Paused", ignoreCase = true) || router.isPaused(taskId)) {
+                    pausedByRequest = true
+                    return Result.failure(Data.Builder().putString(KEY_ERROR, "Paused").build())
+                }
                 return Result.failure(Data.Builder().putString(KEY_ERROR, err).build())
             }
 
@@ -279,9 +298,12 @@ class MediaDownloadWorker(
                     .build()
             )
         } catch (t: Throwable) {
-            Result.failure(Data.Builder().putString(KEY_ERROR, t.message ?: "Download failed").build())
+            if (router.isPaused(taskId)) pausedByRequest = true
+            Result.failure(Data.Builder().putString(KEY_ERROR, if (pausedByRequest) "Paused" else (t.message ?: "Download failed")).build())
         } finally {
-            runCatching { workDir.deleteRecursively() }
+            if (!pausedByRequest && !router.isPaused(taskId)) {
+                runCatching { workDir.deleteRecursively() }
+            }
         }
     }
 

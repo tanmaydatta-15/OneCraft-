@@ -168,8 +168,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.hypot
 
-private val PdfCoral = Color(0xFFF25C3B)
-private val PdfCoralDark = Color(0xFFF24E42)
 private val PdfInk = Color(0xFF111111)
 private val PdfMuted = Color(0xFF7A8089)
 private val PdfDivider = Color(0xFFECEEF2)
@@ -1045,7 +1043,7 @@ fun PdfCraftScreen(
                         Spacer(Modifier.width(4.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = PdfCoral,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(end = 6.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -1059,7 +1057,7 @@ fun PdfCraftScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Save edits", tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Check, contentDescription = "Save edits", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1135,7 +1133,7 @@ fun PdfCraftScreen(
                                 onClick = { showStirlingToolkitSheet = true },
                                 modifier = Modifier.size(38.dp).testTag("pdf_stirling_toolkit_btn")
                             ) {
-                                Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Stirling PDF Tools", tint = PdfCoral, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Stirling PDF Tools", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             }
                             IconButton(
                                 onClick = { showMoreSheet = true },
@@ -1176,10 +1174,13 @@ fun PdfCraftScreen(
                             Button(
                                 onClick = { runOcrAction() },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
                                 modifier = Modifier.testTag("pdf_perform_ocr_button")
                             ) {
-                                Text("Perform OCR", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                Text("Perform OCR", style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(
                                 onClick = { showScannedOcrBanner = false },
@@ -1260,7 +1261,7 @@ fun PdfCraftScreen(
                         Text(
                             text = "Tap any dashed box on the page to edit its text, then tap ✓ to save.",
                             fontSize = 12.sp,
-                            color = PdfCoralDark,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -1288,7 +1289,7 @@ fun PdfCraftScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Block, contentDescription = null, tint = PdfCoral, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Text(
                             text = "Drag to draw black redaction boxes (${redactionBoxes.size} marked). Burn flattens permanently.",
                             fontSize = 11.sp,
@@ -1332,9 +1333,9 @@ fun PdfCraftScreen(
                                         else -> 0.75f
                                     }
                                     speakCurrentPage()
-                                }) { Text("${ttsRate}x", color = PdfCoral) }
+                                }) { Text("${ttsRate}x", color = MaterialTheme.colorScheme.primary) }
                                 IconButton(onClick = { stopTts() }) {
-                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop reading", tint = PdfCoral)
+                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop reading", tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -1391,7 +1392,7 @@ fun PdfCraftScreen(
                                             .background(swatch)
                                             .border(
                                                 width = if (inkColor == swatch) 2.5.dp else 1.dp,
-                                                color = if (inkColor == swatch) PdfCoral else PdfDivider,
+                                                color = if (inkColor == swatch) MaterialTheme.colorScheme.primary else PdfDivider,
                                                 shape = CircleShape
                                             )
                                             .clickable { inkColor = swatch }
@@ -1480,11 +1481,14 @@ fun PdfCraftScreen(
                                 Button(
                                     onClick = { performBurnRedactions() },
                                     enabled = redactionBoxes.isNotEmpty(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("pdf_burn_redactions_btn")
                                 ) {
-                                    Text("Burn (${redactionBoxes.size})", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Burn (${redactionBoxes.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1577,7 +1581,7 @@ fun PdfCraftScreen(
                         Icon(
                             Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
-                            tint = PdfCoralDark,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -1597,12 +1601,15 @@ fun PdfCraftScreen(
                     Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = { openPdfLauncher.launch(arrayOf("application/pdf")) },
-                        colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier.testTag("pdf_open_document_button")
                     ) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Open Local PDF", color = Color.White)
+                        Text("Open Local PDF")
                     }
                 }
             } else if (reflowMode) {
@@ -1846,7 +1853,7 @@ fun PdfCraftScreen(
                                     .width(4.dp)
                                     .height(thumbH)
                                     .clip(CircleShape)
-                                    .background(PdfCoral)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -1881,7 +1888,7 @@ fun PdfCraftScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = PdfCoral, strokeWidth = 2.5.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp)
                             Text(busyMessage.orEmpty(), fontSize = 14.sp, color = PdfInk)
                         }
                     }
@@ -2042,7 +2049,10 @@ fun PdfCraftScreen(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     onClick = {
                         val edit = PdfTextEditReplacement(
                             pageIndex = targetPagePos,
@@ -2056,7 +2066,7 @@ fun PdfCraftScreen(
                         redoStack.clear()
                         editingBoxTarget = null
                     }
-                ) { Text("Apply", color = Color.White) }
+                ) { Text("Apply") }
             },
             dismissButton = {
                 TextButton(onClick = { editingBoxTarget = null }) { Text("Cancel", color = PdfMuted) }
@@ -2116,7 +2126,10 @@ fun PdfCraftScreen(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     onClick = {
                         val txt = textDialogInput.trim()
                         if (txt.isNotEmpty()) {
@@ -2128,7 +2141,7 @@ fun PdfCraftScreen(
                         }
                         pendingTextTapNorm = null
                     }
-                ) { Text("Place", color = Color.White) }
+                ) { Text("Place") }
             },
             dismissButton = { TextButton(onClick = { pendingTextTapNorm = null }) { Text("Cancel", color = PdfMuted) } }
         )
@@ -2150,13 +2163,16 @@ fun PdfCraftScreen(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     onClick = {
                         watermarkText = watermarkDraft.trim().ifBlank { null }
                         showWatermarkDialog = false
                         performSaveEdited(suffix = "Watermarked")
                     }
-                ) { Text("Apply & Save", color = Color.White) }
+                ) { Text("Apply & Save") }
             },
             dismissButton = { TextButton(onClick = { showWatermarkDialog = false }) { Text("Cancel", color = PdfMuted) } }
         )
@@ -2179,14 +2195,17 @@ fun PdfCraftScreen(
             confirmButton = {
                 Button(
                     enabled = passwordDraft.length >= 3,
-                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     onClick = {
                         val pwd = passwordDraft
                         passwordDraft = ""
                         showEncryptDialog = false
                         performSaveEdited(password = pwd, suffix = "Protected")
                     }
-                ) { Text("Encrypt & Save", color = Color.White) }
+                ) { Text("Encrypt & Save") }
             },
             dismissButton = { TextButton(onClick = { showEncryptDialog = false }) { Text("Cancel", color = PdfMuted) } }
         )
@@ -2212,8 +2231,11 @@ fun PdfCraftScreen(
             confirmButton = {
                 Button(
                     onClick = { showInfoDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral)
-                ) { Text("OK", color = Color.White) }
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) { Text("OK") }
             }
         )
     }
@@ -2581,7 +2603,7 @@ fun PdfCraftScreen(
                             pdfVerticalListState.animateScrollToItem(if (twoPageSpread) target / 2 else target)
                         }
                     }
-                ) { Text("Scroll To", color = PdfCoral, fontWeight = FontWeight.Bold) }
+                ) { Text("Scroll To", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showJumpToPageDialog = false }) { Text("Cancel") }
@@ -2644,7 +2666,7 @@ private fun OneReadPdfBottomBarBtn(
     tag: String,
     onClick: () -> Unit
 ) {
-    val tint = if (selected) PdfCoral else PdfInk
+    val tint = if (selected) MaterialTheme.colorScheme.primary else PdfInk
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -2675,7 +2697,7 @@ private fun SubStripToolPill(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (selected) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
-        border = if (selected) BorderStroke(1.dp, PdfCoral) else null,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
@@ -2685,8 +2707,8 @@ private fun SubStripToolPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = if (selected) PdfCoral else PdfInk, modifier = Modifier.size(16.dp))
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) PdfCoral else PdfInk)
+            Icon(icon, contentDescription = label, tint = if (selected) MaterialTheme.colorScheme.primary else PdfInk, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) MaterialTheme.colorScheme.primary else PdfInk)
         }
     }
 }
@@ -2700,7 +2722,7 @@ private fun SubStripTextPill(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (selected) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
-        border = if (selected) BorderStroke(1.dp, PdfCoral) else null,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
@@ -2709,7 +2731,7 @@ private fun SubStripTextPill(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) PdfCoral else PdfInk,
+            color = if (selected) MaterialTheme.colorScheme.primary else PdfInk,
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
         )
     }
@@ -2752,6 +2774,7 @@ private fun PdfInteractivePageView(
         activeTool == PdfActiveTool.WHITEOUT || activeTool == PdfActiveTool.HIGHLIGHT_AREA || activeTool == PdfActiveTool.SHAPE_RECT
 
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
+    val pdfPrimary = MaterialTheme.colorScheme.primary
 
     Surface(
         shape = RoundedCornerShape(4.dp),
@@ -2891,7 +2914,7 @@ private fun PdfInteractivePageView(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = PdfCoral)
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
             }
 
             // Live Ink, Shapes, Redactions & Dashed Bounding-Box Overlays
@@ -2951,7 +2974,7 @@ private fun PdfInteractivePageView(
                     val tl = Offset(rb.normLeft * size.width, rb.normTop * size.height)
                     val sz = Size((rb.normRight - rb.normLeft) * size.width, (rb.normBottom - rb.normTop) * size.height)
                     drawRect(Color.Black, topLeft = tl, size = sz)
-                    drawRect(PdfCoral, topLeft = tl, size = sz, style = Stroke(width = 2.5f, pathEffect = dashEffect))
+                    drawRect(pdfPrimary, topLeft = tl, size = sz, style = Stroke(width = 2.5f, pathEffect = dashEffect))
                 }
                 activeRedactDrag?.let { (s, e) ->
                     val l = minOf(s.first, e.first) * size.width
@@ -2959,7 +2982,7 @@ private fun PdfInteractivePageView(
                     val w = (maxOf(s.first, e.first) - minOf(s.first, e.first)) * size.width
                     val h = (maxOf(s.second, e.second) - minOf(s.second, e.second)) * size.height
                     drawRect(Color.Black.copy(alpha = 0.78f), topLeft = Offset(l, t), size = Size(w, h))
-                    drawRect(PdfCoral, topLeft = Offset(l, t), size = Size(w, h), style = Stroke(width = 3f))
+                    drawRect(pdfPrimary, topLeft = Offset(l, t), size = Size(w, h), style = Stroke(width = 3f))
                 }
 
                 // Dashed gray bounding boxes in Edit Text mode
@@ -2967,7 +2990,7 @@ private fun PdfInteractivePageView(
                     textBoxes.forEach { b ->
                         val hasEdit = pageTextEdits.any { it.box.id == b.id }
                         drawRect(
-                            color = if (hasEdit) PdfCoral else Color(0xFF7A8089),
+                            color = if (hasEdit) pdfPrimary else Color(0xFF7A8089),
                             topLeft = Offset(b.normLeft * size.width, b.normTop * size.height),
                             size = Size(
                                 (b.normRight - b.normLeft).coerceAtLeast(0.03f) * size.width,

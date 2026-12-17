@@ -12,6 +12,16 @@ enum class ThemeModePref(val label: String) {
     DARK("Dark")
 }
 
+enum class PlayerLayoutPref(val label: String, val subtitle: String) {
+    ARTWORK("Full Artwork", "Lush cover art with dynamic ambient aura"),
+    VINYL("Spinning Vinyl", "Classic turntable record with animated tonearm"),
+    CASSETTE("Retro Cassette", "Dual spinning tape reels with label window"),
+    HALO("Glowing Halo", "Concentric audio-reactive halo ring"),
+    MATERIAL_YOU("Minimal You", "Expressive Material 3 card with crisp contrast"),
+    LIQUID_GLASS("Liquid Glass", "Translucent frosted layer over reactive backdrop"),
+    VIDEO("Video Mode", "16:9 OLED theater & YouTube-style Up Next feed")
+}
+
 enum class GlassModePref(
     val label: String,
     val subtitle: String,
@@ -200,10 +210,13 @@ enum class DocsLanguagePref(val label: String) {
 
 @Immutable
 data class OneCraftSettings(
-    // Appearance
-    val themeMode: ThemeModePref = ThemeModePref.LIGHT,
+    // Appearance & OpenTune Player Layouts
+    val themeMode: ThemeModePref = ThemeModePref.SYSTEM,
     val pureBlackAmoled: Boolean = true,
     val dynamicColor: Boolean = false,
+    val useCoverArtAccent: Boolean = true,
+    val customAccentColorArgb: Long = 0L, // 0L = follow OpenTune default / cover art
+    val playerLayout: PlayerLayoutPref = PlayerLayoutPref.ARTWORK,
     val showMiniProgressBar: Boolean = true,
     val fullBleedPlayer: Boolean = true,
     val playerBlurBackground: Boolean = true,
@@ -224,6 +237,7 @@ data class OneCraftSettings(
     // Playback, Audio & Lyrics
     val audioQuality: AudioQualityPref = AudioQualityPref.STUDIO,
     val outputPrecision32Bit: Boolean = false,
+    val bitPerfectUsbDac: Boolean = false,
     val defaultSpeed: Float = 1.0f,
     val crossfade: CrossfadePref = CrossfadePref.OFF,
     val skipSilence: Boolean = false,
@@ -291,7 +305,7 @@ data class OneCraftSettings(
     val folderWhitelistMode: Boolean = false,
     val pinnedStudioTools: List<String> = DEFAULT_PINNED_STUDIO_TOOLS,
 
-    // 10-Band Equalizer & Audio Effects
+    // 15-Band Equalizer, AutoEq & Audio Remix DSP
     val eqEnabled: Boolean = false,
     val eqPreset: com.tanmaydatta.onecraft.playback.EqualizerPreset = com.tanmaydatta.onecraft.playback.EqualizerPreset.FLAT,
     val eqBandLevelsDb: List<Float> = com.tanmaydatta.onecraft.playback.EqualizerPreset.FLAT.bandLevelsDb,
@@ -300,6 +314,9 @@ data class OneCraftSettings(
     val eqVirtualizerEnabled: Boolean = false,
     val eqVirtualizerStrength: Int = 0,
     val eqBalance: Float = 0.0f,
+    val eqReverbWetPercent: Int = 0,
+    val autoEqProfileName: String = "",
+    val audioRemixPreset: com.tanmaydatta.onecraft.playback.AudioRemixPreset = com.tanmaydatta.onecraft.playback.AudioRemixPreset.NONE,
 
     // Auto Update (GitHub Releases / Direct Feed)
     val autoUpdateEnabled: Boolean = true,
@@ -323,7 +340,7 @@ data class OneCraftSettings(
     val appLockUseBiometric: Boolean = true,
     val lastSeenWhatsNewVersionCode: Int = 0,
 
-    // Docs / One Read Settings
+    // Docs Settings
     val scanCropMode: ScanCropModePref = ScanCropModePref.ASK_EVERY_TIME,
     val docsLanguage: DocsLanguagePref = DocsLanguagePref.SYSTEM_DEFAULT,
     val defaultReaderDismissed: Boolean = false,
@@ -344,6 +361,8 @@ data class OneCraftSettings(
             bassBoostEnabled = eqBassBoostEnabled,
             bassBoostStrength = eqBassBoostStrength,
             virtualizerEnabled = eqVirtualizerEnabled,
-            virtualizerStrength = eqVirtualizerStrength
+            virtualizerStrength = eqVirtualizerStrength,
+            reverbWetPercent = eqReverbWetPercent,
+            autoEqProfileName = autoEqProfileName
         )
 }

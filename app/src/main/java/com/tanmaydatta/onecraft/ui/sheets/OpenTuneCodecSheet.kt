@@ -1,3 +1,9 @@
+/*
+ * OneCraft — OpenTune Codec & Filetype Radar Sheet
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Refactored to OpenTune spring ModalBottomSheet & M3 styling.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.ui.sheets
 
 import androidx.compose.animation.AnimatedVisibility
@@ -16,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +41,6 @@ import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Movie
@@ -46,18 +50,16 @@ import androidx.compose.material.icons.rounded.ScreenshotMonitor
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +85,7 @@ import com.tanmaydatta.onecraft.diagnostics.CodecSupportLevel
 import com.tanmaydatta.onecraft.diagnostics.DeviceCapabilityInspector
 import com.tanmaydatta.onecraft.diagnostics.FiletypeCapability
 import com.tanmaydatta.onecraft.diagnostics.FiletypeCategory
+import com.tanmaydatta.onecraft.ui.component.OpenTuneModalSheet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -94,19 +97,14 @@ private enum class DiagnosticTab(val label: String) {
     FILETYPES("Filetypes")
 }
 
-/**
- * Material 3 Real-Time Diagnostic Dashboard querying Android's live [android.media.MediaCodecList]
- * to display hardware vs. software encoding & decoding capabilities across video codecs,
- * audio codecs, and container filetypes (.mp4, .mkv, .webm, .mov, .m4a, .opus, .flac, .mp3, .avif, .webp, .jxl).
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodecDiagnosticSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
     var scanNonce by remember { mutableIntStateOf(0) }
     var copiedFeedback by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(DiagnosticTab.ALL) }
@@ -155,23 +153,18 @@ fun CodecDiagnosticSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    OpenTuneModalSheet(
+        onDismiss = onDismiss,
         modifier = Modifier.testTag("codec_diagnostic_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header with live MediaCodecList refresh button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -181,19 +174,14 @@ fun CodecDiagnosticSheet(
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.tertiary
-                                )
-                            )
+                            Brush.linearGradient(colors = listOf(cs.primary, cs.tertiary))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeveloperBoard,
                         contentDescription = "Hardware Codec Diagnostics",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = cs.onPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -203,34 +191,35 @@ fun CodecDiagnosticSheet(
                         text = "Codec & Filetype Radar",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = cs.onSurface
                     )
                     Text(
                         text = "Live MediaCodecList • ${report.totalDiscoveredMediaCodecs} drivers • $scanTimeLabel",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 IconButton(
                     onClick = { scanNonce++ },
-                    modifier = Modifier.testTag("codec_diag_rescan_btn")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("codec_diag_rescan_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Re-scan MediaCodecList",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = cs.primary
                     )
                 }
             }
 
-            // Real-time 2x2 Hardware Telemetry Overview Grid
             val recommended = report.recommendedAutoVideoCodec()
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -250,7 +239,7 @@ fun CodecDiagnosticSheet(
                         TelemetryMetricTile(
                             title = "HW Video Encode",
                             value = "${report.hardwareVideoEncoderCount}/${report.videoCodecs.size}",
-                            accent = MaterialTheme.colorScheme.primary,
+                            accent = cs.primary,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -261,7 +250,7 @@ fun CodecDiagnosticSheet(
                         TelemetryMetricTile(
                             title = "Audio Codecs",
                             value = "${report.audioCodecs.count { it.decodeSupport != CodecSupportLevel.UNAVAILABLE }}/${report.audioCodecs.size}",
-                            accent = MaterialTheme.colorScheme.tertiary,
+                            accent = cs.tertiary,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryMetricTile(
@@ -276,13 +265,13 @@ fun CodecDiagnosticSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SummaryStatChip("Auto Pick: ${recommended.shortBadge}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                        SummaryStatChip("Auto Pick: ${recommended.shortBadge}", cs.primaryContainer, cs.onPrimaryContainer)
                         SummaryStatChip(
                             if (report.media3Av1ExtensionAvailable) "NextLib dav1d: Active" else "dav1d: Inactive",
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                            cs.secondaryContainer,
+                            cs.onSecondaryContainer
                         )
-                        SummaryStatChip("${report.refreshRateHz} Hz • ${report.displayDensityDpi} dpi", MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.onSurfaceVariant)
+                        SummaryStatChip("${report.refreshRateHz} Hz • ${report.displayDensityDpi} dpi", cs.surfaceContainerLow, cs.onSurfaceVariant)
                     }
 
                     Text(
@@ -292,20 +281,17 @@ fun CodecDiagnosticSheet(
                             "Native hardware AV1 decoding detected — 4K AV1 + Opus MKV/MP4 playback runs with full hardware acceleration."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                 }
             }
 
-            // Search / Filter bar
             OutlinedTextField(
                 value = filterQuery,
                 onValueChange = { filterQuery = it },
                 placeholder = { Text("Filter codec, extension (.mkv, .avif), or driver...") },
                 singleLine = true,
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (filterQuery.isNotEmpty()) {
                         IconButton(onClick = { filterQuery = "" }) {
@@ -319,7 +305,6 @@ fun CodecDiagnosticSheet(
                     .testTag("codec_diag_search_input")
             )
 
-            // Interactive Category Tabs + Hardware-Only Toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -338,74 +323,49 @@ fun CodecDiagnosticSheet(
                 FilterChip(
                     selected = hardwareOnly,
                     onClick = { hardwareOnly = !hardwareOnly },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Memory,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
+                    leadingIcon = { Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("HW Only", fontWeight = FontWeight.SemiBold) },
                     modifier = Modifier.testTag("codec_diag_hw_only_chip")
                 )
             }
 
-            // Video Codecs Section (Decode + Encode)
             if (selectedTab == DiagnosticTab.ALL || selectedTab == DiagnosticTab.VIDEO) {
-                SectionHeaderWithCount(
-                    title = "VIDEO CODECS — DECODE & ENCODE",
-                    count = filteredVideo.size
-                )
+                SectionHeaderWithCount(title = "VIDEO CODECS — DECODE & ENCODE", count = filteredVideo.size)
                 if (filteredVideo.isEmpty()) {
                     EmptyFilterPlaceholder("No video codecs match your filter.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        filteredVideo.forEach { codec ->
-                            CodecDiagnosticCard(codec = codec)
-                        }
+                        filteredVideo.forEach { codec -> CodecDiagnosticCard(codec = codec) }
                     }
                 }
             }
 
-            // Audio Codecs Section (Decode + Encode)
             if (selectedTab == DiagnosticTab.ALL || selectedTab == DiagnosticTab.AUDIO) {
-                SectionHeaderWithCount(
-                    title = "AUDIO CODECS — DECODE & ENCODE",
-                    count = filteredAudio.size
-                )
+                SectionHeaderWithCount(title = "AUDIO CODECS — DECODE & ENCODE", count = filteredAudio.size)
                 if (filteredAudio.isEmpty()) {
                     EmptyFilterPlaceholder("No audio codecs match your filter.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        filteredAudio.forEach { codec ->
-                            CodecDiagnosticCard(codec = codec)
-                        }
+                        filteredAudio.forEach { codec -> CodecDiagnosticCard(codec = codec) }
                     }
                 }
             }
 
-            // Filetypes & Container Compatibility Matrix
             if (selectedTab == DiagnosticTab.ALL || selectedTab == DiagnosticTab.FILETYPES) {
-                SectionHeaderWithCount(
-                    title = "FILETYPES & CONTAINER MATRIX",
-                    count = filteredFiletypes.size
-                )
+                SectionHeaderWithCount(title = "FILETYPES & CONTAINER MATRIX", count = filteredFiletypes.size)
                 if (filteredFiletypes.isEmpty()) {
                     EmptyFilterPlaceholder("No filetypes match your filter.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        filteredFiletypes.forEach { filetype ->
-                            FiletypeDiagnosticCard(filetype = filetype)
-                        }
+                        filteredFiletypes.forEach { filetype -> FiletypeDiagnosticCard(filetype = filetype) }
                     }
                 }
             }
 
-            // Device & Display Details Card
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -421,7 +381,7 @@ fun CodecDiagnosticSheet(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        color = cs.outlineVariant.copy(alpha = 0.4f)
                     )
 
                     SectionLabelRow(Icons.Rounded.ScreenshotMonitor, "DISPLAY & HDR")
@@ -432,7 +392,7 @@ fun CodecDiagnosticSheet(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        color = cs.outlineVariant.copy(alpha = 0.4f)
                     )
 
                     SectionLabelRow(Icons.Rounded.Apps, "APP")
@@ -492,9 +452,10 @@ private fun TelemetryMetricTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
         modifier = modifier
     ) {
@@ -511,7 +472,7 @@ private fun TelemetryMetricTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -521,6 +482,7 @@ private fun TelemetryMetricTile(
 
 @Composable
 private fun SectionHeaderWithCount(title: String, count: Int) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -530,21 +492,22 @@ private fun SectionHeaderWithCount(title: String, count: Int) {
             text = title,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = cs.primary
         )
         Text(
             text = "$count items",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = cs.onSurfaceVariant
         )
     }
 }
 
 @Composable
 private fun EmptyFilterPlaceholder(message: String) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -552,17 +515,8 @@ private fun EmptyFilterPlaceholder(message: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.FilterList,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Icon(Icons.Rounded.FilterList, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Text(text = message, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
 }
@@ -570,20 +524,16 @@ private fun EmptyFilterPlaceholder(message: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodecDiagnosticCard(codec: CodecCapability) {
+    val cs = MaterialTheme.colorScheme
     var expanded by remember(codec.mimeType) { mutableStateOf(false) }
-
     val hasAnyHw = codec.decodeSupport == CodecSupportLevel.HARDWARE || codec.encodeSupport == CodecSupportLevel.HARDWARE
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = cs.surfaceContainerLow,
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasAnyHw) {
-                Color(0xFF4CAF50).copy(alpha = 0.32f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            }
+            color = if (hasAnyHw) Color(0xFF4CAF50).copy(alpha = 0.32f) else cs.outlineVariant.copy(alpha = 0.45f)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -601,7 +551,7 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    color = cs.surfaceContainerHighest,
                     modifier = Modifier.size(width = 58.dp, height = 42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -609,7 +559,7 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                             text = codec.shortBadge,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = cs.primary
                         )
                     }
                 }
@@ -623,21 +573,18 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                             text = codec.displayName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (codec.supports10Bit) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer
-                            ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = cs.tertiaryContainer) {
                                 Text(
                                     text = "10-bit",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    color = cs.onTertiaryContainer,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
@@ -647,35 +594,25 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                         text = codec.mimeType,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Hide codec drivers" else "Inspect codec drivers",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
-            // Explicit Side-by-Side Decode + Encode capability badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SupportDirectionPill(
-                    direction = "Decode",
-                    level = codec.decodeSupport,
-                    modifier = Modifier.weight(1f)
-                )
-                SupportDirectionPill(
-                    direction = "Encode",
-                    level = codec.encodeSupport,
-                    modifier = Modifier.weight(1f)
-                )
+                SupportDirectionPill("Decode", codec.decodeSupport, Modifier.weight(1f))
+                SupportDirectionPill("Encode", codec.encodeSupport, Modifier.weight(1f))
             }
 
-            // Capability Specs + Associated Filetypes
             val specLine = buildList {
                 codec.maxResolutionLabel?.let { add("Max $it") }
                 codec.maxFrameRate?.let { add("${it}fps") }
@@ -686,7 +623,7 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                 Text(
                     text = specLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -698,15 +635,12 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     codec.fileExtensions.forEach { ext ->
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
-                        ) {
+                        Surface(shape = RoundedCornerShape(6.dp), color = cs.surfaceContainerHighest) {
                             Text(
                                 text = ext,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = cs.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -718,7 +652,7 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                 Text(
                     text = note,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = cs.primary,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -734,27 +668,11 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
                         .padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    DecoderDriverList(
-                        label = "Hardware decoders (${codec.hardwareDecoders.size})",
-                        items = codec.hardwareDecoders,
-                        accent = Color(0xFF4CAF50)
-                    )
-                    DecoderDriverList(
-                        label = "Software decoders (${codec.softwareDecoders.size})",
-                        items = codec.softwareDecoders,
-                        accent = Color(0xFFFF9800)
-                    )
-                    DecoderDriverList(
-                        label = "Hardware encoders (${codec.hardwareEncoders.size})",
-                        items = codec.hardwareEncoders,
-                        accent = MaterialTheme.colorScheme.primary
-                    )
-                    DecoderDriverList(
-                        label = "Software encoders (${codec.softwareEncoders.size})",
-                        items = codec.softwareEncoders,
-                        accent = MaterialTheme.colorScheme.tertiary
-                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                    DecoderDriverList("Hardware decoders (${codec.hardwareDecoders.size})", codec.hardwareDecoders, Color(0xFF4CAF50))
+                    DecoderDriverList("Software decoders (${codec.softwareDecoders.size})", codec.softwareDecoders, Color(0xFFFF9800))
+                    DecoderDriverList("Hardware encoders (${codec.hardwareEncoders.size})", codec.hardwareEncoders, cs.primary)
+                    DecoderDriverList("Software encoders (${codec.softwareEncoders.size})", codec.softwareEncoders, cs.tertiary)
                 }
             }
         }
@@ -764,6 +682,7 @@ private fun CodecDiagnosticCard(codec: CodecCapability) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
+    val cs = MaterialTheme.colorScheme
     val icon = when (filetype.category) {
         FiletypeCategory.VIDEO -> Icons.Rounded.Movie
         FiletypeCategory.AUDIO -> Icons.Rounded.Audiotrack
@@ -771,8 +690,8 @@ private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("filetype_card_${filetype.extension.lowercase().replace(".", "")}")
@@ -787,7 +706,7 @@ private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = cs.secondaryContainer,
                     modifier = Modifier.size(width = 62.dp, height = 40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -795,7 +714,7 @@ private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
                             text = filetype.extension,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = cs.onSecondaryContainer
                         )
                     }
                 }
@@ -805,44 +724,27 @@ private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
                         text = filetype.containerName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = cs.onSurface
                     )
                     Text(
                         text = "${filetype.category.label} • ${filetype.mimeType}",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = cs.onSurfaceVariant
                     )
                 }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = filetype.category.label,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(imageVector = icon, contentDescription = filetype.category.label, tint = cs.primary, modifier = Modifier.size(20.dp))
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SupportDirectionPill(
-                    direction = "Play",
-                    level = filetype.decodeSupport,
-                    modifier = Modifier.weight(1f)
-                )
-                SupportDirectionPill(
-                    direction = "Export",
-                    level = filetype.encodeSupport,
-                    modifier = Modifier.weight(1f)
-                )
+                SupportDirectionPill("Play", filetype.decodeSupport, Modifier.weight(1f))
+                SupportDirectionPill("Export", filetype.encodeSupport, Modifier.weight(1f))
             }
 
-            Text(
-                text = filetype.engineNote,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = filetype.engineNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
 
             if (filetype.relatedCodecs.isNotEmpty()) {
                 FlowRow(
@@ -850,15 +752,12 @@ private fun FiletypeDiagnosticCard(filetype: FiletypeCapability) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     filetype.relatedCodecs.forEach { tag ->
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
-                        ) {
+                        Surface(shape = RoundedCornerShape(6.dp), color = cs.surfaceContainerHighest) {
                             Text(
                                 text = tag,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = cs.primary,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -875,40 +774,20 @@ private fun SupportDirectionPill(
     level: CodecSupportLevel,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val (bg, fg, icon) = when (level) {
-        CodecSupportLevel.HARDWARE -> Triple(
-            Color(0xFF1B5E20).copy(alpha = 0.20f),
-            Color(0xFF4CAF50),
-            Icons.Rounded.CheckCircle
-        )
-        CodecSupportLevel.SOFTWARE_ONLY -> Triple(
-            Color(0xFFE65100).copy(alpha = 0.18f),
-            Color(0xFFFF9800),
-            Icons.Rounded.AutoAwesome
-        )
-        CodecSupportLevel.UNAVAILABLE -> Triple(
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-            MaterialTheme.colorScheme.onErrorContainer,
-            Icons.Rounded.WarningAmber
-        )
+        CodecSupportLevel.HARDWARE -> Triple(Color(0xFF1B5E20).copy(alpha = 0.20f), Color(0xFF4CAF50), Icons.Rounded.CheckCircle)
+        CodecSupportLevel.SOFTWARE_ONLY -> Triple(Color(0xFFE65100).copy(alpha = 0.18f), Color(0xFFFF9800), Icons.Rounded.AutoAwesome)
+        CodecSupportLevel.UNAVAILABLE -> Triple(cs.errorContainer.copy(alpha = 0.7f), cs.onErrorContainer, Icons.Rounded.WarningAmber)
     }
 
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = bg,
-        modifier = modifier
-    ) {
+    Surface(shape = RoundedCornerShape(10.dp), color = bg, modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(14.dp)
-            )
+            Icon(imageVector = icon, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
             Text(
                 text = "$direction: ${level.label}",
                 style = MaterialTheme.typography.labelSmall,
@@ -922,31 +801,19 @@ private fun SupportDirectionPill(
 }
 
 @Composable
-private fun DecoderDriverList(
-    label: String,
-    items: List<String>,
-    accent: Color
-) {
+private fun DecoderDriverList(label: String, items: List<String>, accent: Color) {
+    val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
         if (items.isEmpty()) {
-            Text(
-                text = "None reported by MediaCodecList",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = "None reported by MediaCodecList", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         } else {
             items.forEach { name ->
                 Text(
                     text = "• $name",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = cs.onSurface
                 )
             }
         }
@@ -954,11 +821,7 @@ private fun DecoderDriverList(
 }
 
 @Composable
-private fun SummaryStatChip(
-    text: String,
-    bg: Color,
-    fg: Color
-) {
+private fun SummaryStatChip(text: String, bg: Color, fg: Color) {
     Surface(shape = CircleShape, color = bg) {
         Text(
             text = text,
@@ -972,25 +835,17 @@ private fun SummaryStatChip(
 
 @Composable
 private fun SectionLabelRow(icon: ImageVector, title: String) {
+    val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp)
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
+        Text(text = title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = cs.primary)
     }
 }
 
 @Composable
 private fun KeyValueDiagnosticRow(label: String, value: String) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -999,14 +854,14 @@ private fun KeyValueDiagnosticRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
             modifier = Modifier.width(88.dp)
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = cs.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)

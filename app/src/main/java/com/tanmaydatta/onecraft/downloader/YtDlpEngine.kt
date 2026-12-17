@@ -47,7 +47,9 @@ data class YtDlpDirectStreams(
 data class TransferProgress(
     val fraction: Float,
     val speedLabel: String? = null,
-    val etaLabel: String? = null
+    val etaLabel: String? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L
 )
 
 class YtDlpEngine(private val context: Context) {
@@ -566,7 +568,7 @@ class YtDlpEngine(private val context: Context) {
                     request.addOption("${workDir.absolutePath}/onecraft_meta.txt")
                     request.addOption("--no-mtime")
                     request.addOption("--no-playlist")
-                    request.addOption("--no-part")
+                    request.addOption("--continue")
                     request.addOption("--no-check-formats")
                     request.addOption("--concurrent-fragments", "8")
                     request.addOption("--http-chunk-size", "4M")
@@ -678,10 +680,15 @@ class YtDlpEngine(private val context: Context) {
                     runYtDlp(buildBaseRequest(separateSelector), processId, progressOffset = 0f, progressScale = 0.80f)
                 }
                 if (separateRes.isFailure) {
-                    // Clean partial files and fall back to progressive muxed streams (e.g. Instagram/TikTok/X)
-                    workDir.listFiles()?.forEach { runCatching { it.delete() } }
-                    val muxedSelector = "b[height<=${height}][ext=mp4]/b[height<=${height}]/best"
-                    runYtDlp(buildBaseRequest(muxedSelector), "${processId}_mux", progressOffset = 0f, progressScale = 0.85f)
+                    // Only clean partials if not externally paused/stopped (allow --continue resume when paused)
+                    val err = separateRes.exceptionOrNull()?.message.orEmpty()
+                    if (!err.contains("Paused", ignoreCase = true) && !err.contains("Cancelled", ignoreCase = true)) {
+                        workDir.listFiles()?.forEach { runCatching { it.delete() } }
+                        val muxedSelector = "b[height<=${height}][ext=mp4]/b[height<=${height}]/best"
+                        runYtDlp(buildBaseRequest(muxedSelector), "${processId}_mux", progressOffset = 0f, progressScale = 0.85f)
+                    } else {
+                        throw separateRes.exceptionOrNull()!!
+                    }
                 }
             }
 
