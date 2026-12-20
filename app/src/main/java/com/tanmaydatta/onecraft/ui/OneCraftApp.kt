@@ -435,7 +435,16 @@ fun OneCraftApp(
                                     .fillMaxSize()
                                     .widthIn(max = 760.dp)
 
-                                when (currentTab) {
+                                OpenTuneAnimatedPageHost(
+                                    targetState = currentTab,
+                                    orderOf = { it.ordinal },
+                                    modifier = Modifier.fillMaxSize()
+                                ) { tab ->
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                when (tab) {
                                     OneCraftTab.HOME -> HomeScreen(
                                         tracks = tracks,
                                         currentTrackId = currentTrackId,
@@ -591,6 +600,8 @@ fun OneCraftApp(
                                         modifier = contentModifier
                                     )
                                 }
+                                }
+                                }
                             }
                         }
 
@@ -688,8 +699,8 @@ fun OneCraftApp(
             // Full-Screen Dedicated Video Player or Music Now Playing Overlay
             AnimatedVisibility(
                 visible = (uiState.isPlayerExpanded || uiState.isInPipMode) && hasActiveTrack,
-                enter = slideInVertically(initialOffsetY = { it }),
-                exit = slideOutVertically(targetOffsetY = { it }),
+                enter = PageMotion.sheetEnter(settings.reduceAnimation),
+                exit = PageMotion.sheetExit(settings.reduceAnimation),
                 modifier = Modifier.fillMaxSize()
             ) {
                 ExpandedPlayerOverlayHost(

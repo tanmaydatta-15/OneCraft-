@@ -364,7 +364,7 @@ fun Modifier.glassPressScale(
 fun OneCraftTheme(
     darkTheme: Boolean = false,
     pureBlackAmoled: Boolean = true,
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     useCoverArtAccent: Boolean = true,
     customAccentColorArgb: Long = 0L,
     activeArtworkUri: String? = null,

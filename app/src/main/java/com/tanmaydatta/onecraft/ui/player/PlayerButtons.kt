@@ -251,21 +251,7 @@ fun WavyPlayerSlider(
         label = "wavy_amp"
     )
 
-    val phase = if (isPlaying && !isScrubbing && !reduceAnim) {
-        val inf = rememberInfiniteTransition(label = "wavy_phase")
-        val p by inf.animateFloat(
-            initialValue = 0f,
-            targetValue = (PI * 2.0).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "wavy_phase_val"
-        )
-        p
-    } else {
-        0f
-    }
+    val phase = if (isPlaying && !isScrubbing && !reduceAnim) rememberWavyPhase() else 0f
 
     Box(
         modifier = modifier
@@ -349,3 +335,19 @@ fun WavyPlayerSlider(
         }
     }
 }
+
+@Composable
+private fun rememberWavyPhase(): Float {
+    val inf = rememberInfiniteTransition(label = "wavy_phase")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavy_phase_val"
+    )
+    return phase
+}
+

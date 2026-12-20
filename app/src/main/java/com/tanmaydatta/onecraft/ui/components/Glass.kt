@@ -284,12 +284,14 @@ private fun DrawScope.touchLight(touch: LiquidTouch, press: Float, dark: Boolean
     val at = touch.at
     val strength = press.coerceIn(0f, 1f)
     if (strength < 0.01f || at.isUnspecified) return
+    val radius = maxOf(size.width, size.height) * 0.62f
+    if (radius <= 0f) return
     drawRect(
         Brush.radialGradient(
             0f to Color.White.copy(alpha = (if (dark) 0.28f else 0.40f) * strength),
             1f to Color.Transparent,
             center = at,
-            radius = maxOf(size.width, size.height) * 0.62f,
+            radius = radius,
         ),
     )
 }

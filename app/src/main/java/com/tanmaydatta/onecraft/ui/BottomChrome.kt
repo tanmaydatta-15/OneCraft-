@@ -315,7 +315,7 @@ fun NavRail(
             .padding(horizontal = 12.dp, vertical = 16.dp)
             .glass(
                 shape = RoundedCornerShape(32.dp),
-                tint = if (dark) Color(0xFF16161C).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.86f),
+                tint = if (dark) cs.surfaceContainerHigh.copy(alpha = 0.84f) else cs.surfaceContainerLowest.copy(alpha = 0.88f),
                 swell = false,
             )
             .border(

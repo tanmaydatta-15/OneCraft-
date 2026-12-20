@@ -193,7 +193,7 @@ class PreferencesManager(private val context: Context) {
         OneCraftSettings(
             themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.SYSTEM),
             pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: true,
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
             useCoverArtAccent = prefs[Keys.USE_COVER_ART_ACCENT] ?: true,
             customAccentColorArgb = prefs[Keys.CUSTOM_ACCENT_COLOR_ARGB] ?: 0L,
             playerLayout = parseEnum(prefs[Keys.PLAYER_LAYOUT], PlayerLayoutPref.ARTWORK),

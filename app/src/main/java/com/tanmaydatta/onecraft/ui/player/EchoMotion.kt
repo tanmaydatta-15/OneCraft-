@@ -72,20 +72,37 @@ fun rememberTonearmAngle(isPlaying: Boolean): Float {
 }
 
 @Composable
+private fun rememberInfiniteFloat(
+    initialValue: Float,
+    targetValue: Float,
+    durationMillis: Int,
+    repeatMode: RepeatMode,
+    label: String
+): Float {
+    val transition = rememberInfiniteTransition(label = label)
+    val value by transition.animateFloat(
+        initialValue = initialValue,
+        targetValue = targetValue,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = repeatMode
+        ),
+        label = "${label}_val"
+    )
+    return value
+}
+
+@Composable
 fun rememberHaloPulse(isPlaying: Boolean): Float {
     val reduceAnim = LocalReduceAnimation.current
     if (!isPlaying || reduceAnim) return 1f
-    val transition = rememberInfiniteTransition(label = "echo_halo_pulse")
-    val pulse by transition.animateFloat(
+    return rememberInfiniteFloat(
         initialValue = 0.94f,
         targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "echo_halo_scale"
+        durationMillis = 1900,
+        repeatMode = RepeatMode.Reverse,
+        label = "echo_halo_pulse"
     )
-    return pulse
 }
 
 @Composable
@@ -103,17 +120,13 @@ fun EchoAmbientBackdrop(
     val phase = if (!isPlaying || reduceAnim || disableBlend) {
         0f
     } else {
-        val transition = rememberInfiniteTransition(label = "echo_ambient_drift")
-        val p by transition.animateFloat(
+        rememberInfiniteFloat(
             initialValue = 0f,
             targetValue = (Math.PI * 2.0).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "echo_ambient_phase"
+            durationMillis = 16000,
+            repeatMode = RepeatMode.Restart,
+            label = "echo_ambient_drift"
         )
-        p
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -122,30 +135,33 @@ fun EchoAmbientBackdrop(
 
         val w = size.width
         val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
         val orbAlpha = if (reduceBlur) 0.24f else 0.42f
 
         val cx1 = w * (0.28f + 0.12f * cos(phase))
         val cy1 = h * (0.26f + 0.08f * sin(phase))
+        val r1 = (w * 0.85f).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(vibrant.copy(alpha = orbAlpha), Color.Transparent),
                 center = Offset(cx1, cy1),
-                radius = w * 0.85f
+                radius = r1
             ),
             center = Offset(cx1, cy1),
-            radius = w * 0.85f
+            radius = r1
         )
 
         val cx2 = w * (0.74f + 0.10f * sin(phase * 0.8f))
         val cy2 = h * (0.64f + 0.09f * cos(phase * 0.8f))
+        val r2 = (w * 0.92f).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(dominant.copy(alpha = (orbAlpha + 0.14f).coerceAtMost(0.7f)), Color.Transparent),
                 center = Offset(cx2, cy2),
-                radius = w * 0.92f
+                radius = r2
             ),
             center = Offset(cx2, cy2),
-            radius = w * 0.92f
+            radius = r2
         )
     }
 }

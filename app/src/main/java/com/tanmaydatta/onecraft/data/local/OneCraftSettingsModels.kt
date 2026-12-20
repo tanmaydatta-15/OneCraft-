@@ -213,7 +213,7 @@ data class OneCraftSettings(
     // Appearance & OpenTune Player Layouts
     val themeMode: ThemeModePref = ThemeModePref.SYSTEM,
     val pureBlackAmoled: Boolean = true,
-    val dynamicColor: Boolean = false,
+    val dynamicColor: Boolean = true,
     val useCoverArtAccent: Boolean = true,
     val customAccentColorArgb: Long = 0L, // 0L = follow OpenTune default / cover art
     val playerLayout: PlayerLayoutPref = PlayerLayoutPref.ARTWORK,

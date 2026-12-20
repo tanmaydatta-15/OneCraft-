@@ -501,13 +501,15 @@ private fun HaloArtworkStage(
                 }
         ) {
             val r = size.minDimension / 2f
+            if (r <= 0f) return@Canvas
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         palette.vibrant.copy(alpha = 0.56f),
                         palette.dominant.copy(alpha = 0.26f),
                         Color.Transparent
-                    )
+                    ),
+                    radius = r
                 ),
                 radius = r
             )

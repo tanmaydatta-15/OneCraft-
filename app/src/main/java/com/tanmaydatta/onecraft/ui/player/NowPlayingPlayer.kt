@@ -230,10 +230,12 @@ fun OpenTuneNowPlayingPlayer(
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
     val maxVol = remember(audioManager) {
-        (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+        runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
+            .getOrNull()?.coerceAtLeast(1) ?: 15
     }
     var volumeFraction by remember {
-        val current = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: (maxVol / 2)
+        val current = runCatching { audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) }
+            .getOrNull() ?: (maxVol / 2)
         mutableFloatStateOf((current.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f))
     }
 
@@ -256,12 +258,14 @@ fun OpenTuneNowPlayingPlayer(
 
     DisposableEffect(view) {
         val window = view.context.findActivity()?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val prevLight = controller?.isAppearanceLightStatusBars
-        controller?.isAppearanceLightStatusBars = false
+        val controller = runCatching {
+            window?.let { WindowCompat.getInsetsController(it, view) }
+        }.getOrNull()
+        val prevLight = runCatching { controller?.isAppearanceLightStatusBars }.getOrNull()
+        runCatching { controller?.isAppearanceLightStatusBars = false }
         onDispose {
             if (prevLight != null) {
-                controller.isAppearanceLightStatusBars = prevLight
+                runCatching { controller?.isAppearanceLightStatusBars = prevLight }
             }
         }
     }
@@ -282,7 +286,7 @@ fun OpenTuneNowPlayingPlayer(
             val blurModifier = if (canApplyBackdropBlur) {
                 Modifier
                     .fillMaxSize()
-                    .blur(54.dp)
+                    .blur(26.dp)
                     .graphicsLayer { alpha = 0.36f }
             } else {
                 Modifier

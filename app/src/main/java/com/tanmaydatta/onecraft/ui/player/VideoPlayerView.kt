@@ -430,19 +430,27 @@ fun OpenTuneVideoPlayerView(
     DisposableEffect(view, context) {
         val activity = context.findVideoHostActivity()
         val window = activity?.window
-        val controller = if (window != null && !view.isInEditMode) WindowCompat.getInsetsController(window, view) else null
-        val prevLightStatus = controller?.isAppearanceLightStatusBars ?: false
-        val prevLightNav = controller?.isAppearanceLightNavigationBars ?: false
-        val prevBrightness = window?.attributes?.screenBrightness ?: -1f
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
+        val controller = runCatching {
+            if (window != null && !view.isInEditMode) WindowCompat.getInsetsController(window, view) else null
+        }.getOrNull()
+        val prevLightStatus = runCatching { controller?.isAppearanceLightStatusBars }.getOrNull() ?: false
+        val prevLightNav = runCatching { controller?.isAppearanceLightNavigationBars }.getOrNull() ?: false
+        val prevBrightness = runCatching { window?.attributes?.screenBrightness }.getOrNull() ?: -1f
+        runCatching {
+            controller?.isAppearanceLightStatusBars = false
+            controller?.isAppearanceLightNavigationBars = false
+        }
 
         onDispose {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            window?.let { win -> win.attributes = win.attributes.apply { screenBrightness = prevBrightness } }
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            controller?.isAppearanceLightStatusBars = prevLightStatus
-            controller?.isAppearanceLightNavigationBars = prevLightNav
+            runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            runCatching {
+                window?.let { win -> win.attributes = win.attributes.apply { screenBrightness = prevBrightness } }
+            }
+            runCatching {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                controller?.isAppearanceLightStatusBars = prevLightStatus
+                controller?.isAppearanceLightNavigationBars = prevLightNav
+            }
             view.post { view.requestLayout(); ViewCompat.requestApplyInsets(view) }
         }
     }
@@ -450,18 +458,22 @@ fun OpenTuneVideoPlayerView(
     DisposableEffect(isFullScreen, forcePortrait, isInPipMode, view, context) {
         val activity = context.findVideoHostActivity()
         val window = activity?.window
-        val controller = if (window != null && !view.isInEditMode) WindowCompat.getInsetsController(window, view) else null
+        val controller = runCatching {
+            if (window != null && !view.isInEditMode) WindowCompat.getInsetsController(window, view) else null
+        }.getOrNull()
 
         if (isFullScreen && !isInPipMode) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+            runCatching {
+                controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            }
         } else if (forcePortrait && !isInPipMode) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+            runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT }
+            runCatching { controller?.show(WindowInsetsCompat.Type.systemBars()) }
         } else {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+            runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            runCatching { controller?.show(WindowInsetsCompat.Type.systemBars()) }
         }
         view.post { view.requestLayout(); ViewCompat.requestApplyInsets(view) }
         onDispose {}
@@ -538,12 +550,16 @@ fun OpenTuneVideoPlayerView(
 
         LaunchedEffect(isLandscapeViewport, isFullScreen, controlsVisible, isInPipMode) {
             val activity = context.findVideoHostActivity()
-            val controller = activity?.window?.let { if (!view.isInEditMode) WindowCompat.getInsetsController(it, view) else null }
+            val controller = runCatching {
+                activity?.window?.let { if (!view.isInEditMode) WindowCompat.getInsetsController(it, view) else null }
+            }.getOrNull()
             if (!isInPipMode && (isFullScreen || isLandscapeViewport)) {
-                controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller?.hide(WindowInsetsCompat.Type.systemBars())
+                runCatching {
+                    controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller?.hide(WindowInsetsCompat.Type.systemBars())
+                }
             } else if (!isInPipMode) {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
+                runCatching { controller?.show(WindowInsetsCompat.Type.systemBars()) }
             }
         }
 
@@ -563,7 +579,9 @@ fun OpenTuneVideoPlayerView(
 
                 AndroidView(
                     factory = { ctx ->
-                        (LayoutInflater.from(ctx).inflate(R.layout.view_video_player, null, false) as PlayerView).apply {
+                        runCatching {
+                            LayoutInflater.from(ctx).inflate(R.layout.view_video_player, null, false) as PlayerView
+                        }.getOrElse { PlayerView(ctx) }.apply {
                             useController = false
                             setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                             resizeMode = aspectRatioMode.resizeMode
@@ -661,8 +679,10 @@ fun OpenTuneVideoPlayerView(
                                             }.getOrDefault(0.5f).coerceIn(0.05f, 1.0f)
                                         } else {
                                             dragType = GestureAdjustType.VOLUME
-                                            val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
-                                            val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 7
+                                            val maxVol = runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
+                                                .getOrNull()?.coerceAtLeast(1) ?: 15
+                                            val curVol = runCatching { audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) }
+                                                .getOrNull() ?: 7
                                             dragFraction = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
                                         }
                                         activeGestureHudType = dragType
@@ -676,14 +696,18 @@ fun OpenTuneVideoPlayerView(
                                         activeGestureHudFraction = dragFraction
                                         when (currentType) {
                                             GestureAdjustType.BRIGHTNESS -> {
-                                                context.findVideoHostActivity()?.window?.let { win ->
-                                                    win.attributes = win.attributes.apply { screenBrightness = dragFraction.coerceIn(0.01f, 1.0f) }
+                                                runCatching {
+                                                    context.findVideoHostActivity()?.window?.let { win ->
+                                                        win.attributes = win.attributes.apply { screenBrightness = dragFraction.coerceIn(0.01f, 1.0f) }
+                                                    }
                                                 }
                                             }
                                             GestureAdjustType.VOLUME -> {
                                                 audioManager?.let { am ->
-                                                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                                    am.setStreamVolume(AudioManager.STREAM_MUSIC, (dragFraction * maxVol).roundToInt().coerceIn(0, maxVol), 0)
+                                                    runCatching {
+                                                        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                                        am.setStreamVolume(AudioManager.STREAM_MUSIC, (dragFraction * maxVol).roundToInt().coerceIn(0, maxVol), 0)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1376,9 +1400,11 @@ private fun VideoDoubleTapSeekOverlay(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = size.maxDimension * 0.95f
+                    if (r <= 0f) return@Canvas
                     drawCircle(
-                        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = Offset(0f, size.height / 2f), radius = size.maxDimension * 0.95f),
-                        radius = size.maxDimension * 0.95f,
+                        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = Offset(0f, size.height / 2f), radius = r),
+                        radius = r,
                         center = Offset(0f, size.height / 2f)
                     )
                 }
@@ -1396,9 +1422,11 @@ private fun VideoDoubleTapSeekOverlay(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = size.maxDimension * 0.95f
+                    if (r <= 0f) return@Canvas
                     drawCircle(
-                        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = Offset(size.width, size.height / 2f), radius = size.maxDimension * 0.95f),
-                        radius = size.maxDimension * 0.95f,
+                        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = Offset(size.width, size.height / 2f), radius = r),
+                        radius = r,
                         center = Offset(size.width, size.height / 2f)
                     )
                 }
