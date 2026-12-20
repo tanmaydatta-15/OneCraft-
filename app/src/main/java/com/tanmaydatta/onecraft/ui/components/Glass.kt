@@ -1,12 +1,14 @@
 /*
- * OneCraft — OpenTune Liquid Glass & Backdrop Surface System
+ * OneCraft — OpenTune Liquid Glass & Surface System (Zero-Dependency Native Compose Implementation)
  * Copyright (C) 2025-2026 Tanmay Datta
  * Adapted from OpenTune (justshivv/Opentune, GPL-3.0).
+ * Uses native Android hardwareRenderEffect / translucent specular gradients with AMOLED & reduced-blur fallbacks.
  */
 package com.tanmaydatta.onecraft.ui.components
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.os.Build
-import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -43,6 +45,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.isUnspecified
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -57,26 +61,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
 import com.tanmaydatta.onecraft.ui.LocalPageBleed
 import com.tanmaydatta.onecraft.ui.bridge.AppSettings
 import com.tanmaydatta.onecraft.ui.bridge.GlassStyle
@@ -87,25 +77,28 @@ import com.tanmaydatta.onecraft.ui.theme.AppIcons
 import com.tanmaydatta.onecraft.ui.theme.Icon
 import com.tanmaydatta.onecraft.ui.theme.SystemBarBackdrops
 import com.tanmaydatta.onecraft.ui.theme.Text
-import dev.chrisbanes.haze.HazeInputScale
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
-val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
+@Stable
+open class GlassBackdrop
+
+@Stable
+class LayerBackdrop : GlassBackdrop()
+
+@Composable
+fun rememberLayerBackdrop(): LayerBackdrop = remember { LayerBackdrop() }
+
+@Composable
+fun rememberCombinedBackdrop(first: GlassBackdrop?, second: GlassBackdrop?): GlassBackdrop =
+    remember(first, second) { GlassBackdrop() }
+
+fun Modifier.layerBackdrop(@Suppress("UNUSED_PARAMETER") backdrop: LayerBackdrop): Modifier = this
 
 data class PageWash(val tint: Color, val base: Color, val glow: Color)
 
 val LocalPageWash = staticCompositionLocalOf<PageWash?> { null }
-
-val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+val LocalBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 
 val liquidGlassSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
 val backdropBlurSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
@@ -120,10 +113,8 @@ fun liquidGlassOn(): Boolean {
     return liquidGlassSupported && !ui.reduceBlur
 }
 
-private val FROSTED_LIQUID_BLUR = 18.dp
-private val FROST_BLUR = 20.dp
 private const val FROST_FILM = 0.30f
-private const val FROST_SATURATION = 2.0f
+private const val LIQUID_SWELL = 0.05f
 
 @Composable
 fun Modifier.glass(
@@ -134,121 +125,110 @@ fun Modifier.glass(
 ): Modifier {
     val ui by AppSettings.ui.collectAsState()
     val liquidOn = liquidGlassOn()
-    val haze = LocalHazeState.current
-    val backdrop = LocalBackdrop.current
     val edge = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val dark = MaterialTheme.colorScheme.surface.luminance() <= 0.5f
-    val frostFilm = if (tint.alpha < 1f) tint else tint.copy(alpha = FROST_FILM)
-    val lite = GlassPerformance.lite
+    val lite = GlassPerformance.lite || GlassPerformance.isHeavy
     val touch = remember { LiquidTouch() }
-    val liquid = backdrop != null && liquidOn
-    val live = liquid && !lite && !ui.reduceAnimation && touchResponse
+    val live = liquidOn && !lite && !ui.reduceAnimation && touchResponse
+
     val press by animateFloatAsState(
-        if (live && touch.down) 1f else 0f,
-        spring(dampingRatio = 0.5f, stiffness = 320f),
+        targetValue = if (live && touch.down) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 320f),
         label = "liquidPress",
     )
-    val body = if (live) this.liquidTouch(touch, swell) { press } else this
-    if (backdrop != null && liquidOn) {
+
+    if (liquidOn) {
         DisposableEffect(Unit) {
             GlassPerformance.glassShowing++
             onDispose { GlassPerformance.glassShowing-- }
         }
     }
-    if (backdrop != null && liquidOn && ui.glassStyle == GlassStyle.WEB) {
+
+    val body = if (live) this.liquidTouch(touch, swell) { press } else this
+
+    if (liquidOn && ui.glassStyle == GlassStyle.WEB) {
         val film = if (tint.alpha < 1f) tint else webFilm(dark)
-        return body.webLens(backdrop, shape, film, dark, lite) { touchLight(touch, press, dark) }
+        return body.webLensSurface(shape, film, dark) { touchLight(touch, press, dark) }
     }
-    if (backdrop != null && liquidOn) {
-        val film = if (tint.alpha < 1f) tint else (if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.2f))
-        return body.drawBackdrop(
-            backdrop = backdrop,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                blur(FROSTED_LIQUID_BLUR.toPx())
-                val depth = lensDepth(30.dp.toPx(), size.minDimension)
-                lens(depth, 62.dp.toPx() * depth / 30.dp.toPx(), depthEffect = true, chromaticAberration = !lite)
-            },
-            highlight = { Highlight.Default },
-            shadow = { Shadow.Default },
-            innerShadow = if (lite) null else ({ InnerShadow.Default }),
-            onDrawSurface = {
-                drawRect(film)
+
+    if (liquidOn && !ui.reduceBlur) {
+        val base = if (tint.alpha < 1f) tint else {
+            if (dark) Color(0xFF191920).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.76f)
+        }
+        return body
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    0f to base.copy(alpha = (base.alpha + 0.08f).coerceAtMost(0.92f)),
+                    0.5f to base,
+                    1f to base.copy(alpha = (base.alpha - 0.04f).coerceAtLeast(0.45f)),
+                ),
+                shape = shape,
+            )
+            .drawWithContent {
+                drawContent()
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (dark) 0.10f else 0.18f),
-                        0.5f to Color.Transparent,
+                        0f to Color.White.copy(alpha = if (dark) 0.11f else 0.22f),
+                        0.45f to Color.Transparent,
                     )
                 )
                 drawRect(
                     Brush.verticalGradient(
                         0.72f to Color.Transparent,
-                        1f to Color.White.copy(alpha = if (dark) 0.07f else 0.12f),
+                        1f to Color.White.copy(alpha = if (dark) 0.06f else 0.14f),
                     )
                 )
                 touchLight(touch, press, dark)
-            },
-        ).border(
-            1.1.dp,
-            Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (dark) 0.6f else 0.85f),
-                0.45f to Color.White.copy(alpha = if (dark) 0.14f else 0.3f),
-                1f to Color.White.copy(alpha = if (dark) 0.44f else 0.65f),
-            ),
-            shape,
-        )
+            }
+            .border(
+                1.0.dp,
+                Brush.linearGradient(
+                    0f to Color.White.copy(alpha = if (dark) 0.42f else 0.80f),
+                    0.45f to Color.White.copy(alpha = if (dark) 0.12f else 0.28f),
+                    1f to Color.White.copy(alpha = if (dark) 0.30f else 0.56f),
+                ),
+                shape,
+            )
     }
-    if (backdrop != null && backdropBlurOn()) {
-        return this.drawBackdrop(
-            backdrop = backdrop,
-            shape = { shape },
-            effects = {
-                colorControls(saturation = FROST_SATURATION)
-                blur(FROST_BLUR.toPx())
-            },
-            shadow = { Shadow.Default },
-            onDrawSurface = { drawRect(frostFilm) },
-        ).border(0.75.dp, edge, shape)
-    }
-    val base = this.clip(shape)
-    val filled = if (haze == null || ui.reduceBlur) {
-        val face = if (tint.alpha < 1f) lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tint.copy(alpha = 1f), tint.alpha) else tint
-        base.background(face)
+
+    val baseFill = if (tint.alpha < 1f) {
+        lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tint.copy(alpha = 1f), tint.alpha)
     } else {
-        base.hazeEffect(
-            state = haze,
-            style = HazeStyle(
-                backgroundColor = MaterialTheme.colorScheme.background,
-                tint = HazeTint(frostFilm),
-                blurRadius = FROST_BLUR,
-                noiseFactor = 0f,
-            ),
-        )
+        if (ui.reduceBlur) MaterialTheme.colorScheme.surfaceContainerHigh else tint.copy(alpha = 0.90f)
     }
-    if (ui.materialLook && (haze == null || ui.reduceBlur)) return filled
-    return filled.border(0.75.dp, edge, shape)
+    val filled = body.clip(shape).background(baseFill, shape)
+    return if (ui.materialLook && ui.reduceBlur) {
+        filled
+    } else {
+        filled.border(0.75.dp, edge, shape)
+    }
 }
 
 @Composable
-fun GlassPage(modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit, content: @Composable BoxScope.() -> Unit) {
-    val ui by AppSettings.ui.collectAsState()
-    val haze = rememberHazeState()
+fun GlassPage(
+    modifier: Modifier = Modifier,
+    overlay: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val backdrop = rememberLayerBackdrop()
     val sampled = backdropBlurOn()
     val bleed = LocalPageBleed.current
     Box(modifier) {
         Box(
-            Modifier.fillMaxSize()
+            Modifier
+                .fillMaxSize()
                 .pageBleed(bleed)
-                .then(if (sampled) Modifier.layerBackdrop(backdrop) else Modifier)
-                .background(MaterialTheme.colorScheme.background)
-                .hazeSource(haze),
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.fillMaxSize().pageBleedPadding(bleed), content = content)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pageBleedPadding(bleed),
+                content = content,
+            )
         }
         CompositionLocalProvider(
-            LocalHazeState provides haze.takeIf { !ui.reduceBlur },
             LocalBackdrop provides backdrop.takeIf { sampled },
         ) {
             TopEdgeFrost(Modifier.align(Alignment.TopCenter).pageBleed(bleed))
@@ -264,10 +244,16 @@ internal class LiquidTouch {
     var at by mutableStateOf(Offset.Unspecified)
 }
 
-private fun Modifier.liquidTouch(touch: LiquidTouch, swell: Boolean, press: () -> Float): Modifier {
+private fun Modifier.liquidTouch(
+    touch: LiquidTouch,
+    swell: Boolean,
+    press: () -> Float,
+): Modifier {
     val tracked = this.pointerInput(touch) {
         awaitEachGesture {
-            val first = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: return@awaitEachGesture
+            val first = awaitPointerEvent(PointerEventPass.Initial)
+                .changes
+                .firstOrNull { it.pressed } ?: return@awaitEachGesture
             touch.at = first.position
             touch.down = true
             while (true) {
@@ -285,11 +271,14 @@ private fun Modifier.liquidTouch(touch: LiquidTouch, swell: Boolean, press: () -
         scaleX = 1f + minOf(LIQUID_SWELL, 8.dp.toPx() / size.width) * p
         scaleY = 1f + minOf(LIQUID_SWELL, 5.dp.toPx() / size.height) * p
         val at = touch.at
-        if (at.isSpecified) transformOrigin = TransformOrigin(1f - (at.x / size.width).coerceIn(0f, 1f), 1f - (at.y / size.height).coerceIn(0f, 1f))
+        if (at.isSpecified) {
+            transformOrigin = TransformOrigin(
+                1f - (at.x / size.width).coerceIn(0f, 1f),
+                1f - (at.y / size.height).coerceIn(0f, 1f),
+            )
+        }
     }
 }
-
-private const val LIQUID_SWELL = 0.05f
 
 private fun DrawScope.touchLight(touch: LiquidTouch, press: Float, dark: Boolean) {
     val at = touch.at
@@ -297,7 +286,7 @@ private fun DrawScope.touchLight(touch: LiquidTouch, press: Float, dark: Boolean
     if (strength < 0.01f || at.isUnspecified) return
     drawRect(
         Brush.radialGradient(
-            0f to Color.White.copy(alpha = (if (dark) 0.30f else 0.42f) * strength),
+            0f to Color.White.copy(alpha = (if (dark) 0.28f else 0.40f) * strength),
             1f to Color.Transparent,
             center = at,
             radius = maxOf(size.width, size.height) * 0.62f,
@@ -305,63 +294,66 @@ private fun DrawScope.touchLight(touch: LiquidTouch, press: Float, dark: Boolean
     )
 }
 
-private fun lensDepth(wanted: Float, shortSide: Float): Float = minOf(wanted, shortSide * 0.42f).coerceAtLeast(0f)
-
 @Composable
 fun Modifier.webLiquidGlass(shape: Shape, film: Color): Modifier {
     val ui by AppSettings.ui.collectAsState()
-    val backdrop = LocalBackdrop.current
-    if (backdrop == null || !liquidGlassSupported || ui.reduceBlur) return this.glass(shape, tint = film, swell = false)
+    if (!liquidGlassSupported || ui.reduceBlur) return this.glass(shape, tint = film, swell = false)
     val dark = MaterialTheme.colorScheme.surface.luminance() <= 0.5f
-    val lite = GlassPerformance.lite
     DisposableEffect(Unit) {
         GlassPerformance.glassShowing++
         onDispose { GlassPerformance.glassShowing-- }
     }
-    return this.webLens(backdrop, shape, film, dark, lite)
+    return this.webLensSurface(shape, film, dark)
 }
 
-internal fun webFilm(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.3f)
+internal fun webFilm(dark: Boolean): Color =
+    if (dark) Color(0xFF1E2026).copy(alpha = 0.64f) else Color.White.copy(alpha = 0.68f)
 
-private fun Modifier.webLens(
-    backdrop: Backdrop,
+private fun Modifier.webLensSurface(
     shape: Shape,
     film: Color,
     dark: Boolean,
-    lite: Boolean,
     overlay: DrawScope.() -> Unit = {},
-): Modifier =
-    this.drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            colorControls(brightness = 0.04f, saturation = 1.8f)
-            blur(5.dp.toPx())
-            val depth = lensDepth(22.dp.toPx(), size.minDimension)
-            lens(depth, depth * 2f, depthEffect = true, chromaticAberration = !lite)
-        },
-        highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
-        onDrawSurface = {
-            drawRect(film)
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.10f else 0.16f), 0.45f to Color.Transparent))
-            overlay()
-        },
-    ).border(
+): Modifier = this
+    .clip(shape)
+    .background(film, shape)
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (dark) 0.12f else 0.20f),
+                0.45f to Color.Transparent,
+            )
+        )
+        overlay()
+    }
+    .border(
         1.dp,
         Brush.linearGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.6f else 0.95f),
-            0.5f to Color.White.copy(alpha = if (dark) 0.08f else 0.2f),
-            1f to Color.White.copy(alpha = if (dark) 0.3f else 0.6f),
+            0f to Color.White.copy(alpha = if (dark) 0.50f else 0.90f),
+            0.5f to Color.White.copy(alpha = if (dark) 0.08f else 0.22f),
+            1f to Color.White.copy(alpha = if (dark) 0.28f else 0.58f),
         ),
         shape,
     )
+
+fun Modifier.hardwareBlurBackground(radiusPx: Float): Modifier =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radiusPx > 0.5f) {
+        this.graphicsLayer {
+            renderEffect = RenderEffect.createBlurEffect(
+                radiusPx,
+                radiusPx,
+                Shader.TileMode.CLAMP,
+            ).asComposeRenderEffect()
+        }
+    } else {
+        this
+    }
 
 @Composable
 fun TopEdgeFrost(modifier: Modifier = Modifier) {
     val ui by AppSettings.ui.collectAsState()
     if (!ui.frostedTopEdge) return
-    val haze = LocalHazeState.current
     val page = MaterialTheme.colorScheme.background
     val edge = LocalPageWash.current?.tint ?: page
     val height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 28.dp
@@ -369,17 +361,13 @@ fun TopEdgeFrost(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(height)
-            .then(
-                if (haze == null || ui.reduceBlur) Modifier else Modifier.hazeEffect(haze) {
-                    backgroundColor = edge
-                    tints = emptyList()
-                    blurRadius = 20.dp
-                    noiseFactor = 0f
-                    inputScale = HazeInputScale.Fixed(0.5f)
-                    progressive = HazeProgressive.verticalGradient(easing = EaseOutCubic, startIntensity = 1f, endIntensity = 0f)
-                },
-            )
-            .background(Brush.verticalGradient(0f to edge.copy(alpha = 0.6f), 0.55f to edge.copy(alpha = 0.25f), 1f to edge.copy(alpha = 0f))),
+            .background(
+                Brush.verticalGradient(
+                    0f to edge.copy(alpha = if (ui.reduceBlur) 0.85f else 0.62f),
+                    0.55f to edge.copy(alpha = 0.25f),
+                    1f to Color.Transparent,
+                )
+            ),
     )
 }
 
@@ -389,7 +377,7 @@ fun GlassIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp,
+    size: Dp = 52.dp,
     content: (@Composable () -> Unit)? = null,
 ) {
     Surface(
@@ -407,20 +395,23 @@ fun GlassIconButton(
             Modifier.clearAndSetSemantics { this.contentDescription = said }
         } else Modifier
         Box(named, contentAlignment = Alignment.Center) {
-            if (content != null) content() else Icon(icon, contentDescription, Modifier.size(size * 0.46f))
+            if (content != null) content() else Icon(icon, contentDescription, Modifier.size(size * 0.44f))
         }
     }
 }
 
 @Composable
 fun GlassBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GlassIconButton(ImageVector.vectorResource(AppIcons.ArrowBack), "Back", onClick, modifier)
+    GlassIconButton(AppIcons.ArrowBack, "Back", onClick, modifier)
 }
 
 @Composable
 fun GlassPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.height(48.dp).glass(CircleShape).padding(horizontal = 2.dp),
+        modifier
+            .height(48.dp)
+            .glass(CircleShape)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -434,23 +425,28 @@ fun PageHeader(title: String, onBack: (() -> Unit)? = null, actions: (@Composabl
             .padding(top = 8.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onBack != null) GlassBackButton(onBack) else Box(Modifier.size(56.dp))
+            if (onBack != null) GlassBackButton(onBack) else Box(Modifier.size(48.dp))
             Box(Modifier.weight(1f))
             actions?.invoke()
         }
         Text(
             title,
-            style = if (posterLayout()) MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
-            else MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+            style = if (posterLayout()) {
+                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
+            } else {
+                MaterialTheme.typography.displaySmall
+            },
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
         )
     }
 }
 
-class LensSource internal constructor(internal val layer: LayerBackdrop, internal val bent: Backdrop)
+class LensSource internal constructor(internal val layer: LayerBackdrop, internal val bent: GlassBackdrop)
 
 @Composable
 fun rememberLensSource(): LensSource? {
@@ -461,21 +457,41 @@ fun rememberLensSource(): LensSource? {
     return remember(layer, bent) { LensSource(layer, bent) }
 }
 
-fun Modifier.lensSource(source: LensSource?): Modifier = if (source == null) this else this.layerBackdrop(source.layer)
+fun Modifier.lensSource(source: LensSource?): Modifier =
+    if (source == null) this else this.layerBackdrop(source.layer)
 
 fun Modifier.raisedLens(source: LensSource?, shape: Shape, dark: Boolean): Modifier =
-    if (source != null) this.drawBackdrop(
-        backdrop = source.bent,
-        shape = { shape },
-        effects = {
-            val d = size.minDimension
-            lens(d * 0.24f, d * 0.55f, depthEffect = true, chromaticAberration = true)
-        },
-        highlight = { Highlight.Default },
-        onDrawSurface = {
-            drawRect(Color.White.copy(alpha = if (dark) 0.03f else 0.10f))
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.10f else 0.18f), 0.45f to Color.Transparent))
-        },
-    ) else this.clip(shape).background(
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.02f), Color.White.copy(alpha = 0.06f)))
-    )
+    if (source != null) {
+        this
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (dark) 0.16f else 0.42f),
+                        Color.White.copy(alpha = if (dark) 0.06f else 0.22f),
+                        Color.White.copy(alpha = if (dark) 0.11f else 0.30f),
+                    )
+                ),
+                shape = shape,
+            )
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (dark) 0.45f else 0.85f),
+                    1f to Color.White.copy(alpha = if (dark) 0.16f else 0.36f),
+                ),
+                shape,
+            )
+    } else {
+        this
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.02f),
+                        Color.White.copy(alpha = 0.06f),
+                    )
+                )
+            )
+    }

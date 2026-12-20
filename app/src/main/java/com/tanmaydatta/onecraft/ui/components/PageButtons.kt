@@ -24,12 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.tanmaydatta.onecraft.ui.bridge.AppSettings
 import com.tanmaydatta.onecraft.ui.bridge.PageButtons
 import com.tanmaydatta.onecraft.ui.pageBleed
@@ -38,7 +32,6 @@ import com.tanmaydatta.onecraft.ui.pageBleed
 data class PageAccent(val fill: Color, val ink: Color)
 
 val LocalPageAccent = compositionLocalOf<PageAccent?> { null }
-
 val LocalPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
@@ -63,22 +56,28 @@ fun Modifier.recordPageBackdrop(): Modifier {
 @Composable
 fun PlainPageBackdrop() {
     if (LocalPageBackdrop.current == null) return
-    Box(Modifier.fillMaxSize().pageBleed().recordPageBackdrop().background(MaterialTheme.colorScheme.background))
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pageBleed()
+            .recordPageBackdrop()
+            .background(MaterialTheme.colorScheme.background)
+    )
 }
 
 @Composable
-fun rememberHeaderBackdrop(picture: LayerBackdrop?): Backdrop? {
+fun rememberHeaderBackdrop(picture: LayerBackdrop?): GlassBackdrop? {
     val page = LocalPageBackdrop.current
     val on = pageGlassOn()
-    val both = rememberCombinedBackdrop(page ?: emptyBackdrop(), picture ?: emptyBackdrop())
+    val both = rememberCombinedBackdrop(page, picture)
     return both.takeIf { on && (page != null || picture != null) }
 }
 
-fun Modifier.recordHeaderPicture(picture: LayerBackdrop, backdrop: Backdrop?): Modifier =
+fun Modifier.recordHeaderPicture(picture: LayerBackdrop, backdrop: GlassBackdrop?): Modifier =
     if (backdrop == null) this else this.layerBackdrop(picture)
 
 @Composable
-fun HeaderButtonsScope(backdrop: Backdrop?, accent: PageAccent?, content: @Composable () -> Unit) {
+fun HeaderButtonsScope(backdrop: GlassBackdrop?, accent: PageAccent?, content: @Composable () -> Unit) {
     val ui by AppSettings.ui.collectAsState()
     CompositionLocalProvider(
         LocalBackdrop provides (backdrop ?: LocalBackdrop.current),
@@ -91,11 +90,17 @@ fun HeaderButtonsScope(backdrop: Backdrop?, accent: PageAccent?, content: @Compo
 internal fun Modifier.pageButtonFace(shape: Shape, poster: Boolean = posterLayout()): Modifier {
     val accent = LocalPageAccent.current
     if (accent != null) {
-        return this.clip(shape).background(accent.fill).border(
-            1.dp,
-            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.34f), 1f to Color.White.copy(alpha = 0.12f)),
-            shape,
-        )
+        return this
+            .clip(shape)
+            .background(accent.fill)
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.34f),
+                    1f to Color.White.copy(alpha = 0.12f),
+                ),
+                shape,
+            )
     }
     return if (poster) this.posterGlass(shape) else this.glass(shape).clip(shape)
 }

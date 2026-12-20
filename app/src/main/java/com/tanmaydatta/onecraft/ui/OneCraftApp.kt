@@ -93,10 +93,14 @@ import com.tanmaydatta.onecraft.data.local.OneCraftSettings
 import com.tanmaydatta.onecraft.data.model.JobStatus
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
-import com.tanmaydatta.onecraft.ui.component.OpenTuneFloatingNavBar
+import com.tanmaydatta.onecraft.ui.bridge.AppSettings
+import com.tanmaydatta.onecraft.ui.bridge.Downloads
 import com.tanmaydatta.onecraft.ui.components.ExpandableStudioQuickDock
 import com.tanmaydatta.onecraft.ui.components.StudioToolId
 import com.tanmaydatta.onecraft.ui.player.FloatingVideoMiniplayer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.tanmaydatta.onecraft.ui.player.OpenTuneEqualizerScreen
 import com.tanmaydatta.onecraft.ui.player.OpenTuneMiniPlayer
 import com.tanmaydatta.onecraft.ui.player.OpenTuneNowPlayingPlayer
@@ -237,31 +241,103 @@ fun OneCraftApp(
         }
     }
 
+    LaunchedEffect(settings.reduceDynamicBlur, settings.reduceAnimation, settings.liquidGlass) {
+        AppSettings.applyReduceBlur(settings.reduceDynamicBlur)
+        AppSettings.applyReduceAnimation(settings.reduceAnimation)
+        AppSettings.applyLiquidGlass(settings.liquidGlass)
+    }
+
+    LaunchedEffect(activeDownloadsCount) {
+        Downloads.setActiveCount(activeDownloadsCount)
+    }
+
+    val dockTabs = listOf(
+        ChromeTab(
+            label = stringResource(OneCraftTab.HOME.labelRes),
+            icon = OneCraftTab.HOME.unselectedIcon,
+            selectedIcon = OneCraftTab.HOME.selectedIcon,
+            testTag = OneCraftTab.HOME.testTag,
+        ),
+        ChromeTab(
+            label = stringResource(OneCraftTab.DOCS.labelRes),
+            icon = OneCraftTab.DOCS.unselectedIcon,
+            selectedIcon = OneCraftTab.DOCS.selectedIcon,
+            testTag = OneCraftTab.DOCS.testTag,
+        ),
+        ChromeTab(
+            label = stringResource(OneCraftTab.EXPLORE.labelRes),
+            icon = OneCraftTab.EXPLORE.unselectedIcon,
+            selectedIcon = OneCraftTab.EXPLORE.selectedIcon,
+            testTag = OneCraftTab.EXPLORE.testTag,
+        ),
+        ChromeTab(
+            label = stringResource(OneCraftTab.LIBRARY.labelRes),
+            icon = OneCraftTab.LIBRARY.unselectedIcon,
+            selectedIcon = OneCraftTab.LIBRARY.selectedIcon,
+            testTag = OneCraftTab.LIBRARY.testTag,
+        ),
+    )
+    val selectedDockIndex = when (currentTab) {
+        OneCraftTab.HOME -> 0
+        OneCraftTab.DOCS -> 1
+        OneCraftTab.EXPLORE -> 2
+        OneCraftTab.LIBRARY -> 3
+        OneCraftTab.SEARCH -> -1
+    }
+    val onSelectDockIndex: (Int) -> Unit = { idx ->
+        currentTab = when (idx) {
+            0 -> OneCraftTab.HOME
+            1 -> OneCraftTab.DOCS
+            2 -> OneCraftTab.EXPLORE
+            3 -> OneCraftTab.LIBRARY
+            else -> OneCraftTab.HOME
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val useNavigationRail = maxWidth >= 680.dp
+                val layout = appLayout(
+                    widthDp = maxWidth.value.toInt(),
+                    heightDp = maxHeight.value.toInt(),
+                    hasSong = hasActiveTrack,
+                )
+                val useNavigationRail = layout.nav == NavChrome.RAIL
+                val density = LocalDensity.current
+                val layoutDirection = LocalLayoutDirection.current
+                val startGutterPx = with(density) { if (useNavigationRail) RAIL_GUTTER.roundToPx() else 0 }
+                val maxContentPx = with(density) { layout.contentMaxWidthDp?.dp?.roundToPx() }
+                val pageBleed = remember(constraints.maxWidth, startGutterPx, maxContentPx, layoutDirection) {
+                    if (!useNavigationRail) null else {
+                        val (s, e) = PageBleed.around(
+                            windowWidthPx = constraints.maxWidth,
+                            startGutterPx = startGutterPx,
+                            endGutterPx = 0,
+                            maxContentWidthPx = maxContentPx,
+                            direction = layoutDirection,
+                        )
+                        PageBleed({ s }, { e })
+                    }
+                }
 
+                CompositionLocalProvider(
+                    LocalAppLayout provides layout,
+                    LocalPageBleed provides pageBleed,
+                ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (useNavigationRail) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxHeight()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(top = 12.dp, bottom = 12.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            OneCraftTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = stringResource(tab.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(tab.labelRes)) },
-                                    modifier = Modifier.testTag(tab.testTag)
-                                )
-                            }
+                            NavRail(
+                                tabs = dockTabs,
+                                selected = selectedDockIndex,
+                                onSelect = onSelectDockIndex,
+                                searchSelected = currentTab == OneCraftTab.SEARCH,
+                                onSearch = { currentTab = OneCraftTab.SEARCH },
+                            )
                         }
                     }
 
@@ -590,14 +666,22 @@ fun OneCraftApp(
                                 )
                             }
                             if (!useNavigationRail) {
-                                OpenTuneFloatingNavBar(
-                                    currentTab = currentTab,
-                                    onSelectTab = { currentTab = it }
+                                BottomChrome(
+                                    inline = false,
+                                    tabs = dockTabs,
+                                    selected = selectedDockIndex,
+                                    onSelect = onSelectDockIndex,
+                                    onExpand = {},
+                                    searchSelected = currentTab == OneCraftTab.SEARCH,
+                                    onSearch = { currentTab = OneCraftTab.SEARCH },
+                                    mini = null,
+                                    applyNavBarPadding = false,
                                 )
                             }
                         }
                         }
                     }
+                }
                 }
             }
 
