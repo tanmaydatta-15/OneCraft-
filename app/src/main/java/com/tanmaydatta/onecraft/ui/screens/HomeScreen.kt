@@ -223,7 +223,7 @@ fun HomeScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 148.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (currentTrackId != null) 160.dp else 104.dp),
                 contentAlignment = Alignment.Center
             ) {
                 EmptyHomeWorkspaceCard(
@@ -238,7 +238,7 @@ fun HomeScreen(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("home_screen"),
-            contentPadding = PaddingValues(bottom = 172.dp)
+            contentPadding = PaddingValues(bottom = if (currentTrackId != null) 160.dp else 104.dp)
         ) {
             item(key = "home_header", contentType = "header") {
                 OpenTuneHomeHeader(

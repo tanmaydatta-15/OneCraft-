@@ -181,6 +181,10 @@ import com.tanmaydatta.onecraft.ui.component.OneCraftSwitch
 import com.tanmaydatta.onecraft.ui.component.OneCraftThickSlider
 import com.tanmaydatta.onecraft.ui.component.OpenTuneModalSheet
 import com.tanmaydatta.onecraft.ui.component.formatBytes
+import com.tanmaydatta.onecraft.ui.sheets.AppIconPickerSheet
+import com.tanmaydatta.onecraft.ui.sheets.FontReadabilityPrefs
+import com.tanmaydatta.onecraft.ui.sheets.FontsReadabilitySheet
+import com.tanmaydatta.onecraft.ui.theme.AppIconManager
 import com.tanmaydatta.onecraft.ui.theme.GlassFeel
 import com.tanmaydatta.onecraft.ui.theme.LocalOneCraftHaptics
 import com.tanmaydatta.onecraft.ui.theme.OpenTuneAccentSwatches
@@ -258,9 +262,14 @@ fun SettingsScreen(
     val libraryFolders by viewModel.rawLibraryFolders.collectAsStateWithLifecycle()
     var activePage by rememberSaveable { mutableStateOf(SettingsSubPage.MAIN) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val settingsContext = androidx.compose.ui.platform.LocalContext.current
     var showResetDialog by remember { mutableStateOf(false) }
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showSetupPinDialog by remember { mutableStateOf(false) }
+    var showAppIconSheet by remember { mutableStateOf(false) }
+    var showFontsSheet by remember { mutableStateOf(false) }
+    var currentIconLabel by remember { mutableStateOf(AppIconManager.currentStyle(settingsContext).label) }
+    var currentFontLabel by remember { mutableStateOf(FontReadabilityPrefs.loadTypeface(settingsContext).label) }
     var activePicker by remember { mutableStateOf<SettingsPickerKind?>(null) }
 
     LaunchedEffect(activePage) {
@@ -295,6 +304,8 @@ fun SettingsScreen(
     val searchIndex = remember {
         listOf(
             SettingsSearchEntry("Theme, Accent Swatches & AMOLED", "System, Light, Dark, Cover-Art Palette & Swatches", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "theme dark light amoled color accent cover art swatch appearance"),
+            SettingsSearchEntry("Fonts & readability", "System sans, Outfit, Serif, Monospace, weight & .ttf/.otf import", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "font typeface outfit serif monospace weight readability ttf otf"),
+            SettingsSearchEntry("App icon", "8 switchable waveform launcher icons", Icons.Rounded.AutoAwesome, SettingsSubPage.APPEARANCE, "app icon launcher classic midnight pearl sunset ocean aurora gold neon"),
             SettingsSearchEntry("Now Playing Layout", "7 OpenTune layouts: Artwork, Vinyl, Cassette, Halo, Liquid Glass & Video", Icons.Rounded.ViewCarousel, SettingsSubPage.APPEARANCE, "now playing layout vinyl cassette halo liquid glass video player"),
             SettingsSearchEntry("Reduce animation", "Minimize UI transitions and motion", Icons.Rounded.Animation, SettingsSubPage.APPEARANCE, "animation motion reduce speed"),
             SettingsSearchEntry("Reduce dynamic blur", "Opaque surfaces & lower GPU overhead", Icons.Rounded.BlurOff, SettingsSubPage.APPEARANCE, "blur dynamic gpu render"),
@@ -770,6 +781,29 @@ fun SettingsScreen(
                                 AccentColorSwatchesRow(
                                     selectedArgb = settings.customAccentColorArgb,
                                     onSelectSwatch = viewModel::setCustomAccentColorArgb
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Font & Icon") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 2,
+                                    icon = Icons.Rounded.Palette,
+                                    title = "Fonts & readability",
+                                    subtitle = "$currentFontLabel · Typeface, weight and .ttf/.otf import",
+                                    onClick = { showFontsSheet = true },
+                                    testTag = "setting_fonts_readability"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 2,
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "App icon",
+                                    subtitle = "$currentIconLabel · Choose from 8 waveform icons",
+                                    onClick = { showAppIconSheet = true },
+                                    testTag = "setting_app_icon"
                                 )
                             }
                         }
@@ -2004,6 +2038,29 @@ fun SettingsScreen(
                 TextButton(onClick = { showResetDialog = false }) {
                     Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
                 }
+            }
+        )
+    }
+
+    if (showAppIconSheet) {
+        AppIconPickerSheet(
+            onDismiss = { showAppIconSheet = false },
+            onIconChanged = { style ->
+                currentIconLabel = style.label
+                android.widget.Toast.makeText(
+                    settingsContext,
+                    "Launcher icon changed to ${style.label}",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    if (showFontsSheet) {
+        FontsReadabilitySheet(
+            onDismiss = { showFontsSheet = false },
+            onChanged = { typeface, _ ->
+                currentFontLabel = typeface.label
             }
         )
     }

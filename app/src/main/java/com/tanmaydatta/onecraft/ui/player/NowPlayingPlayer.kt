@@ -282,7 +282,7 @@ fun OpenTuneNowPlayingPlayer(
     ) {
         // Blurred artwork layer behind EchoMotion
         if (playerBlurBackground && !reduceDynamicBlur && !disableBlendEffects) {
-            val fallbackRes = safeDrawableResId(track.artworkResId) ?: R.drawable.bg_cover_midnight
+            val fallbackRes = safeDrawableResId(track.artworkResId) ?: R.drawable.ic_onecraft_logo
             val blurModifier = if (canApplyBackdropBlur) {
                 Modifier
                     .fillMaxSize()
@@ -322,7 +322,7 @@ fun OpenTuneNowPlayingPlayer(
 
         // Full-bleed edge-to-edge cover wash when enabled on Artwork layout
         if (isFullBleedMode && pagerState.currentPage == 0 && playerLayout == PlayerLayoutPref.ARTWORK) {
-            val fallbackRes = safeDrawableResId(track.artworkResId) ?: R.drawable.bg_cover_midnight
+            val fallbackRes = safeDrawableResId(track.artworkResId) ?: R.drawable.ic_onecraft_logo
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -177,7 +177,7 @@ fun safeDrawableResId(resId: Int?): Int? {
     return remember(resId) {
         runCatching {
             val typeName = context.resources.getResourceTypeName(resId)
-            if (typeName == "drawable" || typeName == "mipmap") resId else null
+            if (typeName == "drawable") resId else null
         }.getOrNull()
     }
 }
