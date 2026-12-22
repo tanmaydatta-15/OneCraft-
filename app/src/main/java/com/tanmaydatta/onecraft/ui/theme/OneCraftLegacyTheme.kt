@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -415,10 +416,22 @@ fun OneCraftTheme(
         OpenTuneHaptics(view = view, enabled = glassHapticsEnabled, scope = scope)
     }
 
-    // Keep OpenTune's data.settings.AppSettings in sync with OneCraft's active settings.
-    LaunchedEffect(reduceDynamicBlur, reduceAnimation, liquidGlass) {
-        com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi {
-            it.copy(
+    val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsState()
+    val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsState()
+
+    // Seed data.settings.AppSettings once from persisted OneCraft settings without overriding subsequent live toggles.
+    LaunchedEffect(Unit) {
+        com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { current ->
+            current.copy(
+                pureBlack = pureBlackAmoled,
+                dynamicColor = dynamicColor,
+                colorFromArtwork = useCoverArtAccent,
+                seedColor = if (customAccentColorArgb != 0L) customAccentColorArgb.toInt() else current.seedColor,
+                mode = if (darkTheme) com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK else current.mode,
+            )
+        }
+        com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi { current ->
+            current.copy(
                 reduceBlur = reduceDynamicBlur,
                 reduceAnimation = reduceAnimation,
                 glassStyle = if (liquidGlass) com.tanmaydatta.onecraft.data.settings.GlassStyle.LIQUID else com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED,
@@ -426,21 +439,24 @@ fun OneCraftTheme(
         }
     }
 
+    val liveArtworkSeed = artworkPalette?.vibrant
+
     CompositionLocalProvider(
-        LocalReduceDynamicBlur provides reduceDynamicBlur,
-        LocalReduceAnimation provides reduceAnimation,
+        LocalReduceDynamicBlur provides openTuneUi.reduceBlur,
+        LocalReduceAnimation provides openTuneUi.reduceAnimation,
         LocalDisableBlendEffects provides disableBlendEffects,
-        LocalLiquidGlass provides (effectiveGlassMode != GlassModePref.AMOLED_OFF),
+        LocalLiquidGlass provides !openTuneUi.materialLook,
         LocalShowTotalDuration provides showTotalDuration,
-        LocalOpenTuneGlassConfig provides glassConfig,
+        LocalOpenTuneGlassConfig provides glassConfig.copy(
+            reduceDynamicBlur = openTuneUi.reduceBlur,
+            reduceAnimation = openTuneUi.reduceAnimation,
+        ),
         LocalOneCraftHaptics provides haptics,
-        LocalAppShapes provides OpenTuneLegacyShapes,
     ) {
-        MaterialTheme(
-            colorScheme = finalScheme,
-            typography = OneCraftTypography,
-            shapes = OpenTuneLegacyShapes,
-            content = content
+        OpenTuneTheme(
+            settings = openTuneTheme,
+            artworkSeed = liveArtworkSeed,
+            content = content,
         )
     }
 }

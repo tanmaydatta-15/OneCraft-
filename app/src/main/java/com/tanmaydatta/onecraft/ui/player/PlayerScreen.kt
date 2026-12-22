@@ -2654,47 +2654,41 @@ fun PlayerLayout(
             if (showComments && videoFull == null) CommentsSheet(current, onDismiss = { showComments = false })
             // Read in a scope of its own: the menu coming and going composes only itself.
             SheetSlot(menuOpen) {
+                val autoTagContext = androidx.compose.ui.platform.LocalContext.current
+                val autoTagScope = rememberCoroutineScope()
+                var autoTagStatus by remember(current.videoId) { mutableStateOf<String?>(null) }
                 SongMenuSheet(
                     current,
                     onDismiss = { showMenu = false },
-                    top = { close ->
-                        // On an add-on's stream, the quality row is the way back to the original.
-                        if (externalSource != null) {
-                            MenuRow(
-                                com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Restore),
-                                "Revert to original"
-                            ) { close(); PlaybackRequests.revertQuality() }
-                        } else {
-                            MenuRow(
-                                com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality),
-                                "Upgrade quality"
-                            ) { close(); PlaybackRequests.upgradeQuality() }
-                        }
-                        // Always here: the Comments button setting only takes it out of the button pill.
+                    top = { _ ->
                         MenuRow(
-                            com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Chat),
-                            "Comments"
-                        ) { close(); showComments = true }
+                            com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.AutoAwesome),
+                            autoTagStatus?.let { "Auto-Tag · $it" } ?: "Auto-Tag"
+                        ) {
+                            if (autoTagStatus == "Searching…" || autoTagStatus == "Writing tags…") return@MenuRow
+                            val match = com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.currentTrackFor(current.videoId)
+                            if (match != null) {
+                                autoTagScope.launch {
+                                    com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.autoTagTrack(
+                                        context = autoTagContext,
+                                        track = match,
+                                        onStatus = { status -> autoTagStatus = status },
+                                    )
+                                }
+                            } else {
+                                autoTagStatus = "Local tracks only"
+                            }
+                        }
                     },
                     tools = { close ->
-                        // Genre, release, the song's story and where else it is: About song, over the song sheet.
                         MenuRow(
                             com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info),
                             "About song"
                         ) { close(); songSheet = SongSheetOpen.ABOUT }
-                        if (!current.videoId.startsWith("local:")) MenuRow(
-                            com.tanmaydatta.onecraft.ui.theme.vectorRes(
-                                AppIcons.People
-                            ), "View credits"
-                        ) { close(); showCredits = true }
                         MenuRow(
                             com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Route),
                             "Signal path"
                         ) { close(); showSignal = true }
-                        MenuRow(
-                            com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Groups),
-                            "Listen together"
-                        ) { close(); actions.openTogether() }
                         MenuRow(
                             com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Bedtime),
                             sleepLabel ?: "Sleep timer"

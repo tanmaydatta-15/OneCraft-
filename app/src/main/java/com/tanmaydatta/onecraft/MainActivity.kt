@@ -41,11 +41,20 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by echoViewModel.settings.collectAsStateWithLifecycle()
             val playbackState by echoViewModel.playbackState.collectAsStateWithLifecycle()
+            val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                val seededMode = when (settings.themeMode) {
+                    ThemeModePref.SYSTEM -> com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM
+                    ThemeModePref.DARK -> com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK
+                    ThemeModePref.LIGHT -> com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT
+                }
+                com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { it.copy(mode = seededMode) }
+            }
             val systemInDark = isSystemInDarkTheme()
-            val useDarkTheme = when (settings.themeMode) {
-                ThemeModePref.SYSTEM -> systemInDark
-                ThemeModePref.DARK -> true
-                ThemeModePref.LIGHT -> false
+            val useDarkTheme = when (openTuneTheme.mode) {
+                com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM -> systemInDark
+                com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK -> true
+                com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT -> false
             }
 
             val view = LocalView.current

@@ -61,16 +61,9 @@ object Support {
         }
     }
 
-    val DISCORD: String get() = com.tanmaydatta.onecraft.data.config.RemoteConfig.current.discord
-
-    /**
-     * The two monthly invitations: a GitHub star after five days of use, and the
-     * Discord after ten. Each comes at most once every 30 days, and never within
-     * two weeks of the other, so they take turns rather than arriving together.
-     */
+    /** Monthly invitation: a GitHub star after five days of use. */
     enum class Invite(internal val daysBefore: Int, internal val askedKey: String, internal val doneKey: String) {
         STAR(5, "askedAt", "done"),
-        DISCORD(10, "discordAskedAt", "discordDone"),
     }
     private val MIN_GAP_MS = TimeUnit.DAYS.toMillis(30)
     private val APART_MS = TimeUnit.DAYS.toMillis(14)
@@ -83,7 +76,7 @@ object Support {
         p.edit { putLong("lastDay", day); putInt("days", p.getInt("days", 0) + 1) }
     }
 
-    /** The invitation that's due now, if any; the star first when both are. */
+    /** The invitation that's due now, if any. */
     fun due(context: Context, now: Long = System.currentTimeMillis()): Invite? {
         if (!com.tanmaydatta.onecraft.data.config.RemoteConfig.current.communityPrompts) return null
         val p = prefs(context)
@@ -138,14 +131,6 @@ fun SupportDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                // Outside India, or without a UPI app: the donation page the dashboard set, if any.
-                com.tanmaydatta.onecraft.data.config.RemoteConfig.state.collectAsState().value
-                com.tanmaydatta.onecraft.data.config.RemoteConfig.current.donate?.let { page ->
-                    androidx.compose.material3.TextButton(
-                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, page.toUri())) }; onDismiss() },
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) { Text("Give another way") }
-                }
             }
         },
         confirmButton = {
@@ -159,7 +144,7 @@ fun SupportDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** A dismissible monthly invitation: [Support.Invite.STAR] or [Support.Invite.DISCORD]. */
+/** A dismissible monthly invitation to star OneCraft on GitHub. */
 @Composable
 fun InviteCard(invite: Support.Invite, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -168,26 +153,19 @@ fun InviteCard(invite: Support.Invite, onDismiss: () -> Unit) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
         onDismiss()
     }
-    val discord = invite == Support.Invite.DISCORD
     FloatingDialog(
         onDismissRequest = onDismiss,
-        icon = { if (discord) Icon(com.tanmaydatta.onecraft.ui.settings.discordLogo, null) else Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star), null) },
-        title = { Text(if (discord) "Come say hi on Discord" else "Made for music. Built together.") },
+        icon = { Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star), null) },
+        title = { Text("Made for offline media.") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (discord) "Talk to other listeners, swap add-ons, report bugs and hear about new features first. It's where OneCraft gets shaped."
-                    else "OneCraft is free and open source. A star on GitHub helps more listeners find the app, and takes a second."
-                )
+                Text("OneCraft is free, offline-first, and open source. A star on GitHub helps support the project.")
                 androidx.compose.material3.FilledTonalButton(
-                    onClick = { open(if (discord) Support.DISCORD else Support.REPO) },
+                    onClick = { open(Support.REPO) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = if (discord) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                        containerColor = com.tanmaydatta.onecraft.ui.settings.DISCORD_BLURPLE, contentColor = androidx.compose.ui.graphics.Color.White,
-                    ) else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
                 ) {
-                    Icon(if (discord) com.tanmaydatta.onecraft.ui.settings.discordLogo else com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star), null, Modifier.size(18.dp))
-                    Text(if (discord) "Join the Discord" else "Star on GitHub", Modifier.padding(start = 8.dp))
+                    Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star), null, Modifier.size(18.dp))
+                    Text("Star on GitHub", Modifier.padding(start = 8.dp))
                 }
                 androidx.compose.material3.TextButton(onClick = { Support.answered(context, invite, never = true); onDismiss() }) {
                     Text("Don't show again")

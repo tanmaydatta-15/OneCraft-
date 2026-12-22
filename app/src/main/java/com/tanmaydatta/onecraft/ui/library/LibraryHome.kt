@@ -493,48 +493,18 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     val facePadding = PaddingValues(
         start = contentPadding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
         end = contentPadding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-        top = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + 70.dp,
+        top = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + 80.dp,
         bottom = contentPadding.calculateBottomPadding(),
     )
 
     val libraryFace: @Composable () -> Unit = { LazyColumn(state = libraryListState, contentPadding = facePadding, modifier = Modifier.fillMaxSize()) {
         item {
-            val server by Subsonic.server.collectAsState()
-            val telegram by com.tanmaydatta.onecraft.data.telegram.Telegram.state.collectAsState()
-            val telegramSongs = com.tanmaydatta.onecraft.data.telegram.Telegram.library.collectAsState().value.tracks.size
-            val room by com.tanmaydatta.onecraft.data.together.Together.room.collectAsState()
-            val podcastShows by com.tanmaydatta.onecraft.data.podcasts.Podcasts.subscriptions.collectAsState()
-            // Live stations are on the Radio tab; with that tab turned off, they're reached from here.
-            val radioTab = libraryUi.radioTab
             val likedCovers = remember(liked) { liked.take(3).mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) } }
             val downloadCovers = remember(finished) { finished.sortedByDescending { it.addedAt }.take(3).mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) } }
-            val others = listOfNotNull(
+            val others = listOf(
                 LibraryShortcut(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.LibraryMusic), "On this phone", localCount?.takeIf { it > 0 }?.let(::songCount) ?: "Local files", nav.local),
                 LibraryShortcut(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History), "Replay", "Your top songs", nav.replay),
                 LibraryShortcut(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Person), "Your listening", "Habits and picks", nav.profile),
-                LibraryShortcut(
-                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Dns), "Music server",
-                    server?.let { it.url.substringAfter("://").trimEnd('/') } ?: "Your own server",
-                    nav.server,
-                ),
-                // Telegram, where the app has it (not on a phone it can't run on).
-                if (telegram == com.tanmaydatta.onecraft.data.telegram.TelegramState.Unavailable) null else LibraryShortcut(
-                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Send), "Telegram",
-                    if (telegramSongs > 0) songCount(telegramSongs) else com.tanmaydatta.onecraft.i18n.Tr.t("Music in your chats"),
-                    nav.telegram,
-                ),
-                LibraryShortcut(
-                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Groups), "Listen together",
-                    room?.let { if (it.hosting) com.tanmaydatta.onecraft.i18n.Tr.f("Your room · {0} in", it.members.size) else com.tanmaydatta.onecraft.i18n.Tr.f("In {0}'s room", it.hostName ?: com.tanmaydatta.onecraft.i18n.Tr.t("a friend")) }
-                        ?: com.tanmaydatta.onecraft.i18n.Tr.t("With friends"),
-                    nav.together,
-                ),
-                LibraryShortcut(
-                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Podcasts), "Podcasts",
-                    if (podcastShows.isEmpty()) com.tanmaydatta.onecraft.i18n.Tr.t("Your shows") else showCount(podcastShows.size),
-                    nav.podcasts,
-                ),
-                if (radioTab) null else LibraryShortcut(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Radio), "Radio", "Live stations", nav.radio),
             )
             LibraryShortcuts(
                 liked = LibraryShortcut(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite), "Liked Music", if (liked.isEmpty()) "Songs you like" else songCount(liked.size), nav.liked),
@@ -579,11 +549,13 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 }
             })
         }
-        // No playlists yet, from anywhere: where to bring some over from, rather than an empty row.
-        if (rows.isEmpty() && !ytmSync.running) item(key = "playlists-import") {
-            ActionLine(null, "Import a playlist", "From a Spotify or YouTube Music link", onClick = nav.importPlaylist, picture = {
-                androidx.compose.material3.Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicNote), null, Modifier.size(30.dp), tint = Color(0xFF1DB954))
-            })
+        if (rows.isEmpty()) item(key = "playlists-empty") {
+            Text(
+                text = "No local playlists yet",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+            )
         }
         if (libraryUi.playlistList) {
             // The list, as Library had it before the tiles: the pinned ones and each

@@ -204,11 +204,18 @@ fun formatPlayCount(count: Int): String = when {
 
 fun cleanArtistLabel(track: MediaTrack): String {
     val raw = track.artist.trim()
-    return when {
-        raw.isBlank() -> if (track.mediaType == MediaType.VIDEO) "Local Video" else "Unknown Artist"
-        raw.equals("<unknown>", ignoreCase = true) -> if (track.mediaType == MediaType.VIDEO) "Local Video" else "Unknown Artist"
-        else -> raw
+    val missing = raw.isBlank() ||
+        raw.equals("<unknown>", ignoreCase = true) ||
+        raw.equals("Unknown Artist", ignoreCase = true)
+    if (!missing) return raw
+    val title = track.title.trim()
+    if (title.contains(" - ")) {
+        val candidate = title.substringBefore(" - ")
+            .replace(Regex("""^(?i)(spotidown\.app|ytmp3|y2mate)\s*[-_]\s*"""), "")
+            .trim()
+        if (candidate.isNotBlank()) return candidate
     }
+    return if (track.mediaType == MediaType.VIDEO) "Local Video" else "Local Audio"
 }
 
 fun formatBytes(bytes: Long): String {

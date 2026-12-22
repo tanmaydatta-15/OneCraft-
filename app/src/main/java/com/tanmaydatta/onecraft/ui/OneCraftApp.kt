@@ -41,16 +41,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.FilledTonalButton
@@ -97,8 +97,7 @@ import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
 import com.tanmaydatta.onecraft.ui.bridge.AppSettings
 import com.tanmaydatta.onecraft.ui.bridge.Downloads
-import com.tanmaydatta.onecraft.ui.components.ExpandableStudioQuickDock
-import com.tanmaydatta.onecraft.ui.components.StudioToolId
+import com.tanmaydatta.onecraft.ui.components.GlassPage
 import com.tanmaydatta.onecraft.ui.player.FloatingVideoMiniplayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -110,10 +109,9 @@ import com.tanmaydatta.onecraft.ui.player.OpenTuneVideoPlayerView
 import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge
 import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.resolveTrack
 import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.toOpenTuneSong
-import com.tanmaydatta.onecraft.ui.explore.ExploreScreen
 import com.tanmaydatta.onecraft.ui.home.HomeScreen
-import com.tanmaydatta.onecraft.ui.library.LibraryNav
-import com.tanmaydatta.onecraft.ui.library.LibraryScreen
+import com.tanmaydatta.onecraft.ui.pdf.PdfHubScreen
+import com.tanmaydatta.onecraft.ui.pdf.PdfReaderScreen
 import com.tanmaydatta.onecraft.ui.search.SearchScreen
 import com.tanmaydatta.onecraft.ui.settings.SettingsScreen
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
@@ -121,10 +119,10 @@ import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.CodecRadarScreen
 import com.tanmaydatta.onecraft.ui.screens.StorageAnalyticsScreen
+import com.tanmaydatta.onecraft.ui.screens.ToolsHubScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
-import com.tanmaydatta.onecraft.ui.screens.DocsScreen
 import com.tanmaydatta.onecraft.ui.screens.DownloadsScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
 import com.tanmaydatta.onecraft.ui.screens.HistoryScreen
@@ -147,12 +145,8 @@ import com.tanmaydatta.onecraft.ui.sheets.SongInfoBottomSheet
 import com.tanmaydatta.onecraft.ui.sheets.WhatsNewSheet
 import com.tanmaydatta.onecraft.ui.sheets.YtDlpUpdateDialog
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
-import com.tanmaydatta.onecraft.ui.studio.DeckCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.GridCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.NoteCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.PdfCraftScreen
+import com.tanmaydatta.onecraft.ui.studio.PdfStudioInitialAction
 import com.tanmaydatta.onecraft.ui.studio.ScanCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.WordCraftScreen
 import com.tanmaydatta.onecraft.ui.theme.rememberArtworkPalette
 
 enum class OneCraftTab(
@@ -162,9 +156,9 @@ enum class OneCraftTab(
     val testTag: String
 ) {
     HOME(R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    DOCS(R.string.nav_docs, Icons.Rounded.Description, Icons.Outlined.Description, "nav_tab_docs"),
-    EXPLORE(R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tab_explore"),
-    LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
+    PDF(R.string.nav_pdf, Icons.Rounded.PictureAsPdf, Icons.Outlined.PictureAsPdf, "nav_tab_pdf"),
+    BROWSER(R.string.nav_browser, Icons.Rounded.Public, Icons.Outlined.Public, "nav_tab_browser"),
+    TOOLS(R.string.nav_tools, Icons.Rounded.Build, Icons.Outlined.Build, "nav_tab_tools"),
     SEARCH(R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search")
 }
 
@@ -252,6 +246,13 @@ fun OneCraftApp(
         AppSettings.applyReduceBlur(settings.reduceDynamicBlur)
         AppSettings.applyReduceAnimation(settings.reduceAnimation)
         AppSettings.applyLiquidGlass(settings.liquidGlass)
+        com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi {
+            it.copy(
+                reduceBlur = settings.reduceDynamicBlur,
+                reduceAnimation = settings.reduceAnimation,
+                materialLook = false,
+            )
+        }
     }
 
     LaunchedEffect(activeDownloadsCount) {
@@ -266,37 +267,37 @@ fun OneCraftApp(
             testTag = OneCraftTab.HOME.testTag,
         ),
         ChromeTab(
-            label = stringResource(OneCraftTab.DOCS.labelRes),
-            icon = OneCraftTab.DOCS.unselectedIcon,
-            selectedIcon = OneCraftTab.DOCS.selectedIcon,
-            testTag = OneCraftTab.DOCS.testTag,
+            label = stringResource(OneCraftTab.PDF.labelRes),
+            icon = OneCraftTab.PDF.unselectedIcon,
+            selectedIcon = OneCraftTab.PDF.selectedIcon,
+            testTag = OneCraftTab.PDF.testTag,
         ),
         ChromeTab(
-            label = stringResource(OneCraftTab.EXPLORE.labelRes),
-            icon = OneCraftTab.EXPLORE.unselectedIcon,
-            selectedIcon = OneCraftTab.EXPLORE.selectedIcon,
-            testTag = OneCraftTab.EXPLORE.testTag,
+            label = stringResource(OneCraftTab.BROWSER.labelRes),
+            icon = OneCraftTab.BROWSER.unselectedIcon,
+            selectedIcon = OneCraftTab.BROWSER.selectedIcon,
+            testTag = OneCraftTab.BROWSER.testTag,
         ),
         ChromeTab(
-            label = stringResource(OneCraftTab.LIBRARY.labelRes),
-            icon = OneCraftTab.LIBRARY.unselectedIcon,
-            selectedIcon = OneCraftTab.LIBRARY.selectedIcon,
-            testTag = OneCraftTab.LIBRARY.testTag,
+            label = stringResource(OneCraftTab.TOOLS.labelRes),
+            icon = OneCraftTab.TOOLS.unselectedIcon,
+            selectedIcon = OneCraftTab.TOOLS.selectedIcon,
+            testTag = OneCraftTab.TOOLS.testTag,
         ),
     )
     val selectedDockIndex = when (currentTab) {
         OneCraftTab.HOME -> 0
-        OneCraftTab.DOCS -> 1
-        OneCraftTab.EXPLORE -> 2
-        OneCraftTab.LIBRARY -> 3
+        OneCraftTab.PDF -> 1
+        OneCraftTab.BROWSER -> 2
+        OneCraftTab.TOOLS -> 3
         OneCraftTab.SEARCH -> -1
     }
     val onSelectDockIndex: (Int) -> Unit = { idx ->
         currentTab = when (idx) {
             0 -> OneCraftTab.HOME
-            1 -> OneCraftTab.DOCS
-            2 -> OneCraftTab.EXPLORE
-            3 -> OneCraftTab.LIBRARY
+            1 -> OneCraftTab.PDF
+            2 -> OneCraftTab.BROWSER
+            3 -> OneCraftTab.TOOLS
             else -> OneCraftTab.HOME
         }
     }
@@ -350,20 +351,73 @@ fun OneCraftApp(
 
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
-                        contentWindowInsets = WindowInsets.statusBars,
+                        contentWindowInsets = WindowInsets(0),
                         snackbarHost = {
                             SnackbarHost(
                                 hostState = snackbarHostState,
                                 modifier = Modifier
                                     .navigationBarsPadding()
-                                    .padding(bottom = if (hasActiveTrack) 144.dp else 86.dp)
+                                    .padding(bottom = if (hasActiveTrack) 168.dp else 96.dp)
                             )
                         }
                     ) { innerPadding ->
-                        Box(
+                        GlassPage(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(innerPadding)
+                                .padding(innerPadding),
+                            overlay = {
+                                // Persistent Floating Corner Video Miniplayer (bottom-right above nav bar when minimized)
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = hasActiveTrack && isCurrentTrackVideo && !uiState.isPlayerExpanded && !uiState.isInPipMode,
+                                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(end = 16.dp, bottom = if (!useNavigationRail) 94.dp else 20.dp)
+                                ) {
+                                    val miniPlaybackState by viewModel.playbackState.collectAsStateWithLifecycle()
+                                    FloatingVideoMiniplayer(
+                                        playbackState = miniPlaybackState,
+                                        onExpand = { viewModel.setPlayerExpanded(true) },
+                                        onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+                                        onDismiss = viewModel::dismissPlayback
+                                    )
+                                }
+
+                                // Floating Liquid Glass Stacked Mini-Player & Navigation Pill Dock + Search Orb
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    AnimatedVisibility(
+                                        visible = hasActiveTrack && !isCurrentTrackVideo,
+                                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                                    ) {
+                                        OneCraftMiniPlayerBarHost(
+                                            viewModel = viewModel,
+                                            showProgressBar = settings.showMiniProgressBar
+                                        )
+                                    }
+                                    if (!useNavigationRail) {
+                                        BottomChrome(
+                                            inline = false,
+                                            tabs = dockTabs,
+                                            selected = selectedDockIndex,
+                                            onSelect = onSelectDockIndex,
+                                            onExpand = {},
+                                            searchSelected = currentTab == OneCraftTab.SEARCH,
+                                            onSearch = { currentTab = OneCraftTab.SEARCH },
+                                            mini = null,
+                                            applyNavBarPadding = false,
+                                        )
+                                    }
+                                }
+                            }
                         ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -451,7 +505,7 @@ fun OneCraftApp(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.TopCenter
                                 ) {
-                                val tabBottomPad = if (hasActiveTrack) 160.dp else 104.dp
+                                val tabBottomPad = if (hasActiveTrack) 168.dp else 104.dp
                                 val tabContentPadding = PaddingValues(bottom = tabBottomPad)
                                 val songActions = remember(tracks, currentTrackId, isPlaying) {
                                     OpenTuneBackendBridge.songActions(viewModel, tracks)
@@ -464,76 +518,75 @@ fun OneCraftApp(
                                             onItemClick = { item ->
                                                 val match = item.videoId?.let { id -> tracks.firstOrNull { it.id == id } }
                                                 if (match != null) viewModel.playTrack(match, tracks)
-                                                else item.browseId?.let { currentTab = OneCraftTab.LIBRARY }
+                                                else if (item.browseId?.startsWith("mood:") == true) {
+                                                    val mood = item.browseId.removePrefix("mood:")
+                                                    val moodTracks = tracks.filter { it.moodTag.equals(mood, ignoreCase = true) }
+                                                    moodTracks.firstOrNull()?.let { viewModel.playTrack(it, moodTracks) }
+                                                }
                                             },
                                             onOpenSettings = { viewModel.openSettings(true) },
                                             covered = uiState.isPlayerExpanded,
                                         )
                                     }
 
-                                    OneCraftTab.DOCS -> DocsScreen(
+                                    OneCraftTab.PDF -> PdfHubScreen(
                                         activeDocuments = activeDocuments,
                                         trashedDocuments = trashedDocuments,
-                                        notePageCount = notePages.size,
-                                        settings = settings,
+                                        contentPadding = tabContentPadding,
                                         onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
-                                        onOpenTool = { tool, uri, action -> viewModel.openCraftStudio(tool, uri, action) },
-                                        onOpenTemplate = viewModel::openWordTemplate,
-                                        onOpenFileBrowser = { cat, folder -> viewModel.openFileBrowser(cat, folder) },
+                                        onOpenPdfStudio = { uri, action -> viewModel.openCraftStudio(CraftStudioTool.PDF_CRAFT, uri, action) },
+                                        onOpenScanCraft = { viewModel.openCraftStudio(CraftStudioTool.SCAN_CRAFT) },
                                         onOpenDocumentRecord = viewModel::openDocumentRecord,
                                         onOpenDocumentWithAction = viewModel::openDocumentWithAction,
+                                        onOpenRecycleBin = { viewModel.openFileBrowser(com.tanmaydatta.onecraft.docs.DocCategory.RECYCLE_BIN) },
+                                        onOpenFolder = { folder -> viewModel.openFileBrowser(com.tanmaydatta.onecraft.docs.DocCategory.PDF, folder) },
                                         onToggleFavorite = viewModel::toggleDocumentFavorite,
                                         onRenameDocument = viewModel::renameDocument,
                                         onShareDocument = viewModel::shareDocument,
-                                        onMoveToTrash = viewModel::moveDocumentsToTrash,
-                                        onDocumentSaved = viewModel::registerSavedDocument,
-                                        onSetKeepScreenOn = viewModel::setKeepScreenOn,
-                                        onSetThemeMode = viewModel::setThemeMode,
-                                        onSetScanCropMode = viewModel::setScanCropMode,
-                                        onSetDocsLanguage = viewModel::setDocsLanguage,
-                                        onDismissDefaultReaderBanner = viewModel::dismissDefaultReaderBanner,
+                                        onMoveToTrash = { docs -> viewModel.moveDocumentsToTrash(docs.map { it.uriString }) },
                                         modifier = contentModifier
                                     )
 
-                                    OneCraftTab.EXPLORE -> Box(contentModifier) {
-                                        ExploreScreen(
-                                            contentPadding = tabContentPadding,
-                                            onMoodClick = { mood ->
-                                                viewModel.selectMood(mood.title)
-                                                val moodTracks = tracks.filter { it.moodTag.equals(mood.title, ignoreCase = true) }
-                                                moodTracks.firstOrNull()?.let { viewModel.playTrack(it, moodTracks) }
-                                            },
-                                            onItemClick = { item ->
-                                                val match = item.videoId?.let { id -> tracks.firstOrNull { it.id == id } }
-                                                if (match != null) viewModel.playTrack(match, tracks)
-                                                else currentTab = OneCraftTab.LIBRARY
-                                            },
+                                    OneCraftTab.BROWSER -> Box(
+                                        modifier = contentModifier.padding(bottom = tabBottomPad)
+                                    ) {
+                                        BrowserDownloaderScreen(
+                                            initialUrl = uiState.browserDownloaderInitialUrl,
+                                            showGuideOnFirstOpen = !settings.browserDownloadGuideSeen,
+                                            addressBarAtBottom = settings.browserAddressBarBottom,
+                                            searchEngineName = settings.browserSearchEngine,
+                                            onGuideDismissed = viewModel::markBrowserGuideSeen,
+                                            onOpenDownloads = { viewModel.openDownloadsManager(true) },
                                             onOpenSettings = { viewModel.openSettings(true) },
+                                            onOpenHistory = { viewModel.openHistory(true) },
+                                            onStartDownload = { url, customTitle, preset, flags ->
+                                                viewModel.startDownload(
+                                                    url = url,
+                                                    customTitle = customTitle,
+                                                    preset = preset,
+                                                    customCommandFlags = flags
+                                                )
+                                            },
+                                            onOpenAdvancedFormats = { url -> viewModel.openFormatSelection(url) },
+                                            onBack = { currentTab = OneCraftTab.HOME }
                                         )
                                     }
 
-                                    OneCraftTab.LIBRARY -> Box(contentModifier) {
-                                        val libraryNav = remember(viewModel) {
-                                            LibraryNav(
-                                                downloads = { viewModel.openDownloadsManager(true) },
-                                                local = { viewModel.openFolders(true) },
-                                                replay = { viewModel.openHistory(true) },
-                                                settings = { viewModel.openSettings(true) },
-                                                liked = { viewModel.openQuickCategory(LibraryQuickCategory.LIKED) },
-                                                playlist = { id -> viewModel.openPlaylist(id.toLongOrNull()) },
-                                                browse = { viewModel.openFolders(true) },
-                                                server = { viewModel.openBrowserDownloader() },
-                                                radio = { currentTab = OneCraftTab.EXPLORE },
-                                                history = { viewModel.openHistory(true) },
-                                            )
-                                        }
-                                        LibraryScreen(
-                                            contentPadding = tabContentPadding,
-                                            actions = songActions,
-                                            nav = libraryNav,
-                                        )
-                                    }
+                                    OneCraftTab.TOOLS -> ToolsHubScreen(
+                                        activeDownloadsCount = activeDownloadsCount,
+                                        contentPadding = tabContentPadding,
+                                        onOpenVideoConverter = { viewModel.openVideoConverter() },
+                                        onOpenAudioExtractor = { viewModel.openAudioExtractor() },
+                                        onOpenPhotoConverter = { viewModel.openPhotoConverter() },
+                                        onOpenDownloadsManager = { viewModel.openDownloadsManager(true) },
+                                        onOpenScanToPdf = { viewModel.openCraftStudio(CraftStudioTool.SCAN_CRAFT) },
+                                        onOpenEqualizer = { viewModel.openEqualizer(true) },
+                                        onOpenCodecRadar = { viewModel.openDeviceInfo(true) },
+                                        onOpenStorageAnalytics = { viewModel.openStorageAnalytics(true) },
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        modifier = contentModifier
+                                    )
 
                                     OneCraftTab.SEARCH -> Box(contentModifier) {
                                         SearchScreen(
@@ -550,100 +603,12 @@ fun OneCraftApp(
                                             onAddToQueue = { song ->
                                                 song.resolveTrack(tracks)?.let { viewModel.playbackController.playNextInQueue(it) }
                                             },
-                                            onBrowse = { currentTab = OneCraftTab.LIBRARY },
+                                            onBrowse = { currentTab = OneCraftTab.PDF },
                                         )
                                     }
                                 }
                                 }
                                 }
-                            }
-                        }
-
-                        // Expandable + Quick-Action Studio Dock on Home (hidden while MiniPlayer is visible), Docs & Explore
-                        val showStudioQuickDock = (currentTab == OneCraftTab.DOCS || currentTab == OneCraftTab.EXPLORE) ||
-                            (currentTab == OneCraftTab.HOME && !hasActiveTrack)
-                        if (showStudioQuickDock) {
-                            val bottomClearance = when {
-                                !useNavigationRail && hasActiveTrack -> 166.dp
-                                !useNavigationRail -> 92.dp
-                                hasActiveTrack -> 96.dp
-                                else -> 24.dp
-                            }
-                            ExpandableStudioQuickDock(
-                                pinnedToolIds = settings.pinnedStudioTools,
-                                onTriggerTool = { tool ->
-                                    when (tool) {
-                                        StudioToolId.DOWNLOAD_URL -> viewModel.openDownloadSheet()
-                                        StudioToolId.QUICK_SCAN -> viewModel.openCraftStudio(CraftStudioTool.SCAN_CRAFT)
-                                        StudioToolId.NEW_DOCUMENT_PDF -> viewModel.openCraftStudio(CraftStudioTool.PDF_CRAFT)
-                                        StudioToolId.WORDCRAFT_DOCS -> viewModel.openCraftStudio(CraftStudioTool.WORD_CRAFT)
-                                        StudioToolId.NOTECRAFT_NOTES -> viewModel.openCraftStudio(CraftStudioTool.NOTE_CRAFT)
-                                        StudioToolId.GRIDCRAFT_SHEET -> viewModel.openCraftStudio(CraftStudioTool.GRID_CRAFT)
-                                        StudioToolId.DECKCRAFT_SLIDES -> viewModel.openCraftStudio(CraftStudioTool.DECK_CRAFT)
-                                        StudioToolId.VIDEO_CONVERTER -> viewModel.openVideoConverter()
-                                        StudioToolId.EXTRACT_AUDIO -> viewModel.openAudioExtractor()
-                                        StudioToolId.EQUALIZER -> viewModel.openEqualizer(true)
-                                        StudioToolId.CODEC_RADAR -> viewModel.openDeviceInfo(true)
-                                        StudioToolId.SCAN_MEDIA -> viewModel.rescanMediaStore()
-                                    }
-                                },
-                                onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .navigationBarsPadding()
-                                    .padding(end = 18.dp, bottom = bottomClearance)
-                            )
-                        }
-
-                        // Persistent Floating Corner Video Miniplayer (bottom-right above nav bar when minimized)
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = hasActiveTrack && isCurrentTrackVideo && !uiState.isPlayerExpanded && !uiState.isInPipMode,
-                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(end = 16.dp, bottom = if (!useNavigationRail) 94.dp else 20.dp)
-                        ) {
-                            val miniPlaybackState by viewModel.playbackState.collectAsStateWithLifecycle()
-                            FloatingVideoMiniplayer(
-                                playbackState = miniPlaybackState,
-                                onExpand = { viewModel.setPlayerExpanded(true) },
-                                onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
-                                onDismiss = viewModel::dismissPlayback
-                            )
-                        }
-
-                        // True BitChord Floating Stacked Mini-Player & Navigation Capsule Overlay (Pages 1, 3, 12, 26)
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .navigationBarsPadding(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            AnimatedVisibility(
-                                visible = hasActiveTrack && !isCurrentTrackVideo,
-                                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                            ) {
-                                OneCraftMiniPlayerBarHost(
-                                    viewModel = viewModel,
-                                    showProgressBar = settings.showMiniProgressBar
-                                )
-                            }
-                            if (!useNavigationRail) {
-                                BottomChrome(
-                                    inline = false,
-                                    tabs = dockTabs,
-                                    selected = selectedDockIndex,
-                                    onSelect = onSelectDockIndex,
-                                    onExpand = {},
-                                    searchSelected = currentTab == OneCraftTab.SEARCH,
-                                    onSearch = { currentTab = OneCraftTab.SEARCH },
-                                    mini = null,
-                                    applyNavBarPadding = false,
-                                )
                             }
                         }
                         }
@@ -666,7 +631,7 @@ fun OneCraftApp(
                     isFullScreenVideo = uiState.isFullScreenVideo,
                     isInPipMode = uiState.isInPipMode,
                     settings = settings,
-                    onSwitchToExploreTab = { currentTab = OneCraftTab.EXPLORE },
+                    onSwitchToExploreTab = { currentTab = OneCraftTab.HOME },
                     onEnterPipMode = onEnterPipMode
                 )
             }
@@ -696,11 +661,23 @@ fun OneCraftApp(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
             ) {
                 uiState.fileBrowserCategory?.let { cat ->
+                    val pdfOnlyActive = remember(activeDocuments) {
+                        activeDocuments.filter {
+                            it.extension.equals("pdf", ignoreCase = true) ||
+                                it.displayName.endsWith(".pdf", ignoreCase = true)
+                        }
+                    }
+                    val pdfOnlyTrashed = remember(trashedDocuments) {
+                        trashedDocuments.filter {
+                            it.extension.equals("pdf", ignoreCase = true) ||
+                                it.displayName.endsWith(".pdf", ignoreCase = true)
+                        }
+                    }
                     AllFilesScreen(
                         category = cat,
                         initialFolderFilter = uiState.fileBrowserFolder,
-                        activeDocuments = activeDocuments,
-                        trashedDocuments = trashedDocuments,
+                        activeDocuments = pdfOnlyActive,
+                        trashedDocuments = pdfOnlyTrashed,
                         onBack = { viewModel.openFileBrowser(null) },
                         onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
                         onOpenDocument = viewModel::openDocumentRecord,
@@ -723,54 +700,19 @@ fun OneCraftApp(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
             ) {
                 when (uiState.activeStudioTool) {
-                    CraftStudioTool.PDF_CRAFT -> PdfCraftScreen(
+                    CraftStudioTool.PDF_CRAFT -> PdfReaderScreen(
                         initialUri = uiState.studioInitialUri,
                         initialPdfAction = uiState.initialPdfAction,
                         defaultEInkMode = settings.pdfEInkMode,
                         onBack = viewModel::closeCraftStudio,
                         onDocumentSaved = viewModel::registerSavedDocument,
-                        onOpenConvertedTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) }
-                    )
-                    CraftStudioTool.WORD_CRAFT -> WordCraftScreen(
-                        initialUri = uiState.studioInitialUri,
-                        initialTemplate = uiState.activeWordTemplate,
-                        onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus,
-                        onDocumentSaved = viewModel::registerSavedDocument
-                    )
-                    CraftStudioTool.GRID_CRAFT -> GridCraftScreen(
-                        initialUri = uiState.studioInitialUri,
-                        onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus,
-                        onDocumentSaved = viewModel::registerSavedDocument
-                    )
-                    CraftStudioTool.DECK_CRAFT -> DeckCraftScreen(
-                        initialUri = uiState.studioInitialUri,
-                        onBack = viewModel::closeCraftStudio,
-                        onDocumentSaved = viewModel::registerSavedDocument
                     )
                     CraftStudioTool.SCAN_CRAFT -> ScanCraftScreen(
                         onBack = viewModel::closeCraftStudio,
                         onDocumentSaved = viewModel::registerSavedDocument,
-                        onOpenToolWithUri = { tool, uri -> viewModel.openCraftStudio(tool, uri) }
+                        onOpenToolWithUri = { _, uri -> viewModel.openCraftStudio(CraftStudioTool.PDF_CRAFT, uri) }
                     )
-                    CraftStudioTool.NOTE_CRAFT -> NoteCraftScreen(
-                        notebooks = noteNotebooks,
-                        sections = noteSections,
-                        pages = notePages,
-                        stickies = noteStickies,
-                        onEnsureDefaults = viewModel::ensureDefaultNoteWorkspace,
-                        onCreateNotebook = viewModel::createNoteNotebook,
-                        onCreateSection = viewModel::createNoteSection,
-                        onSetSectionLock = viewModel::setNoteSectionLock,
-                        onSavePage = viewModel::saveNotePage,
-                        onDeletePage = viewModel::deleteNotePage,
-                        onSaveSticky = viewModel::saveStickyNote,
-                        onDeleteSticky = viewModel::deleteStickyNote,
-                        onDocumentSaved = viewModel::registerSavedDocument,
-                        onBack = viewModel::closeCraftStudio
-                    )
-                    null -> Unit
+                    else -> Unit
                 }
             }
 
@@ -789,11 +731,11 @@ fun OneCraftApp(
                         onOpenDownloads = { viewModel.openDownloadsManager(true) },
                         onOpenDocs = {
                             viewModel.openSettings(false)
-                            currentTab = OneCraftTab.DOCS
+                            currentTab = OneCraftTab.PDF
                         },
                         onOpenBrowser = {
                             viewModel.openSettings(false)
-                            viewModel.openBrowserDownloader()
+                            currentTab = OneCraftTab.BROWSER
                         },
                         onOpenYtDlp = { viewModel.openYtDlpUpdateDialog(true) },
                         onOpenDownloadsManager = { viewModel.openDownloadsManager(true) },
@@ -939,15 +881,12 @@ fun OneCraftApp(
                     },
                     onPlayTrack = viewModel::playTrack,
                     onOpenDocumentUri = { uri: Uri, name: String ->
-                        val ext = name.substringAfterLast('.', "").lowercase()
-                        val tool = when (ext) {
-                            "pdf" -> CraftStudioTool.PDF_CRAFT
-                            "xls", "xlsx", "csv" -> CraftStudioTool.GRID_CRAFT
-                            "ppt", "pptx" -> CraftStudioTool.DECK_CRAFT
-                            else -> CraftStudioTool.WORD_CRAFT
-                        }
                         viewModel.openDownloadsManager(false)
-                        viewModel.openCraftStudio(tool, uri)
+                        if (name.endsWith(".pdf", ignoreCase = true)) {
+                            viewModel.openCraftStudio(CraftStudioTool.PDF_CRAFT, uri)
+                        } else {
+                            viewModel.openQuickPreview(uri, null)
+                        }
                     },
                     onCancelDownload = viewModel::dismissDownload,
                     onPauseDownload = viewModel::pauseDownload,

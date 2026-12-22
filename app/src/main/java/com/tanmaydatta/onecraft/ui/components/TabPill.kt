@@ -87,7 +87,14 @@ fun TabPillSlot(spec: TabPillSpec, onOpenSettings: () -> Unit, buttons: Int) {
     }
     GlassPill {
         spec.actions.value(this)
-        AccountButton(onOpenSettings, plain = true)
+        androidx.compose.material3.IconButton(onClick = onOpenSettings) {
+            androidx.compose.material3.Icon(
+                imageVector = com.tanmaydatta.onecraft.ui.theme.AppIcons.Settings,
+                contentDescription = "Settings",
+                tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -147,7 +154,14 @@ fun TabPillBar(
                         Row(verticalAlignment = Alignment.CenterVertically) { s.actions.value(this) }
                     }
                 }
-                AccountButton(onOpenSettings, plain = true)
+                androidx.compose.material3.IconButton(onClick = onOpenSettings) {
+                    androidx.compose.material3.Icon(
+                        imageVector = com.tanmaydatta.onecraft.ui.theme.AppIcons.Settings,
+                        contentDescription = "Settings",
+                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

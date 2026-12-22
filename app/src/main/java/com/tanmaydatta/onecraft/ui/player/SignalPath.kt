@@ -141,7 +141,7 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
         Stage(
             com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Memory), "Decoder",
             listOfNotNull(
-                "Decoder Name" to (pipe.decoderName ?: if (pipe.offload) "Hardware offload" else "Starting…"),
+                "Decoder Name" to (pipe.decoderName ?: if (pipe.offload) "Hardware offload" else format?.codec?.let { "MediaCodec ($it)" } ?: "Media3 AudioTrack"),
                 pipe.decoderOutput?.let { "Format" to it },
             ),
         ),

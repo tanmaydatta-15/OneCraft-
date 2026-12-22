@@ -97,7 +97,18 @@ fun ExploreScreen(
     showHeader: Boolean = true,
 ) {
     val header: (@Composable () -> Unit)? = if (!showHeader) null else ({
-        PageHeader(com.tanmaydatta.onecraft.ui.theme.tr("Explore"), actions = onOpenSettings?.let { open -> { com.tanmaydatta.onecraft.ui.components.AccountButton(open) } })
+        PageHeader(
+            com.tanmaydatta.onecraft.ui.theme.tr("Explore"),
+            actions = onOpenSettings?.let { open ->
+                {
+                    com.tanmaydatta.onecraft.ui.components.GlassIconButton(
+                        icon = AppIcons.Settings,
+                        contentDescription = "Settings",
+                        onClick = open,
+                    )
+                }
+            },
+        )
     })
     val loader = rememberLoader("explore:canvas") { ExploreFeed.load() }
     val state by loader.state.collectAsState()
@@ -108,7 +119,16 @@ fun ExploreScreen(
             header?.invoke()
             Box(Modifier.fillMaxSize().padding(contentPadding), Alignment.Center) { ErrorState(s.message, onRetry = { loader.reload() }) }
         }
-        else -> ExploreBoard((s as? UiState.Success)?.data, contentPadding, filter, { filter = it }, onMoodClick, onItemClick, header)
+        else -> ExploreBoard(
+            canvas = (s as? UiState.Success)?.data ?: ExploreFeed.Canvas(emptyList(), emptyList()),
+            contentPadding = contentPadding,
+            filter = filter,
+            onFilter = { filter = it },
+            onMoodClick = onMoodClick,
+            onItemClick = onItemClick,
+            header = header,
+            onRetry = { loader.reload() },
+        )
     }
 }
 
@@ -122,6 +142,7 @@ internal fun ExploreBoard(
     onMoodClick: (MoodGenre) -> Unit,
     onItemClick: (ShelfItem) -> Unit,
     header: (@Composable () -> Unit)? = { PageHeader("Explore") },
+    onRetry: (() -> Unit)? = null,
 ) {
     val tiles = remember(canvas, filter) { canvas?.tiles?.filter { filter == null || it.kind.name == filter }.orEmpty() }
     // Back to the top when its button is tapped again: Explore's own tab, or Search, where it lives without a header.
@@ -140,13 +161,12 @@ internal fun ExploreBoard(
     ) {
         if (header != null) item(span = StaggeredGridItemSpan.FullLine, key = "header") { header() }
         if (canvas == null) {
-            item(span = StaggeredGridItemSpan.FullLine, key = "pillsLoading") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
-                    repeat(4) { Placeholder(Modifier.width(110.dp).height(44.dp), CircleShape) }
-                }
-            }
-            items(10, key = { "ph$it" }) { i ->
-                Placeholder(Modifier.fillMaxWidth().height(tileHeights[i % tileHeights.size]), AppShapes.large)
+            item(span = StaggeredGridItemSpan.FullLine, key = "offline_loading") {
+                MessageState(
+                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Explore),
+                    "Offline Explore",
+                    message = "Scan local music to populate mixes and moods, or tap Retry when ready.",
+                )
             }
             return@LazyVerticalStaggeredGrid
         }
@@ -162,20 +182,37 @@ internal fun ExploreBoard(
                 }
             }
         }
-        item(span = StaggeredGridItemSpan.FullLine, key = "filters") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item { FilterPill("For you", filter == null) { onFilter(null) } }
-                items(ExploreFeed.Kind.entries.filter { k -> canvas.tiles.any { it.kind == k } }) { k ->
-                    FilterPill(k.label, filter == k.name) { onFilter(if (filter == k.name) null else k.name) }
+        if (canvas.tiles.isNotEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "filters") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item { FilterPill("For you", filter == null) { onFilter(null) } }
+                    items(ExploreFeed.Kind.entries.filter { k -> canvas.tiles.any { it.kind == k } }) { k ->
+                        FilterPill(k.label, filter == k.name) { onFilter(if (filter == k.name) null else k.name) }
+                    }
                 }
             }
         }
         if (tiles.isEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
-                MessageState(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Explore), "Nothing to explore", message = "YouTube Music didn't send anything for this.")
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    MessageState(
+                        com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Explore),
+                        "Offline library ready",
+                        message = "Add audio or video files on your phone to see local mixes, moods, and downloads here.",
+                    )
+                    if (onRetry != null) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onRetry, shape = CircleShape) {
+                            Text("Refresh local mixes")
+                        }
+                    }
+                }
             }
         }
         items(tiles, key = { it.key }) { tile ->

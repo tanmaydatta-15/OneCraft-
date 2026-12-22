@@ -223,13 +223,13 @@ fun PlayerBackdrop(
     Box(modifier.drawBehind { drawRect(if (amoled) Color.Black else matched ?: tones.now().base) }) {
         if (matched == null && !amoled) {
             when (style) {
-                PlayerBackground.AMOLED, PlayerBackground.ARTWORK -> Unit
+                PlayerBackground.AMOLED -> Unit
                 PlayerBackground.ECHO_GLOW -> EchoGlowBackground(animate && playing, Modifier.matchParentSize(), { tones.now().lights }, { tones.now().base })
                 PlayerBackground.BLUR -> CoverBlur(artworkUrl, animate && playing, Modifier.matchParentSize(), tones::now)
                 PlayerBackground.MESH -> MeshGradient(artworkUrl, animate, Modifier.matchParentSize())
-                PlayerBackground.GRADIENT -> {
+                PlayerBackground.GRADIENT, PlayerBackground.ARTWORK -> {
                     // The cover's main colour at the top, its second colour coming in from a corner,
-                    // both deepening to the cover's near-black by the controls.
+                    // softly deepening to a tinted base behind the controls.
                     Box(
                         Modifier.matchParentSize()
                             .drawBehind {
@@ -238,31 +238,30 @@ fun PlayerBackdrop(
                                 drawRect(
                                     Brush.verticalGradient(
                                         0f to top,
-                                        0.32f to lerp(top, now.base, 0.3f),
-                                        0.66f to lerp(top, now.base, 0.82f),
+                                        0.38f to lerp(top, now.base, 0.25f),
+                                        0.72f to lerp(top, now.base, 0.68f),
                                         1f to now.base,
                                     ),
                                 )
                                 drawRect(Brush.radialGradient(
-                                    *com.tanmaydatta.onecraft.ui.components.glowStops(now.second, 0.75f, shape = 1.5f),
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.08f),
-                                    radius = size.width.coerceAtLeast(1f) * 1.1f,
+                                    *com.tanmaydatta.onecraft.ui.components.glowStops(now.second, 0.85f, shape = 1.4f),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.1f),
+                                    radius = size.width.coerceAtLeast(1f) * 1.2f,
                                 ))
                                 with(com.tanmaydatta.onecraft.ui.components.Dither) { drawDither(0.05f) }
                             },
                     )
-                    // Under the controls, a faint glow in the cover's colours.
+                    // Under the controls, a soft glow in the cover's colours.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
-                        // Where the tones are going: the lights ease there on their own.
                         AmbientLights(
                             tones.target.lights.take(3),
                             playing = playing,
                             animate = animate,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(maxHeight * 0.5f)
+                                .height(maxHeight * 0.56f)
                                 .align(Alignment.BottomCenter)
-                                .graphicsLayer { alpha = 0.35f },
+                                .graphicsLayer { alpha = 0.52f },
                         )
                     }
                 }

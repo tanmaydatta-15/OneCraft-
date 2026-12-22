@@ -425,7 +425,7 @@ private fun DeveloperCard(name: String, avatarUrl: String, profileUrl: String) {
                     .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
                     .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, profileUrl.toUri())) } },
             ) {
-                Icon(githubLogo, "GitHub", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurface)
+                Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code), "GitHub", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurface)
             }
         }
         Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
@@ -480,7 +480,7 @@ private fun ContributorsSheet(onDismiss: () -> Unit) {
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
                             .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, person.profileUrl.toUri())) } },
                     ) {
-                        Icon(githubLogo, "GitHub", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code), "GitHub", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -1014,99 +1014,6 @@ private fun settingsSections(
 
     return listOf(
         Section(
-            "Account",
-            listOfNotNull(
-                Entry("YouTube Music account", "sign in login google profile switch add youtube") {
-                    val active = accounts.firstOrNull { it.active }
-                    if (signedIn && active != null) YouTubeMusicHero(active.name, active.email, active.thumbnailUrl, onSignIn)
-                    else YouTubeMusicHero(null, null, null, onSignIn)
-                },
-                if (signedIn) {
-                    Entry("Listen as", "listen as brand channel profile personal switch identity library") {
-                        val listeningAs by AccountStore.listeningAs.collectAsState()
-                        val own = accounts.firstOrNull { it.active }?.name.orEmpty()
-                        val who = listeningAs ?: own.ifBlank { com.tanmaydatta.onecraft.i18n.Tr.t("Your own profile") }
-                        // The accounts signed in here live in this page now, with their profiles.
-                        val summary = if (accounts.size > 1) com.tanmaydatta.onecraft.i18n.Tr.f("{0} · {1} accounts", who, accounts.size) else who
-                        NavRow("Listen as", { listenAsOpen = true }, summary = summary, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.AccountCircle))
-                    }
-                } else null,
-                if (signedIn) {
-                    Entry("Add another account", "add switch google account multiple") {
-                        NavRow("Add another account", onSignIn, summary = "Switch between YouTube Music accounts", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PersonAdd))
-                    }
-                } else null,
-                Entry("Spotify account", "spotify connect sign in login account playlists library sync disconnect canvas video loop likes mixes") {
-                    ServiceRow(
-                        ServiceKind.Spotify, "Spotify",
-                        connectedAs = if (spotifyConnected) "Connected" else null,
-                        detail = when {
-                            !spotifyConnected -> spotifyProblem?.let { com.tanmaydatta.onecraft.i18n.Tr.f("{0}. Sign in again", it) } ?: com.tanmaydatta.onecraft.i18n.Tr.t("Your playlists in Library, each song's Canvas, and mixes made for you")
-                            spotifySync.running && spotifySync.error != null -> "Connection interrupted. Retrying…"
-                            spotifySync.running && spotifySync.current != null -> com.tanmaydatta.onecraft.i18n.Tr.f("Bringing over {0} ({1} of {2})", spotifySync.current, spotifySync.index, spotifySync.count)
-                            spotifySync.running -> "Reading your Spotify library…"
-                            spotifySync.error != null -> com.tanmaydatta.onecraft.i18n.Tr.f("{0}. Tap Sync now to try again", spotifySync.error)
-                            else -> "Playlists in Library. Playback uses YouTube Music"
-                        },
-                        onClick = {
-                            if (spotifyConnected) { if (!spotifySync.running) com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.checkPlaylists(withMixes = true) }
-                            else context.startActivity(android.content.Intent(context, com.tanmaydatta.onecraft.ui.spotify.SpotifyConnectActivity::class.java))
-                        },
-                        actions = listOf(
-                            ServiceAction(if (spotifySync.running) "Syncing…" else "Sync now") { if (!spotifySync.running) com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.checkPlaylists(withMixes = true) },
-                            ServiceAction("Disconnect", danger = true) { com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.disconnect() },
-                        ),
-                        chevron = false,
-                    )
-                },
-                Entry("Link a device", "tv television web browser computer cast speaker chromecast watch wear together qr pairing sign in with your phone platforms") {
-                    NavRow("Link a device", onOpenDevices, summary = "Sign in your TV, the web player, speakers and more", leading = { ServiceMark(ServiceKind.Devices) })
-                },
-                Entry("Your devices", "connect devices watch wear computer web player remote control move music pair") {
-                    NavRow("Your devices", onOpenConnect, summary = "See and control what plays on your computer and watch", leading = { ServiceMark(ServiceKind.Devices) })
-                },
-                Entry("Open YouTube Music links", "open links shared share music.youtube.com youtube music default app supported links verified browser handle") {
-                    // Only the listener can turn this on, in Android's own page; the row says where it stands
-                    // and reads it again on the way back from that page.
-                    var linksOn by remember { mutableStateOf(com.tanmaydatta.onecraft.ui.LinkHandling.enabled(context)) }
-                    LifecycleResumeEffect(Unit) {
-                        linksOn = com.tanmaydatta.onecraft.ui.LinkHandling.enabled(context)
-                        onPauseOrDispose { }
-                    }
-                    val open = { com.tanmaydatta.onecraft.ui.LinkHandling.openSettings(context) }
-                    val icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Link)
-                    when (val on = linksOn) {
-                        null -> NavRow("Open YouTube Music links", open, summary = "Android asks which app opens a link. Choose OneCraft, then Always", icon = icon)
-                        else -> ToggleRow(
-                            "Open YouTube Music links", on, { _ -> open() },
-                            summary = if (on) "YouTube Music links open in OneCraft" else "Turn on Open supported links, then add music.youtube.com",
-                            icon = icon,
-                        )
-                    }
-                },
-                if (signedIn) {
-                    Entry("Sign out", "logout account") {
-                        CentredAction(if (accounts.size > 1) "Sign out of this account" else "Sign out", danger = true) { confirmSignOut = true }
-                    }
-                } else null,
-            ),
-        ),
-        Section(
-            "Import data",
-            listOf(
-                Entry("Amazon Music", "amazon music import history saved songs followed artists playlists metadata personal data backup zip") {
-                    ServiceRow(
-                        ServiceKind.AmazonMusic, "Amazon Music",
-                        connectedAs = null,
-                        detail = "Import Amazon Music metadata from Personal Data backup",
-                        onClick = onOpenAmazonImport,
-                        trailing = { ServicePill("Instructions", onOpenAmazonImport) },
-                        chevron = false,
-                    )
-                },
-            ),
-        ),
-        Section(
             "Audio quality",
             listOfNotNull(
                 // The two look alike; the one for the network in use now says so.
@@ -1232,9 +1139,6 @@ private fun settingsSections(
                         disabledReason = "Off while Data saver is set to Always",
                     )
                 } else null,
-                Entry("Upgrade quality while playing", "better stream premium 256 opus swap") {
-                    ToggleRow("Upgrade quality while playing", pb.qualityUpgrade, { v -> AppSettings.updatePlayback { it.copy(qualityUpgrade = v) } }, summary = "Switches to a better stream mid-song when one appears", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality), beta = true)
-                },
                 Entry("Video mode", "video music video watch song video switch player") {
                     ToggleRow("Video mode", pb.videoModeEnabled, { v -> AppSettings.updatePlayback { it.copy(videoModeEnabled = v) } }, summary = "Adds a Song / Video switch to the player", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlayCircle), beta = true)
                 },
@@ -1804,31 +1708,10 @@ private fun settingsSections(
                         })
                     }
                 },
-                // Shown once Spotify is connected; before that the Spotify row above says what it adds.
-                if (spotifyConnected) Entry("Spotify", "spotify canvas video loop background likes mixes home") {
-                    ToggleRow("Spotify Canvas", ui.spotifyCanvas, { v -> AppSettings.updateUi { it.copy(spotifyCanvas = v) } }, summary = "Loops the song's Spotify Canvas behind the player", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Animation),
-                        enabled = !reduced, disabledReason = "Off while Reduce animation is on")
-                    RowDivider()
-                    // How a Canvas is shaded, so only while one can play.
-                    SettingRow("Behind the title and controls", summary = ui.canvasLook.summary, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.BlurOn),
-                        enabled = ui.spotifyCanvas && !reduced, disabledReason = if (reduced) "Off while Reduce animation is on" else "Only with Spotify Canvas on", below = {
-                            PillSegmented(com.tanmaydatta.onecraft.data.settings.CanvasLook.entries, ui.canvasLook, { it.label }, { v -> AppSettings.updateUi { it.copy(canvasLook = v) } })
-                        })
-                    RowDivider()
-                    ToggleRow("Canvas takes the screen", ui.canvasFocus, { v -> AppSettings.updateUi { it.copy(canvasFocus = v) } }, summary = "While a Canvas plays, the controls slide down after a few seconds, leaving the title. Swipe up or tap to bring them back.", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Animation),
-                        enabled = ui.spotifyCanvas && !reduced, disabledReason = if (reduced) "Off while Reduce animation is on" else "Only with Spotify Canvas on")
-                    RowDivider()
-                    ToggleRow("Lyrics line stays", ui.canvasLyricsLine, { v -> AppSettings.updateUi { it.copy(canvasLyricsLine = v) } }, summary = "While a Canvas takes the screen, the current lyrics line stays under the title instead of sliding away with the controls.", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lyrics),
-                        enabled = ui.spotifyCanvas && ui.canvasFocus && !reduced, disabledReason = if (reduced) "Off while Reduce animation is on" else if (!ui.spotifyCanvas) "Only with Spotify Canvas on" else "Only with Canvas takes the screen on")
-                    RowDivider()
-                    ToggleRow("Save likes to Spotify", ui.spotifySaveLikes, { v -> AppSettings.updateUi { it.copy(spotifySaveLikes = v) } }, summary = "Saves your likes to Spotify, without adding plays", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite))
-                    RowDivider()
-                    ToggleRow("Spotify mixes on Home", ui.spotifyMixes, { v -> AppSettings.updateUi { it.copy(spotifyMixes = v) } }, summary = "Your Spotify mixes and playlists, played from YouTube Music", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Album))
-                } else null,
-                Entry("Animated covers on Wi-Fi only", "mobile data metered save data wifi animated covers canvas video") {
-                    ToggleRow("Animated covers on Wi-Fi only", ui.animatedCoversWifiOnly, { v -> AppSettings.updateUi { it.copy(animatedCoversWifiOnly = v) } }, summary = "Animated covers and Canvas don't load on mobile data", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi),
-                        enabled = !reduced && (ui.animatedCovers || (spotifyConnected && ui.spotifyCanvas)),
-                        disabledReason = if (reduced) "Off while Reduce animation is on" else "Only with Animated covers or Spotify Canvas on")
+                Entry("Animated covers on Wi-Fi only", "mobile data metered save data wifi animated covers video") {
+                    ToggleRow("Animated covers on Wi-Fi only", ui.animatedCoversWifiOnly, { v -> AppSettings.updateUi { it.copy(animatedCoversWifiOnly = v) } }, summary = "Animated covers don't load on mobile data", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi),
+                        enabled = !reduced && ui.animatedCovers,
+                        disabledReason = if (reduced) "Off while Reduce animation is on" else "Only with Animated covers on")
                 },
                 Entry("Reduce animation", "motion") {
                     ToggleRow("Reduce animation", ui.reduceAnimation, { v -> AppSettings.updateUi { it.copy(reduceAnimation = v) } }, summary = "Freezes decorative motion and simplifies player and lyric transitions", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Animation))
@@ -1880,14 +1763,6 @@ private fun settingsSections(
                 Entry("Daylist on Home", "daylist home mix time of day morning evening card hide") {
                     ToggleRow("Daylist on Home", ui.homeDaylist, { v -> AppSettings.updateUi { it.copy(homeDaylist = v) } },
                         summary = "A mix that changes through the day, near the top of Home", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Schedule))
-                },
-                Entry("Podcasts", "podcasts episodes shows tab dock home hide") {
-                    ToggleRow("Podcasts", ui.podcasts, { v -> AppSettings.updateUi { it.copy(podcasts = v) } },
-                        summary = "The Podcasts tab and podcast rows on Home", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Podcasts))
-                },
-                Entry("Radio tab", "radio tab dock mixes supermix stations hide navigation") {
-                    ToggleRow("Radio tab", ui.radioTab, { v -> AppSettings.updateUi { it.copy(radioTab = v) } },
-                        summary = "Your mixes and live stations, in the dock", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Radio))
                 },
                 Entry("Wide-screen layout", "tablet foldable large screen landscape rail side navigation dock columns") {
                     ToggleRow(
@@ -2257,111 +2132,6 @@ private fun settingsSections(
             ),
         ),
         Section(
-            "Your music server",
-            listOfNotNull(
-                Entry("Music server", "subsonic navidrome gonic airsonic jellyfin flac lossless server sign out disconnect") {
-                    val connected = musicServer
-                    ServiceRow(
-                        ServiceKind.Server, "Music server",
-                        connectedAs = connected?.let { com.tanmaydatta.onecraft.i18n.Tr.f("{0} on {1}", it.user, it.url.substringAfter("://")) },
-                        detail = if (connected == null) "Stream your own FLAC and hi-res files from any Subsonic server" else "Streams stored files as they are",
-                        onClick = { serverDialog = true },
-                        actions = listOf(
-                            ServiceAction("Sign in again") { serverDialog = true },
-                            ServiceAction("Disconnect", danger = true) { Subsonic.disconnect() },
-                        ),
-                        chevron = false,
-                    )
-                },
-            ),
-        ),
-        Section(
-            "Telegram",
-            listOfNotNull(
-                Entry("Telegram", "telegram chats saved messages music source flac mp3 cloud library cache sign out disconnect") {
-                    val ready = telegram as? com.tanmaydatta.onecraft.data.telegram.TelegramState.Ready
-                    ServiceRow(
-                        ServiceKind.Telegram, "Telegram",
-                        connectedAs = ready?.let { com.tanmaydatta.onecraft.i18n.Tr.f("Connected as {0}", it.name.ifBlank { com.tanmaydatta.onecraft.i18n.Tr.t("you") }) },
-                        detail = when {
-                            telegram == com.tanmaydatta.onecraft.data.telegram.TelegramState.Unavailable -> "Not available on this device"
-                            ready == null -> "Play the music in your chats, such as Saved Messages, streamed as it plays"
-                            telegramLibrary.sources.isEmpty() -> "Pick the chats to play music from"
-                            else -> com.tanmaydatta.onecraft.i18n.Tr.f("{0} songs from {1} chats", telegramLibrary.tracks.size, telegramLibrary.sources.size)
-                        },
-                        onClick = onOpenTelegram,
-                        enabled = telegram != com.tanmaydatta.onecraft.data.telegram.TelegramState.Unavailable,
-                        actions = listOf(
-                            ServiceAction("Chats and cache", onClick = onOpenTelegram),
-                            ServiceAction("Sync now") { com.tanmaydatta.onecraft.data.telegram.Telegram.syncInBackground() },
-                        ),
-                    )
-                },
-            ),
-        ),
-        Section(
-            "Discord",
-            listOfNotNull(
-                Entry("Show on Discord", "discord rich presence status listening activity profile sign out disconnect") {
-                    val who = discord
-                    ServiceRow(
-                        ServiceKind.Discord, "Discord",
-                        connectedAs = who?.let { com.tanmaydatta.onecraft.i18n.Tr.f("Connected as {0}", it.name) },
-                        detail = when {
-                            who == null -> "Show the song you play on your Discord profile"
-                            !discordOn -> "Off: nothing shows on your profile"
-                            discordProblem != null -> discordProblem!!
-                            discordStatus == com.tanmaydatta.onecraft.data.discord.DiscordRpc.Status.Ready -> "Showing what you play on your profile"
-                            else -> "Shows what you play on your profile while music plays"
-                        },
-                        onClick = { if (who == null) onOpenDiscord() else com.tanmaydatta.onecraft.data.discord.DiscordRpc.setEnabled(!discordOn) },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { com.tanmaydatta.onecraft.data.discord.DiscordRpc.signOut() }),
-                        trailing = if (who != null) { { AppSwitch(discordOn, { v -> com.tanmaydatta.onecraft.data.discord.DiscordRpc.setEnabled(v) }) } } else null,
-                    )
-                },
-            ),
-        ),
-        Section(
-            "Last.fm (optional)",
-            listOfNotNull(
-                Entry("Last.fm scrobbling", "scrobble lastfm audioscrobbler history sign out disconnect") {
-                    val who = lastFm
-                    ServiceRow(
-                        ServiceKind.LastFm, "Last.fm",
-                        connectedAs = who?.let { com.tanmaydatta.onecraft.i18n.Tr.f("Scrobbling as {0}", it.user) },
-                        detail = when {
-                            who == null -> "Scrobble what you play with your own Last.fm API account"
-                            scrobblesWaiting > 0 -> com.tanmaydatta.onecraft.i18n.Tr.f("{0} scrobbles waiting to send", scrobblesWaiting)
-                            else -> "Songs count after half their length or 4 minutes"
-                        },
-                        onClick = { if (who == null) lastFmDialog = true },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { LastFm.signOut() }),
-                        chevron = false,
-                    )
-                },
-            ),
-        ),
-        Section(
-            "ListenBrainz (optional)",
-            listOfNotNull(
-                Entry("ListenBrainz", "listenbrainz scrobble history recommendations metabrainz sign out disconnect") {
-                    val who = listenBrainz
-                    ServiceRow(
-                        ServiceKind.ListenBrainz, "ListenBrainz",
-                        connectedAs = who?.let { com.tanmaydatta.onecraft.i18n.Tr.f("Sending listens as {0}", it.user) },
-                        detail = when {
-                            who == null -> "Free, open listening history, and recommendations on Home"
-                            listensWaiting > 0 -> com.tanmaydatta.onecraft.i18n.Tr.f("{0} listens waiting to send", listensWaiting)
-                            else -> "Recommendations from your listens show on Home"
-                        },
-                        onClick = { if (who == null) listenBrainzDialog = true },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { ListenBrainz.signOut() }),
-                        chevron = false,
-                    )
-                },
-            ),
-        ),
-        Section(
             "Import",
             listOf(
                 Entry("Import a playlist", "spotify youtube music import playlist album link csv exportify transfer migrate") {
@@ -2389,9 +2159,6 @@ private fun settingsSections(
                 Entry("Lyrics preview", "player lyrics line apple music classic theme") {
                     ToggleRow("Lyrics preview", ui.lyricsPreview, { v -> AppSettings.updateUi { it.copy(lyricsPreview = v) } },
                         summary = "Show the current lyric on the player in every theme", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lyrics))
-                },
-                Entry("Comments button", "comments youtube button pill remove hide") {
-                    ToggleRow("Comments button", ui.commentsButton, { v -> AppSettings.updateUi { it.copy(commentsButton = v) } }, summary = "Adds a comments button to the player's pill", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Chat))
                 },
                 Entry("Hide song status", "playing from") {
                     ToggleRow("Hide song status", ui.hideSongStatus, { v -> AppSettings.updateUi { it.copy(hideSongStatus = v) } }, summary = "Hides the \"Playing from\" line in the player", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.VisibilityOff))
@@ -2432,38 +2199,25 @@ private fun settingsSections(
                 Entry("Check for updates automatically", "update new version release auto") {
                     ToggleRow("Check for updates automatically", ui.checkForUpdates, { v -> AppSettings.updateUi { it.copy(checkForUpdates = v) }; com.tanmaydatta.onecraft.data.UpdateCheck.schedule(context) }, summary = "Checks GitHub for new versions and offers updates", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Autorenew))
                 },
-                Entry("Count this phone in usage numbers", "anonymous usage statistics analytics counter privacy telemetry") {
-                    ToggleRow(
-                        "Count this phone in usage numbers",
-                        ui.countUsage,
-                        { v -> AppSettings.updateUi { it.copy(countUsage = v) }; com.tanmaydatta.onecraft.data.Usage.consentChanged(v) },
-                        summary = "Anonymous stats only — no account or song data",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info),
-                    )
-                },
-                Entry("OneCraft community", "github discord community addons developer") { CommunityBanner() },
-                Entry("Contributors", "contributors github community helpers developers") {
-                    NavRow("Contributors", { contributorsOpen = true }, summary = "The people who pitch in with fixes and improvements", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People))
+                Entry("Open-source credits", "licenses credits gpl opentune rust pdfbox") {
+                    NavRow("Open-source credits", onOpenAbout, summary = "View GPL-3.0 licences & acknowledgements", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People))
                 },
                 Entry("Support OneCraft", "donate upi pay money tip support developer") {
                     NavRow("Support OneCraft", { supportDialog = true }, summary = "A small thank-you helps keep OneCraft going", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite))
                 },
                 Entry("Star on GitHub", "star github rate like") {
                     NavRow("Star on GitHub", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, com.tanmaydatta.onecraft.ui.components.Support.REPO.toUri())) }
-                    }, summary = "Helps other people find OneCraft", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star))
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/tanmaydatta-15/OneCraft-".toUri())) }
+                    }, summary = "Star OneCraft on GitHub", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star))
                 },
                 Entry("Source code", "github open source license gpl") {
                     NavRow("Source code", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, links.github.toUri())) }
-                    }, summary = links.github.removePrefix("https://").trimEnd('/') + " · GPL v3", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code))
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/tanmaydatta-15/OneCraft-".toUri())) }
+                    }, summary = "github.com/tanmaydatta-15/OneCraft- · GPL v3", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code))
                 },
-            ) + followEntries(links, context) + listOf(
-                Entry("justshivv", "github developer creator justshivv") {
-                    DeveloperCard("justshivv", "https://avatars.githubusercontent.com/u/78946189?v=4", "https://github.com/justshivv")
-                },
-                Entry("aerluc", "github developer aerluc") {
-                    DeveloperCard("aerluc", "https://avatars.githubusercontent.com/u/122277259?v=4", "https://github.com/aerluc")
+            ) + listOf(
+                Entry("Tanmay Datta", "github developer creator tanmay datta") {
+                    DeveloperCard("Tanmay Datta", "https://avatars.githubusercontent.com/u/1?v=4", "https://github.com/tanmaydatta-15/OneCraft-")
                 },
                 Entry("Export diagnostics", "log share troubleshooting bug report") {
                     NavRow("Export diagnostics", {
@@ -2484,8 +2238,8 @@ private fun settingsSections(
         Section(
             "OneCraft suite & tools",
             listOf(
-                Entry("Docs & Craft Suite", "pdf word grid deck scan note docs office") {
-                    NavRow("Docs & Craft Suite", onOpenDocs, summary = "PdfCraft, WordCraft, GridCraft, DeckCraft, ScanCraft and NoteCraft", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Folder))
+                Entry("PDF Studio", "pdf scan ocr merge split stirling pdfcraft") {
+                    NavRow("PDF Studio", onOpenDocs, summary = "PdfCraft, Stirling PDF Tools, OCR & Scan to PDF", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Folder))
                 },
                 Entry("Browser & Search Engine", "browser web search engine address bar tabs youtube") {
                     NavRow("Browser & Search Engine", onOpenBrowser, summary = "In-app Chrome-style browser and media detector", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Public))

@@ -62,7 +62,7 @@ object OpenTuneBackendBridge {
     fun MediaTrack.toOpenTuneSong(): Song = Song(
         videoId = id,
         title = title,
-        artist = artist,
+        artist = com.tanmaydatta.onecraft.ui.component.cleanArtistLabel(this),
         thumbnailUrl = artworkUriString,
         durationText = formatDuration(durationMs),
         albumName = album.ifBlank { null },
@@ -70,6 +70,56 @@ object OpenTuneBackendBridge {
         addedAt = dateAdded,
         playbackSourceId = uriString,
     )
+
+    suspend fun autoTagTrack(
+        context: android.content.Context,
+        track: MediaTrack,
+        onStatus: (String) -> Unit,
+    ): com.tanmaydatta.onecraft.metadata.AutoTagOutcome {
+        val outcome = com.tanmaydatta.onecraft.metadata.AutoTagEngine.autoTagAndEmbed(
+            context = context,
+            track = track,
+            saveToFile = true,
+            onStatus = onStatus,
+        )
+        val vm = attachedViewModel
+        if (vm != null && outcome.needsWritePermission == null) {
+            vm.onTagEditorSaved(
+                track = track,
+                tags = outcome.tags,
+                updatedArtworkUri = outcome.artworkUri,
+                writtenToFile = outcome.writtenToFile,
+            )
+        }
+        return outcome
+    }
+
+    fun resolveActiveDecoderName(mimeType: String, codecHint: String): String = try {
+        val targetMime = mimeType.takeIf { it.isNotBlank() } ?: when (codecHint.uppercase(Locale.US)) {
+            "MP3" -> "audio/mpeg"
+            "M4A", "AAC" -> "audio/mp4a-latm"
+            "FLAC" -> "audio/flac"
+            "OPUS" -> "audio/opus"
+            "OGG" -> "audio/vorbis"
+            "WAV" -> "audio/raw"
+            else -> ""
+        }
+        if (targetMime.isNotBlank()) {
+            val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+            val match = list.codecInfos.firstOrNull { info ->
+                !info.isEncoder && info.supportedTypes.any { it.equals(targetMime, ignoreCase = true) }
+            }
+            match?.name ?: "Media3 $codecHint decoder"
+        } else {
+            "Media3 $codecHint decoder"
+        }
+    } catch (_: Throwable) {
+        "Media3 $codecHint decoder"
+    }
+
+    fun currentTrackFor(videoId: String): MediaTrack? =
+        attachedViewModel?.allTracks?.value?.firstOrNull { it.id == videoId }
+            ?: attachedViewModel?.playbackState?.value?.currentTrack?.takeIf { it.id == videoId }
 
     fun Song.resolveTrack(tracks: List<MediaTrack>): MediaTrack? =
         tracks.firstOrNull { it.id == videoId || (playbackSourceId != null && it.uriString == playbackSourceId) }
@@ -295,7 +345,7 @@ object OpenTuneBackendBridge {
         val videos = tracks.filter { it.mediaType == MediaType.VIDEO }
         val shelves = mutableListOf<HomeShelf>()
 
-        val quick = audio.sortedByDescending { it.lastPlayedAt }.take(12)
+        val quick = audio.sortedByDescending { maxOf(it.lastPlayedAt, it.dateAdded) }.take(12)
         if (quick.isNotEmpty()) {
             shelves += HomeShelf(
                 title = "Quick picks",
@@ -305,40 +355,49 @@ object OpenTuneBackendBridge {
             )
         }
 
-        val recent = audio.sortedByDescending { it.dateAdded }.take(12)
-        if (recent.isNotEmpty()) {
-            shelves += HomeShelf(
-                title = "Recently added",
-                items = recent.map { it.toShelfItem() },
-            )
-        }
-
-        val albums = audio.filter { it.album.isNotBlank() }
-            .groupBy { it.album }
-            .entries
-            .take(12)
-            .map { (album, list) ->
+        val moodItems = audio.map { it.moodTag }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .ifEmpty { listOf("Focus", "Chill", "Workout", "Late night", "Feel good") }
+            .take(8)
+            .map { mood ->
+                val sample = audio.firstOrNull { it.moodTag.equals(mood, ignoreCase = true) }
                 ShelfItem(
-                    id = "album:$album",
-                    title = album,
-                    subtitle = list.first().artist,
-                    thumbnailUrl = list.first().artworkUriString,
-                    browseId = "album:$album",
-                    type = BrowseType.ALBUM,
+                    id = "mood:$mood",
+                    title = mood,
+                    subtitle = "Sound mood",
+                    thumbnailUrl = sample?.artworkUriString,
+                    browseId = "mood:$mood",
+                    type = BrowseType.PLAYLIST,
                     opens = true,
                 )
             }
-        if (albums.isNotEmpty()) {
-            shelves += HomeShelf(title = "Albums", items = albums)
+        if (moodItems.isNotEmpty()) {
+            shelves += HomeShelf(
+                title = "Sound moods",
+                items = moodItems,
+            )
         }
 
         if (videos.isNotEmpty()) {
             shelves += HomeShelf(
-                title = "Videos",
+                title = "Offline videos",
                 items = videos.take(12).map { it.toShelfItem() },
                 videos = true,
             )
         }
+
+        val recentlyPlayed = audio.filter { it.lastPlayedAt > 0L }
+            .sortedByDescending { it.lastPlayedAt }
+            .take(12)
+            .ifEmpty { audio.sortedByDescending { it.dateAdded }.take(12) }
+        if (recentlyPlayed.isNotEmpty()) {
+            shelves += HomeShelf(
+                title = "Recently played",
+                items = recentlyPlayed.map { it.toShelfItem() },
+            )
+        }
+
         return shelves
     }
 
@@ -426,7 +485,7 @@ object OpenTuneBackendBridge {
     private fun MediaTrack.toShelfItem(): ShelfItem = ShelfItem(
         id = id,
         title = title,
-        subtitle = artist,
+        subtitle = com.tanmaydatta.onecraft.ui.component.cleanArtistLabel(this),
         thumbnailUrl = artworkUriString,
         videoId = id,
         browseId = null,
@@ -473,6 +532,18 @@ object OpenTuneBackendBridge {
                 val fmt = current?.let { estimateAudioFormat(it) }
                 if (fmt != null) {
                     MeasuredBitrate.report(fmt.bitrateKbps)
+                    val decoder = withContext(Dispatchers.IO) {
+                        resolveActiveDecoderName(current.mimeType, fmt.codec ?: "AUDIO")
+                    }
+                    NerdStats.reportPipeline(
+                        NerdStats.Pipeline(
+                            decoderName = decoder,
+                            decoderOutput = "${fmt.codec} · ${fmt.bitrateKbps} kbps",
+                            outputSampleRateHz = fmt.sampleRateHz,
+                            outputEncoding = "16-bit PCM",
+                            offload = false,
+                        )
+                    )
                     NerdStats.reportSource(
                         NerdStats.Source(
                             mediaId = current.id,

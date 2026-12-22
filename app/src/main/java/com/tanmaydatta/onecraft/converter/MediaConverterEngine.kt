@@ -293,9 +293,10 @@ class MediaConverterEngine(
             }
         }
 
+        val codecUpper = rustEstimate.normalizedCodec.uppercase(java.util.Locale.US)
         val baseJob = ConversionJobUi(
             id = jobId,
-            title = "${name.substringBeforeLast('.')} (${if (remuxOnly) resolvedContainer.ext.uppercase() else "${rustEstimate.targetHeight}p ${resolvedCodec.shortBadge}"})",
+            title = "${name.substringBeforeLast('.')} (${if (remuxOnly) resolvedContainer.ext.uppercase(java.util.Locale.US) else "${rustEstimate.targetHeight}p $codecUpper (${resolvedContainer.ext.uppercase(java.util.Locale.US)})"})",
             type = ConversionType.VIDEO_COMPRESS,
             detailLabel = modeDesc,
             progress = 0.05f,
@@ -308,8 +309,10 @@ class MediaConverterEngine(
         val tempInput = File(context.cacheDir, "conv_in_${System.currentTimeMillis()}.${name.substringAfterLast('.', "mp4")}")
         val tempOutput = File(context.cacheDir, "conv_out_${System.currentTimeMillis()}.${resolvedContainer.ext}")
         try {
-            val useFfmpeg = !rustEstimate.useHardwareMedia3 ||
-                remuxOnly ||
+            val isStandardMp4HardwareCodec = !remuxOnly &&
+                resolvedContainer == VideoContainerOption.MP4 &&
+                (resolvedCodec == VideoCodecOption.H264 || resolvedCodec == VideoCodecOption.HEVC || codec == VideoCodecOption.AUTO)
+            val needsFfmpegOnly = remuxOnly ||
                 resolvedContainer != VideoContainerOption.MP4 ||
                 resolvedCodec == VideoCodecOption.AV1 ||
                 resolvedCodec == VideoCodecOption.VP9 ||
@@ -317,6 +320,7 @@ class MediaConverterEngine(
                 (rotationDeg % 360) != 0 ||
                 trimStartMs > 0L ||
                 (trimEndMs > 0L && (metrics.durationMs <= 0L || trimEndMs < metrics.durationMs))
+            val useFfmpeg = if (isStandardMp4HardwareCodec && !needsFfmpegOnly) false else (!rustEstimate.useHardwareMedia3 || needsFfmpegOnly)
 
             coroutineScope {
                 var lastEmitMs = 0L

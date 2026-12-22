@@ -614,20 +614,35 @@ object FfmpegKitEngine {
                 addAll(args)
             }
             val pb = ProcessBuilder(command).redirectErrorStream(true)
-            resolvedLibDir?.takeIf { it.isNotBlank() }?.let { libPath ->
+            val libDirs = linkedSetOf<String>()
+            appContext?.applicationInfo?.nativeLibraryDir?.takeIf { it.isNotBlank() }?.let { libDirs += it }
+            bin.parentFile?.parentFile?.resolve("lib")?.takeIf { it.isDirectory }?.let { libDirs += it.absolutePath }
+            appContext?.let { ctx ->
+                File(ctx.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+                    .takeIf { it.isDirectory }?.let { libDirs += it.absolutePath }
+                File(ctx.filesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+                    .takeIf { it.isDirectory }?.let { libDirs += it.absolutePath }
+            }
+            resolvedLibDir?.split(File.pathSeparator)?.filter { it.isNotBlank() }?.let { libDirs.addAll(it) }
+            if (libDirs.isNotEmpty()) {
                 val existing = pb.environment()["LD_LIBRARY_PATH"].orEmpty()
-                pb.environment()["LD_LIBRARY_PATH"] = if (existing.isBlank()) libPath else "$libPath:$existing"
+                val joined = libDirs.joinToString(File.pathSeparator)
+                pb.environment()["LD_LIBRARY_PATH"] = if (existing.isBlank()) joined else "$joined${File.pathSeparator}$existing"
             }
 
             val process = pb.start()
             activeProcesses[taskId] = process
-            val tailLogs = ArrayDeque<String>(24)
+            val fullLogs = StringBuilder()
+            val tailLogs = ArrayDeque<String>(64)
             try {
                 BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
                         val l = line.orEmpty()
-                        if (tailLogs.size >= 24) tailLogs.removeFirst()
+                        if (fullLogs.length < 32_768) {
+                            fullLogs.appendLine(l)
+                        }
+                        if (tailLogs.size >= 64) tailLogs.removeFirst()
                         tailLogs.addLast(l)
                         if (expectedDurationMs > 0L) {
                             TIME_REGEX.find(l)?.let { m ->
@@ -651,7 +666,11 @@ object FfmpegKitEngine {
                 }
                 if (exitCode != 0 || !outputFile.exists() || outputFile.length() <= 256L) {
                     runCatching { outputFile.delete() }
-                    val snippet = tailLogs.takeLast(5).joinToString(" | ").take(260)
+                    val fullStderr = fullLogs.toString().trim()
+                    if (fullStderr.isNotBlank()) {
+                        android.util.Log.e("FfmpegKitEngine", "FFmpeg failed (exit=$exitCode) cmd=${command.joinToString(" ")}\n$fullStderr")
+                    }
+                    val snippet = fullStderr.ifBlank { tailLogs.joinToString("\n") }
                     error("FFmpeg exited ($exitCode): $snippet")
                 }
                 onProgress(1f)

@@ -57,7 +57,7 @@ internal fun ServiceMark(kind: ServiceKind, size: androidx.compose.ui.unit.Dp = 
         ServiceKind.YouTubeMusic -> Monogram("YT", Color(0xFFFF0033), Color.White, size)
         ServiceKind.AmazonMusic -> Monogram("AM", Color(0xFF00A8E1), Color.White, size)
         ServiceKind.Spotify -> Monogram("SP", Color(0xFF1DB954), Color.Black, size)
-        ServiceKind.Discord -> IconMark(discordLogo, DISCORD_BLURPLE, Color.White, size)
+        ServiceKind.Discord -> Monogram("D", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, size)
         ServiceKind.LastFm -> Monogram("fm", Color(0xFFD51007), Color.White, size)
         ServiceKind.ListenBrainz -> Monogram("LB", Color(0xFFEB743B), Color(0xFF353070), size)
         ServiceKind.Server -> IconMark(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Dns), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, size)

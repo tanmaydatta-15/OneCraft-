@@ -233,31 +233,79 @@ fun TagEditorScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
+            var autoTagStatus by remember(track.id) { mutableStateOf<String?>(null) }
             OneCraftSubScreenHeader(
                 title = "Edit tags",
                 subtitle = track.title,
                 onBack = onBack,
                 backTestTag = "tag_editor_back_btn",
                 trailingTopContent = {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color = saveAccent
-                        )
-                    } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Surface(
-                            onClick = { triggerSave() },
+                            onClick = {
+                                if (autoTagStatus == "Searching…" || autoTagStatus == "Writing tags…") return@Surface
+                                scope.launch {
+                                    val outcome = com.tanmaydatta.onecraft.metadata.AutoTagEngine.autoTagAndEmbed(
+                                        context = context,
+                                        track = track,
+                                        saveToFile = false,
+                                        onStatus = { autoTagStatus = it },
+                                    )
+                                    title = outcome.tags.title
+                                    artist = outcome.tags.artist
+                                    album = outcome.tags.album
+                                    genre = outcome.tags.genre
+                                    year = outcome.tags.year
+                                    trackNumber = outcome.tags.trackNumber
+                                    embeddedLyrics = outcome.tags.embeddedLyrics
+                                    outcome.artworkUri?.takeIf { it != track.artworkUriString }?.let {
+                                        selectedCoverUri = Uri.parse(it)
+                                        removeArtwork = false
+                                    }
+                                    onShowMessage(outcome.summary)
+                                }
+                            },
                             shape = CircleShape,
-                            color = saveAccent,
-                            contentColor = Color.White,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .height(38.dp)
-                                .testTag("tag_editor_save_btn")
+                                .testTag("tag_editor_autotag_btn"),
                         ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text = autoTagStatus ?: "Auto-Tag",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = saveAccent
+                            )
+                        } else {
+                            Surface(
+                                onClick = { triggerSave() },
+                                shape = CircleShape,
+                                color = saveAccent,
+                                contentColor = Color.White,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(38.dp)
+                                    .testTag("tag_editor_save_btn")
+                            ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -275,6 +323,7 @@ fun TagEditorScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             )

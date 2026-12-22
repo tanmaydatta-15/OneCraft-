@@ -55,88 +55,17 @@ object WhatsNew {
 
     /** Newest first. Add the coming version's notes at the top when releasing. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
-        "0.4.17" to listOf(
-            Note(AppIcons.Notifications, "In the status bar", "On Android 16 and newer, the playing song shows as a Live Update: a chip in the status bar counts down the time left, and the lock screen shows a bar in the cover's colour. Turn it off in Settings › Playback."),
-            Note(AppIcons.VisibilityOff, "Not interested", "A song's menu can now keep that song, or everything by its artist, out of radio, mixes and Home. Your own playlists, likes and downloads stay as they are. Undo it in Settings › Playback › Hidden songs and artists."),
-            Note(AppIcons.AutoAwesome, "Smart shuffle", "Tap shuffle twice in the player, or long-press Shuffle on a playlist, and a similar song joins after every four. The added ones have a sparkle, and you can keep any of them in your playlist."),
-            Note(AppIcons.Swipe, "Swipe to queue", "Swipe a song right to play it next, or left to add it to the queue."),
-            Note(AppIcons.Image, "Covers that move", "Song and album covers on Home drift gently like the player's, while they're on screen and you're not scrolling. They stay still in battery saver."),
-            Note(AppIcons.TabletAndroid, "Room on big screens", "On tablets and unfolded phones the tabs move to a rail on the left, pages keep a readable width, and on large screens the player stays open beside the page."),
-            Note(AppIcons.WavingHand, "A proper welcome", "A new install starts by picking a few artists you like, then a theme and glass, so the first Home already has your music on it. To see it, go to Settings › About › Show the welcome again."),
+        "4.1.0" to listOf(
+            Note(AppIcons.BlurOn, "Liquid Glass dock", "Live RenderEffect frosted glass dock with Home, PDF, Browser, Tools, and a detached circular Search orb."),
+            Note(AppIcons.Description, "Minimal PDF Studio", "Focused PDF-only hub with Scan to PDF, Open / Merge PDF, clean filters, and a frosted PDF Tools sheet powered by PdfCraft and Stirling tools."),
+            Note(AppIcons.Tune, "Dedicated Tools Hub", "One-tap access to Video Converter (Media3 Transformer + FFmpeg), Audio Extractor, Image Compressor, Downloads, 15-Band Equalizer, Codec Radar, and Storage Analytics."),
+            Note(AppIcons.AutoAwesome, "1-Click Auto-Tag", "Automatically clean track titles, fetch cover art and synced lyrics, and embed metadata straight into local MP3 and M4A files."),
+            Note(AppIcons.Lock, "100% Offline-First", "No accounts, no sign-in walls, no Discord or cloud telemetry—your media and PDFs stay private on your device."),
         ),
-        "0.4.16" to listOf(
-            Note(AppIcons.Lyrics, "Lyrics in step", "Lyrics are now looked up with the length of the song actually playing, so they no longer come from another version of it, timed differently. While they're found, a Setting up the lyrics badge shows."),
-            Note(AppIcons.FormatQuote, "Better Lyrics", "A new word-by-word lyrics source, for songs Better Lyrics' listeners have already looked up. In Settings › Lyrics sources."),
-            Note(AppIcons.Download, "Downloaded playlists", "Download a whole album or playlist and it stays in your library under Playlists, with its downloaded songs ready offline. Downloads still lists every song. In a song's menu, the download button fills round its edge as it goes; tap it to cancel."),
-            Note(AppIcons.Favorite, "A burst of hearts", "Liking a song with the player's heart sends out a little burst of hearts. Albums and playlists have a heart too, to save them to your library, and every list can be shared."),
-            Note(AppIcons.GraphicEq, "A new equalizer", "A big response curve you drag the bands on, faders that glide, and presets in three groups, from Hi-Fi to Late night, each showing its own curve."),
-            Note(AppIcons.Lyrics, "Lyrics take the screen", "On the lyrics view, a few seconds untouched and the controls slide away; touch to bring them back."),
-            Note(AppIcons.Mic, "Name that song, anywhere", "A home-screen widget and a Quick Settings tile open OneCraft listening, and what it finds goes into a Recognized playlist."),
-            Note(AppIcons.BlurOn, "Glass and motion", "Liquid Glass is deeper and brighter at the edges, page transitions each move their own way, and leaving the app glides into a pill. The mini player can keep plain glass, in Settings › Look."),
-        ),
-        "0.4.10" to listOf(
-            Note(AppIcons.Mic, "Call the room", "Join a room's call and just talk: what you say is heard as you say it, and a ring lights up round whoever is speaking. Hold Talk for a quick word instead. Nothing is kept in the chat."),
-            Note(AppIcons.Groups, "Nobody wrongly gone", "A guest whose check-ins got lost no longer shows as having left on the host's phone, and comes back on their own without knocking again."),
-            Note(AppIcons.Waves, "A beam for lossless", "When a song plays lossless, a glowing beam runs round the quality pill. Words in synced lyrics no longer jump twice."),
-            Note(AppIcons.TouchApp, "Opening and closing the player", "Tap the mini player and its cover grows into the player. Going back from Home while music plays shrinks the app up towards the notification."),
-            Note(AppIcons.Download, "Updates that don't fall behind", "The update offered is always the newest, even when several came out since yours. One you put off leaves a red dot on the account button until it's installed, and Settings › Storage can delete a downloaded update."),
-            Note(AppIcons.AutoAwesome, "Clarity, as loud as off", "Clarity no longer makes music quieter. Settings still being worked on carry a Beta tag."),
-            Note(AppIcons.Favorite, "Support OneCraft", "From Settings › About you can star OneCraft on GitHub, or send a small thank-you."),
-        ),
-        "0.4.9" to listOf(
-            Note(AppIcons.Lock, "Rooms you let people into", "People with the code knock; you let them in or turn them away. Only those you let in can hear what's playing or read the chat, and removing someone locks them out."),
-            Note(AppIcons.Mic, "Voice notes and talk", "Hold the mic in a room's chat to send a voice note, or hold Talk and everyone hears you a moment later, the music dipping under you."),
-            Note(AppIcons.Groups, "Listen together, fixed and handier", "Joining a room lists you straight away, marked You. As a guest you can choose for a song you pick to play now for everyone, when the host allows it."),
-            Note(AppIcons.Download, "Faster downloads", "Songs download in pieces, several at once, instead of trickling in at playback speed. A playlist downloads three songs at a time."),
-            Note(AppIcons.Waves, "A cleaner seek bar", "Where the song's parts begin now shows as small dots ahead of the playhead, not as breaks in the played line."),
-        ),
-        "0.4.8" to listOf(
-            Note(AppIcons.TouchApp, "Neater player buttons", "Play, pause and skip are a little smaller in every button style, and the cover gets the room."),
-            Note(AppIcons.NewReleases, "What's new, named right", "This sheet now names the version you installed, and older notes carry their own number."),
-        ),
-        "0.4.7" to listOf(
-            Note(AppIcons.Lyrics, "The best lyrics, from the start", "New defaults: every lyrics source on, word-by-word lyrics first, and romanized lines under other scripts. Settings you changed yourself stay as they were."),
-            Note(AppIcons.NewReleases, "Swipe away to stop", "By default, removing OneCraft from your recent apps stops the music."),
-        ),
-        "0.4.6" to listOf(
-            Note(AppIcons.Lyrics, "Lyrics settings that fit", "Settings › Lyrics sources scrolls, so every switch keeps its label."),
-        ),
-        "0.4.5" to listOf(
-            Note(AppIcons.Lyrics, "Lyrics, faster and word by word", "Every lyrics source is asked at once, and LyricsPlus joins them with word-by-word timing for many songs."),
-            Note(AppIcons.Groups, "Duets and backing vocals", "A second singer's lines sit on the other side, and backing vocals show smaller under their line."),
-            Note(AppIcons.FastForward, "Skip to the chorus", "A button beside the source pill jumps to the next chorus, and the seek bar marks where each part starts."),
-            Note(AppIcons.Translate, "Romanized lyrics", "Hindi, Korean, Japanese and other scripts get a line in Latin letters underneath. In the player's menu."),
-            Note(AppIcons.Lyrics, "Pick the lyrics source", "Player menu › Lyrics source shows what each source has for the song; the one you pick stays for that song."),
-        ),
-        "0.4.0" to listOf(
-            Note(AppIcons.SurroundSound, "3D sound", "In Remix: the music goes all the way round you, overhead and underneath too. Put headphones on."),
-            Note(AppIcons.Explicit, "Explicit, marked", "Songs and albums marked explicit show a small E, in lists, on Home, in search and in the player."),
-            Note(AppIcons.Lyrics, "Lyrics found more often", "Remaster and deluxe tags are cleaned off titles, and artists spelled another way are still matched."),
-        ),
-        "0.3.9" to listOf(
-            Note(AppIcons.Lyrics, "Lyrics while seeking, fixed", "Dragging the seek bar now shows the line sung at that spot."),
-            Note(AppIcons.FormatQuote, "Easier lyric cards", "The share sheet opens on the line being sung. Tap lines to tick them onto the card."),
-        ),
-        "0.3.8" to listOf(
-            Note(AppIcons.FormatQuote, "Lyric cards", "Tap the quote button in the lyrics, pick up to five lines and share them as a picture."),
-            Note(iconVector = com.tanmaydatta.onecraft.ui.player.PlayerIcons.Headphones, title = "8D audio", line = "In Remix: the music circles your head, slow, medium or fast. Best with headphones."),
-            Note(AppIcons.Bedtime, "A gentler sleep timer", "Over its last minutes the music fades out and the player dims."),
-            Note(AppIcons.TouchApp, "Double-tap the cover", "Either side seeks 10 seconds. A glow under the cover follows the bass."),
-            Note(AppIcons.Lyrics, "Lyrics while seeking", "Drag the seek bar to see the line at that spot. Settings › Player."),
-            Note(AppIcons.Image, "Playlist covers", "Your playlists get a collage of their songs, or colours from their name."),
-            Note(AppIcons.BlurOn, "Real glass", "Page bars, floating buttons and popups blur what's behind them."),
-        ),
-        "0.3.7" to listOf(
-            Note(AppIcons.QueueMusic, "Daily mixes", "New on Home every day, made from what you play: your top artists, this time of day, what's on repeat and old favourites."),
-            Note(AppIcons.Waves, "Waveform seek bar", "See the song's loud and quiet parts as you scrub. Settings › Player."),
-            Note(AppIcons.Favorite, "A burst of hearts", "Liking a song in the player sends hearts out in the cover's colours."),
-            Note(AppIcons.Lyrics, "Lyrics in colour", "The cover's colours drift slowly behind the lyrics."),
-            Note(AppIcons.Image, "Blurred headers", "Album, artist and playlist pages have their cover blurred behind the top."),
-        ),
-        "0.3.6" to listOf(
-            Note(AppIcons.Cast, "Cast to a TV or speaker", "Play on Chromecasts, smart TVs and network speakers on your Wi-Fi."),
-            Note(AppIcons.GraphicEq, "What's this song?", "From Home or the search bar, OneCraft names the song playing near you."),
-            Note(AppIcons.NewReleases, "More after one song", "A song started on its own now always carries on into similar songs."),
+        "4.0.0" to listOf(
+            Note(AppIcons.Memory, "9-Crate Rust Core", "High-performance Rust workspace powering PDF rendering, conversion planning, media DSP math, and offline security."),
+            Note(AppIcons.GraphicEq, "Live Audio Pipeline", "Inspect the active Media3 decoder, sample rate, codec, and exact bitrate directly from the player."),
+            Note(AppIcons.Palette, "Reactive Material You", "Instant live updates for System/Light/Dark, Pure black AMOLED, Accent color, Material You, and Color from artwork."),
         ),
     )
 

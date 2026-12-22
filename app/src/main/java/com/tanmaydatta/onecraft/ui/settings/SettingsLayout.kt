@@ -25,43 +25,31 @@ internal val FOLDED_GROUPS = mapOf(
 )
 
 /** Subsections drawn as a card with no heading over it: the page's title already says what it is. */
-internal val UNLABELLED_GROUPS = setOf("YouTube Music", "Updates")
+internal val UNLABELLED_GROUPS = setOf("Updates")
 
-/** Subsections whose settings sit side by side in one row instead of stacked: the two developers. */
-internal val SIDE_BY_SIDE_GROUPS = setOf("Developers")
+/** Subsections whose settings sit side by side in one row instead of stacked. */
+internal val SIDE_BY_SIDE_GROUPS = setOf("Developer")
 
 /** Settings shown as a row on the main Settings page instead of on their category's page; search still finds them. */
 internal val MAIN_PAGE_ONLY = setOf("Audio sources")
 
 /** A short line under a subsection's card, saying what it's for. */
 internal val GROUP_NOTES = mapOf(
-    "YouTube Music" to "A Google account can have Personal and Brand profiles. Each has its own library, likes and history.",
-    "Connected services" to "Each one is optional. Spotify brings over your playlists; songs still play through OneCraft's own sources.",
+    "OneCraft" to "100% offline-first media, PDF, and browser toolkit with zero accounts and zero telemetry.",
 )
 
-/**
- * Where every setting lives. Each page is named for what someone opening it is looking for,
- * and each setting is on the page they'd try first: everything about a service with that
- * service, every kind of quality with sound, everything about listening history together,
- * Home and Library's own options with Home and Library. A setting not named here lands under
- * "More" on its section's page, so a new one is never lost, but every setting today has its place
- * (SettingsLayoutTest checks it).
- */
 internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
-        "account", "Account & integrations", "YouTube Music, Spotify, Telegram, scrobbling, Discord and your other devices", AppIcons.Person,
+        "onecraft", "OneCraft suite & tools", "PDF Studio, Browser, yt-dlp, App Lock, Codec Radar and Auto-Update", AppIcons.Tune,
         listOf(
-            "YouTube Music" to listOf("YouTube Music account", "Listen as", "Add another account", "Sign out"),
-            "Connected services" to listOf("Spotify account", "Spotify", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server", "Telegram"),
-            "Import data" to listOf("Amazon Music"),
-            "Other devices" to listOf("Your devices", "Link a device"),
-            "Links" to listOf("Open YouTube Music links"),
+            "Productivity & web" to listOf("PDF Studio", "Browser & Search Engine", "yt-dlp Pro Engine", "Downloads manager"),
+            "System & security" to listOf("App Lock", "Codec Radar", "Storage analytics", "Auto-Update & crash log", "About OneCraft"),
         ),
     ),
     SettingsCategory(
-        "audio", "Sound and quality", "Streaming quality, lossless, loudness, effects and bit-perfect output", AppIcons.GraphicEq,
+        "audio", "Sound and quality", "Audio quality, lossless, loudness, effects and bit-perfect output", AppIcons.GraphicEq,
         listOf(
-            "Streaming quality" to listOf("On Wi-Fi", "On mobile data", "Upgrade quality while playing"),
+            "Streaming quality" to listOf("On Wi-Fi", "On mobile data"),
             "Lossless" to listOf("Lossless streaming", "Audio sources", "Unmetered networks only", "Not on the phone's speaker"),
             "Loudness" to listOf("Loudness normalization", "Volume level", "Normalize on the phone speaker"),
             "Effects" to listOf("Equalizer", "Clarity", "Spatial audio", "System audio effects"),
@@ -109,7 +97,7 @@ internal val SETTINGS_CATEGORIES = listOf(
             "Cover art" to listOf("Full-screen cover art", "Match background to cover", "Cover corners", "Glow under the cover", "Song change", "Album covers"),
             "Animated covers and Canvas" to listOf("Animated covers", "Moving cover art", "Animated covers on Wi-Fi only", "Moving covers on Home"),
             "Seek bar" to listOf("Wavy seek bar", "Seek bar waveform", "Lyric preview while seeking", "Seek bar thickness", "Seek bar handle", "Seek bar colour", "Seek bar time", "Song part marks"),
-            "On the player" to listOf("Lyrics preview", "Audio quality label", "Audio details page", "Comments button", "Skip to chorus", "Like button colour", "Double-tap to skip 10 seconds", "Show stats for nerds"),
+            "On the player" to listOf("Lyrics preview", "Audio quality label", "Audio details page", "Skip to chorus", "Like button colour", "Double-tap to skip 10 seconds", "Show stats for nerds"),
             "Hide from the player" to listOf("Hide volume bar", "Hide device volume bar", "Hide song status", "Hide output device"),
         ),
     ),
@@ -125,7 +113,7 @@ internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
         "library", "Home and Library", "Tabs, Home, Library, new releases and what's hidden", AppIcons.LibraryMusic,
         listOf(
-            "Home and tabs" to listOf("Speed dial", "Streaks on Home", "Daylist on Home", "Podcasts", "Radio tab", "Wide-screen layout"),
+            "Home and tabs" to listOf("Speed dial", "Streaks on Home", "Daylist on Home", "Wide-screen layout"),
             "Library" to listOf("Playlists in Library", "Import a playlist", "Swipe songs to queue them"),
             "New releases" to listOf("New-release alerts", "Followed artists"),
             "What's hidden" to listOf("Hide explicit content", "Hidden songs and artists"),
@@ -145,10 +133,9 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "history", "Listening history", "Replay, Wrapped, syncing and clearing what you've played", AppIcons.History,
+        "history", "Listening history", "Replay, Wrapped and clearing what you've played", AppIcons.History,
         listOf(
             "Your year" to listOf("Replay", "Wrapped"),
-            "Syncing" to listOf("Sync listening history", "Pause account sync", "Listens from YouTube Music"),
             "Clear" to listOf("Clear listening history"),
         ),
     ),
@@ -159,37 +146,27 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "onecraft", "OneCraft suite & tools", "Docs, Browser, yt-dlp, App Lock, Codec Radar and Auto-Update", AppIcons.Tune,
+        "about", "About", "Developer, source code, credits and help", AppIcons.Info,
         listOf(
-            "Productivity & web" to listOf("Docs & Craft Suite", "Browser & Search Engine", "yt-dlp Pro Engine", "Downloads manager"),
-            "System & security" to listOf("App Lock", "Codec Radar", "Storage analytics", "Auto-Update & crash log", "About OneCraft"),
-        ),
-    ),
-    SettingsCategory(
-        "about", "About", "Source code, community, help and privacy", AppIcons.Info,
-        listOf(
-            "Developers" to listOf("justshivv", "aerluc"),
-            "Community" to listOf("OneCraft community", "Contributors", "Source code", "Star on GitHub", "Support OneCraft"),
+            "Developer" to listOf("Tanmay Datta"),
+            "Project" to listOf("Source code", "Star on GitHub", "Support OneCraft", "Open-source credits"),
             "Help" to listOf("Show the welcome again", "Export diagnostics"),
-            "Privacy" to listOf("Count this phone in usage numbers"),
         ),
     ),
 )
 
-/** How the main Settings page groups its pages: what's yours, how it sounds, how it looks, the app. */
+/** How the main Settings page groups its pages. */
 internal val SETTINGS_HOME = listOf(
     "OneCraft" to listOf("onecraft"),
-    "You" to listOf("account", "history"),
     "Listening" to listOf("audio", "playback", "lyrics"),
     "Look and feel" to listOf("look", "player", "motion"),
-    "Your music" to listOf("library", "data"),
+    "Your music" to listOf("library", "data", "history"),
     "App" to listOf("updates", "about"),
 )
 
 /** For a setting no category names: the page its old section belongs on. */
 internal val SECTION_HOME = mapOf(
     "OneCraft suite & tools" to "onecraft",
-    "Account" to "account",
     "Audio quality" to "audio",
     "Playback" to "playback",
     "Appearance" to "look",
@@ -200,13 +177,7 @@ internal val SECTION_HOME = mapOf(
     "Local music" to "data",
     "Storage" to "data",
     "Your data" to "data",
-    "Your music server" to "account",
-    "Telegram" to "account",
-    "Last.fm (optional)" to "account",
-    "Discord" to "account",
-    "ListenBrainz (optional)" to "account",
     "Import" to "library",
-    "Import data" to "account",
     "Miscellaneous" to "player",
     "Advanced" to "about",
 )

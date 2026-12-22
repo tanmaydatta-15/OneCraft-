@@ -85,10 +85,10 @@ internal fun rememberCoverTones(artworkUrl: String?): FadingCoverTones {
 }
 
 /** How light each is, on HCT's 0 (black) to 100 (white) scale. */
-private const val DEEP_TONE = 32.0
-private const val SECOND_TONE = 26.0
-private const val BASE_TONE = 7.0
-private const val LIGHT_TONE = 58.0
+private const val DEEP_TONE = 40.0
+private const val SECOND_TONE = 32.0
+private const val BASE_TONE = 11.0
+private const val LIGHT_TONE = 64.0
 
 /**
  * The liked heart's colour, taken from the cover: its first colour with real

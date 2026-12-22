@@ -200,8 +200,7 @@ private fun EchoPlay(playing: Boolean, buffering: Boolean, animate: Boolean, onC
     Box(
         Modifier.size(82.dp).graphicsLayer { scaleX = 1f - press * 0.05f; scaleY = scaleX }
             .drawBehind {
-                wavyCircle(path, size, size.minDimension / 2f, depth, phase.value * 360f)
-                drawPath(path, fill)
+                drawCircle(color = fill, radius = size.minDimension / 2f)
                 if (buffering) drawArc(ink.copy(alpha = 0.65f), spin.value * 360f - 90f, 90f, false,
                     topLeft = Offset(10.dp.toPx(), 10.dp.toPx()),
                     size = Size(size.width - 20.dp.toPx(), size.height - 20.dp.toPx()),
@@ -500,9 +499,7 @@ private fun MorphPlay(isPlaying: Boolean, isBuffering: Boolean, animate: Boolean
             .size(82.dp)
             .graphicsLayer { val s = 1f - 0.08f * press; scaleX = s; scaleY = s }
             .drawBehindCompat { size ->
-                val depth = MORPH_DEPTH * wave.coerceAtLeast(-0.2f)
-                wavyCircle(path, size, size.minDimension / 2f, depth, turn.value * 360f)
-                drawPath(path, fill)
+                drawCircle(color = fill, radius = size.minDimension / 2f)
             }
             .button(interaction, true, if (isPlaying) "Pause" else "Play", onClick),
         contentAlignment = Alignment.Center,
@@ -542,10 +539,10 @@ private fun MorphSkip(
             .size(53.dp)
             .graphicsLayer { val s = 1f - 0.1f * press; scaleX = s; scaleY = s }
             .drawBehindCompat { size ->
-                val t = ripple.value
-                val depth = MORPH_DEPTH * (sin(PI.toFloat() * t) + 0.5f * press)
-                wavyCircle(path, size, size.minDimension / 2f, depth, (if (forward) 1f else -1f) * 80f * t)
-                drawPath(path, scheme.onSurface.copy(alpha = 0.12f + 0.08f * press))
+                drawCircle(
+                    color = scheme.onSurface.copy(alpha = 0.12f + 0.08f * press),
+                    radius = size.minDimension / 2f,
+                )
             }
             .button(interaction, enabled, label, onClick),
         contentAlignment = Alignment.Center,

@@ -1085,23 +1085,6 @@ fun PdfCraftScreen(
                             modifier = Modifier.weight(1f)
                         )
                         if (currentUri != null) {
-                            // PDF->W quick convert pill
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFEEF4FE),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { convertCurrentPdf("docx", CraftStudioTool.WORD_CRAFT) }
-                                    .testTag("pdf_to_word_top_btn")
-                            ) {
-                                Text(
-                                    text = "PDF→W",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1A73E8),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                                )
-                            }
                             IconButton(
                                 onClick = { showFindBar = !showFindBar },
                                 modifier = Modifier.size(38.dp).testTag("pdf_find_btn")
