@@ -1,167 +1,105 @@
-/*
- * OneCraft — OpenTune EchoMotion Ambient & Disc Physics
- * Copyright (C) 2025-2026 Tanmay Datta
- * Ported from OpenTune (justshivv/Opentune, GPL-3.0).
- * Ambient artwork radial aura, vinyl turntable spin + tonearm angle, cassette dual-reel physics,
- * and audio-reactive halo glow, all respecting LocalReduceAnimation.
- * Licensed under the GNU General Public License v3.0 (GPL-3.0).
- */
 package com.tanmaydatta.onecraft.ui.player
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import com.tanmaydatta.onecraft.ui.theme.LocalDisableBlendEffects
-import com.tanmaydatta.onecraft.ui.theme.LocalReduceAnimation
-import com.tanmaydatta.onecraft.ui.theme.LocalReduceDynamicBlur
-import kotlin.math.cos
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
+import kotlin.math.floor
 import kotlin.math.sin
 
+/** A draw-phase clock that freezes in place while paused, hidden or animations are disabled. */
 @Composable
-fun rememberSpinningAngle(
-    isPlaying: Boolean,
-    degreesPerSecond: Float = 38f
-): Float {
-    val reduceAnim = LocalReduceAnimation.current
-    var angle by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(isPlaying, reduceAnim, degreesPerSecond) {
-        if (!isPlaying || reduceAnim) return@LaunchedEffect
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val deltaSec = (frameNanos - lastNanos) / 1_000_000_000f
-                    angle = (angle + degreesPerSecond * deltaSec) % 360f
+internal fun rememberEchoPhase(running: Boolean, periodMillis: Int): State<Float> {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(running, periodMillis, lifecycle) {
+        if (!running) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var previous = 0L
+            while (currentCoroutineContext().isActive && ValueAnimator.areAnimatorsEnabled()) {
+                val durationScale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+                if (durationScale <= 0f) break
+                withFrameNanos { now ->
+                    if (previous != 0L) {
+                        val elapsed = ((now - previous) / 1_000_000f).coerceIn(0f, 50f)
+                        phase.floatValue = (phase.floatValue + elapsed / (periodMillis * durationScale)) % 1f
+                    }
+                    previous = now
                 }
-                lastNanos = frameNanos
             }
         }
     }
-    return angle
+    return phase
 }
 
+/**
+ * Adapted from Echo Music's GLOW_ANIMATED in MiniPlayer.kt (GPL-3.0).
+ * Source and revision: THIRD_PARTY_NOTICES.md. Uses OpenTune's palette and
+ * light/dark surface to retain readable controls, without image blur passes.
+ */
 @Composable
-fun rememberTonearmAngle(isPlaying: Boolean): Float {
-    val reduceAnim = LocalReduceAnimation.current
-    val target = if (isPlaying) 22f else 4f
-    val animated by animateFloatAsState(
-        targetValue = target,
-        animationSpec = if (reduceAnim) tween(100) else spring(dampingRatio = 0.72f, stiffness = 260f),
-        label = "tonearm_angle"
-    )
-    return animated
-}
-
-@Composable
-private fun rememberInfiniteFloat(
-    initialValue: Float,
-    targetValue: Float,
-    durationMillis: Int,
-    repeatMode: RepeatMode,
-    label: String
-): Float {
-    val transition = rememberInfiniteTransition(label = label)
-    val value by transition.animateFloat(
-        initialValue = initialValue,
-        targetValue = targetValue,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
-            repeatMode = repeatMode
-        ),
-        label = "${label}_val"
-    )
-    return value
-}
-
-@Composable
-fun rememberHaloPulse(isPlaying: Boolean): Float {
-    val reduceAnim = LocalReduceAnimation.current
-    if (!isPlaying || reduceAnim) return 1f
-    return rememberInfiniteFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        durationMillis = 1900,
-        repeatMode = RepeatMode.Reverse,
-        label = "echo_halo_pulse"
-    )
-}
-
-@Composable
-fun EchoAmbientBackdrop(
-    vibrant: Color,
-    dominant: Color,
-    deepBackdrop: Color,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier
+internal fun EchoGlowBackground(
+    running: Boolean,
+    modifier: Modifier = Modifier,
+    /**
+     * The lights' colours, the cover's own where known; the scheme's otherwise. Read while
+     * drawing, so they can ease to a new song's without composing this again.
+     */
+    lights: (() -> List<Color>)? = null,
+    /** What they glow over, read while drawing too. */
+    base: (() -> Color)? = null,
 ) {
-    val reduceAnim = LocalReduceAnimation.current
-    val reduceBlur = LocalReduceDynamicBlur.current
-    val disableBlend = LocalDisableBlendEffects.current
-
-    val phase = if (!isPlaying || reduceAnim || disableBlend) {
-        0f
-    } else {
-        rememberInfiniteFloat(
-            initialValue = 0f,
-            targetValue = (Math.PI * 2.0).toFloat(),
-            durationMillis = 16000,
-            repeatMode = RepeatMode.Restart,
-            label = "echo_ambient_drift"
-        )
-    }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = deepBackdrop)
-        if (disableBlend) return@Canvas
-
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-        val orbAlpha = if (reduceBlur) 0.24f else 0.42f
-
-        val cx1 = w * (0.28f + 0.12f * cos(phase))
-        val cy1 = h * (0.26f + 0.08f * sin(phase))
-        val r1 = (w * 0.85f).coerceAtLeast(1f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(vibrant.copy(alpha = orbAlpha), Color.Transparent),
-                center = Offset(cx1, cy1),
-                radius = r1
-            ),
-            center = Offset(cx1, cy1),
-            radius = r1
-        )
-
-        val cx2 = w * (0.74f + 0.10f * sin(phase * 0.8f))
-        val cy2 = h * (0.64f + 0.09f * cos(phase * 0.8f))
-        val r2 = (w * 0.92f).coerceAtLeast(1f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(dominant.copy(alpha = (orbAlpha + 0.14f).coerceAtMost(0.7f)), Color.Transparent),
-                center = Offset(cx2, cy2),
-                radius = r2
-            ),
-            center = Offset(cx2, cy2),
-            radius = r2
-        )
+    val scheme = MaterialTheme.colorScheme
+    val fallback = listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.inversePrimary)
+    // A slow turn, so the light drifts rather than sweeps.
+    val phase = rememberEchoPhase(running, 32_000)
+    val strength = if (scheme.surface.luminance() > 0.5f) 0.25f else 0.55f
+    Canvas(modifier) {
+        val colors = lights?.invoke()?.takeIf { it.isNotEmpty() } ?: fallback
+        val p = phase.value
+        fun color(index: Int): Color {
+            val at = index + p * colors.size
+            val start = floor(at).toInt()
+            return lerp(colors[start % colors.size], colors[(start + 1) % colors.size], at - start)
+        }
+        fun oscillate(min: Float, max: Float, offset: Float): Float =
+            min + (max - min) * ((sin(2f * PI.toFloat() * (p + offset)) + 1f) / 2f)
+        drawRect(base?.invoke() ?: scheme.surface)
+        // Soft falloffs in their own colour: a straight fade to transparent black left a dark rim.
+        drawRect(Brush.radialGradient(
+            *com.tanmaydatta.onecraft.ui.components.glowStops(color(0), strength, shape = 1.6f),
+            center = Offset(size.width * oscillate(0f, 1f, 0f), size.height * oscillate(0f, 0.5f, 0.1f)),
+            radius = size.width.coerceAtLeast(1f) * 1.2f,
+        ))
+        drawRect(Brush.radialGradient(
+            *com.tanmaydatta.onecraft.ui.components.glowStops(color(1), strength * 0.875f, shape = 1.6f),
+            center = Offset(size.width * oscillate(1f, 0f, 0.2f), size.height * oscillate(0.5f, 1f, 0.3f)),
+            radius = size.width.coerceAtLeast(1f),
+        ))
+        // A third, fainter light low down, out of step with the others, so the glow never sits still in one shape.
+        drawRect(Brush.radialGradient(
+            *com.tanmaydatta.onecraft.ui.components.glowStops(color(2), strength * 0.6f, shape = 1.8f),
+            center = Offset(size.width * oscillate(0.15f, 0.85f, 0.55f), size.height * oscillate(0.7f, 1.05f, 0.8f)),
+            radius = size.width.coerceAtLeast(1f) * 0.9f,
+        ))
+        with(com.tanmaydatta.onecraft.ui.components.Dither) { drawDither() }
     }
 }

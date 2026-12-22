@@ -1,13 +1,13 @@
-/*
- * OneCraft — OpenTune LogoMark
- * Copyright (C) 2025-2026 Tanmay Datta
- * Adapted from OpenTune (justshivv/Opentune, GPL-3.0).
- */
 package com.tanmaydatta.onecraft.ui.components
 
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.PathParser
 
+/**
+ * The OpenTune mark as path data in the launcher icon's 108 by 108 space,
+ * the same shape as res/drawable/ic_launcher_foreground.xml, for drawing it
+ * at any size (the opening animation zooms into it).
+ */
 internal const val MARK_VIEWPORT = 108f
 
 internal val MARK_PATH_DATA: String =
@@ -76,4 +76,5 @@ internal val MARK_PATH_DATA: String =
     ".25,36.76 53.2,36.45C53.15,36.14 53.04,35.85 52.91,35.63C52.79,35.41 52.63,35.26 52.44,35.14C52.25,35.02 52.01" +
     ",34.93 51.78,34.9C51.54,34.87 51.23,34.91 51.02,34.94Z"
 
+/** The mark as a [Path] in [MARK_VIEWPORT] units. */
 internal fun markPath(): Path = PathParser().parsePathString(MARK_PATH_DATA).toPath()

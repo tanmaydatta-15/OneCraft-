@@ -1,466 +1,364 @@
-/*
- * OneCraft — OpenTune Theme, Glass Surface & Tactile Feedback System
- * Copyright (C) 2025-2026 Tanmay Datta
- * Adapted from OpenTune (justshivv/Opentune, GPL-3.0).
- * Supports Light, Dark (#111114), Pure Black AMOLED (#000000), Material You Dynamic Color,
- * Cover-Art Color Extraction, Custom Accent Swatches, and Liquid Glass / Frosted Haze surfaces.
- * Licensed under the GNU General Public License v3.0 (GPL-3.0).
- */
 package com.tanmaydatta.onecraft.ui.theme
 
 import android.os.Build
-import android.view.HapticFeedbackConstants
-import android.view.View
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import com.tanmaydatta.onecraft.R
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.tanmaydatta.onecraft.data.local.GlassModePref
-import com.tanmaydatta.onecraft.data.local.SpringMotionPref
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.sp
+import com.materialkolor.PaletteStyle
+import com.materialkolor.rememberDynamicColorScheme
+import com.tanmaydatta.onecraft.data.settings.PaletteStyleOption
+import com.tanmaydatta.onecraft.data.settings.ThemeMode
+import com.tanmaydatta.onecraft.data.settings.ThemeSettings
 
-val LocalReduceDynamicBlur = compositionLocalOf { false }
-val LocalReduceAnimation = compositionLocalOf { false }
-val LocalDisableBlendEffects = compositionLocalOf { false }
-val LocalLiquidGlass = compositionLocalOf { true }
-val LocalShowTotalDuration = compositionLocalOf { false }
-
-@Immutable
-data class OpenTuneGlassConfig(
-    val mode: GlassModePref = GlassModePref.FROSTED,
-    val springPreset: SpringMotionPref = SpringMotionPref.BALANCED,
-    val adaptiveLuminance: Boolean = true,
-    val hapticsEnabled: Boolean = true,
-    val reduceDynamicBlur: Boolean = false,
-    val reduceAnimation: Boolean = false
-) {
-    val isGlassEnabled: Boolean
-        get() = mode != GlassModePref.AMOLED_OFF
+@Composable
+fun ThemeSettings.isDark(): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
 }
 
-val LocalOpenTuneGlassConfig = compositionLocalOf { OpenTuneGlassConfig() }
-
-enum class GlassFeel {
-    Tick,
-    Tap,
-    Rise,
-    Fall,
-    Confirm,
-    Thud
-}
-
-@Immutable
-class OpenTuneHaptics(
-    private val view: View,
-    private val enabled: Boolean,
-    private val scope: CoroutineScope
-) {
-    fun play(feel: GlassFeel) {
-        if (!enabled) return
-        val constant = when (feel) {
-            GlassFeel.Tick -> HapticFeedbackConstants.CLOCK_TICK
-            GlassFeel.Tap -> HapticFeedbackConstants.KEYBOARD_TAP
-            GlassFeel.Rise -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.CONTEXT_CLICK
-            GlassFeel.Fall -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.GESTURE_END else HapticFeedbackConstants.CLOCK_TICK
-            GlassFeel.Confirm -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
-            GlassFeel.Thud -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
-        }
-        runCatching { view.performHapticFeedback(constant) }
-    }
-
-    fun cascade(count: Int, feel: GlassFeel = GlassFeel.Tick, stepDelayMs: Long = 28L) {
-        if (!enabled || count <= 0) return
-        scope.launch {
-            repeat(count.coerceAtMost(6)) {
-                play(feel)
-                delay(stepDelayMs)
-            }
-        }
-    }
-}
-
-val LocalOneCraftHaptics = compositionLocalOf<OpenTuneHaptics> {
-    error("LocalOneCraftHaptics must be provided inside OneCraftTheme")
-}
-
-object OpenTuneMotion {
-    @Composable
-    fun floatSpring(stiffnessMultiplier: Float = 1f): SpringSpec<Float> {
-        val cfg = LocalOpenTuneGlassConfig.current
-        if (cfg.reduceAnimation) {
-            return spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-        }
-        return spring(
-            dampingRatio = cfg.springPreset.dampingRatio,
-            stiffness = cfg.springPreset.stiffness * stiffnessMultiplier
-        )
-    }
-
-    @Composable
-    fun offsetSpring(stiffnessMultiplier: Float = 1f): SpringSpec<IntOffset> {
-        val cfg = LocalOpenTuneGlassConfig.current
-        if (cfg.reduceAnimation) {
-            return spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-        }
-        return spring(
-            dampingRatio = cfg.springPreset.dampingRatio,
-            stiffness = cfg.springPreset.stiffness * stiffnessMultiplier
-        )
-    }
-
-    fun rawFloatSpring(
-        preset: SpringMotionPref,
-        stiffnessMultiplier: Float = 1f
-    ): SpringSpec<Float> = spring(
-        dampingRatio = preset.dampingRatio,
-        stiffness = preset.stiffness * stiffnessMultiplier
-    )
-}
-
-private val OpenTuneShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp)
-)
-
-private val OpenTuneDarkScheme = darkColorScheme(
-    primary = OpenTuneDarkPrimary,
-    onPrimary = OpenTuneDarkOnPrimary,
-    primaryContainer = OpenTuneDarkPrimaryContainer,
-    onPrimaryContainer = OpenTuneDarkOnPrimaryContainer,
-    secondary = OpenTuneDarkSecondary,
-    onSecondary = OpenTuneDarkOnSecondary,
-    secondaryContainer = OpenTuneDarkSecondaryContainer,
-    onSecondaryContainer = OpenTuneDarkOnSecondaryContainer,
-    tertiary = OpenTuneDarkTertiary,
-    onTertiary = OpenTuneDarkOnTertiary,
-    tertiaryContainer = OpenTuneDarkTertiaryContainer,
-    onTertiaryContainer = OpenTuneDarkOnTertiaryContainer,
-    error = OpenTuneDarkError,
-    onError = OpenTuneDarkOnError,
-    errorContainer = OpenTuneDarkErrorContainer,
-    onErrorContainer = OpenTuneDarkOnErrorContainer,
-    background = OpenTuneDarkBackground,
-    onBackground = OpenTuneDarkOnBackground,
-    surface = OpenTuneDarkSurface,
-    onSurface = OpenTuneDarkOnSurface,
-    surfaceVariant = OpenTuneDarkSurfaceVariant,
-    onSurfaceVariant = OpenTuneDarkOnSurfaceVariant,
-    surfaceDim = OpenTuneDarkSurfaceDim,
-    surfaceBright = OpenTuneDarkSurfaceBright,
-    surfaceContainerLowest = OpenTuneDarkSurfaceContainerLowest,
-    surfaceContainerLow = OpenTuneDarkSurfaceContainerLow,
-    surfaceContainer = OpenTuneDarkSurfaceContainer,
-    surfaceContainerHigh = OpenTuneDarkSurfaceContainerHigh,
-    surfaceContainerHighest = OpenTuneDarkSurfaceContainerHighest,
-    outline = OpenTuneDarkOutline,
-    outlineVariant = OpenTuneDarkOutlineVariant,
-    inverseSurface = OpenTuneDarkInverseSurface,
-    inverseOnSurface = OpenTuneDarkInverseOnSurface,
-    inversePrimary = OpenTuneDarkInversePrimary
-)
-
-private val OpenTuneLightScheme = lightColorScheme(
-    primary = OpenTuneLightPrimary,
-    onPrimary = OpenTuneLightOnPrimary,
-    primaryContainer = OpenTuneLightPrimaryContainer,
-    onPrimaryContainer = OpenTuneLightOnPrimaryContainer,
-    secondary = OpenTuneLightSecondary,
-    onSecondary = OpenTuneLightOnSecondary,
-    secondaryContainer = OpenTuneLightSecondaryContainer,
-    onSecondaryContainer = OpenTuneLightOnSecondaryContainer,
-    tertiary = OpenTuneLightTertiary,
-    onTertiary = OpenTuneLightOnTertiary,
-    tertiaryContainer = OpenTuneLightTertiaryContainer,
-    onTertiaryContainer = OpenTuneLightOnTertiaryContainer,
-    error = OpenTuneLightError,
-    onError = OpenTuneLightOnError,
-    errorContainer = OpenTuneLightErrorContainer,
-    onErrorContainer = OpenTuneLightOnErrorContainer,
-    background = OpenTuneLightBackground,
-    onBackground = OpenTuneLightOnBackground,
-    surface = OpenTuneLightSurface,
-    onSurface = OpenTuneLightOnSurface,
-    surfaceVariant = OpenTuneLightSurfaceVariant,
-    onSurfaceVariant = OpenTuneLightOnSurfaceVariant,
-    surfaceDim = OpenTuneLightSurfaceDim,
-    surfaceBright = OpenTuneLightSurfaceBright,
-    surfaceContainerLowest = OpenTuneLightSurfaceContainerLowest,
-    surfaceContainerLow = OpenTuneLightSurfaceContainerLow,
-    surfaceContainer = OpenTuneLightSurfaceContainer,
-    surfaceContainerHigh = OpenTuneLightSurfaceContainerHigh,
-    surfaceContainerHighest = OpenTuneLightSurfaceContainerHighest,
-    outline = OpenTuneLightOutline,
-    outlineVariant = OpenTuneLightOutlineVariant,
-    inverseSurface = OpenTuneLightInverseSurface,
-    inverseOnSurface = OpenTuneLightInverseOnSurface,
-    inversePrimary = OpenTuneLightInversePrimary
-)
-
-fun ColorScheme.isLightScheme(): Boolean = background.luminance() > 0.5f
-
-fun ColorScheme.glassSurfaceColor(alpha: Float = 0.88f, reduceBlur: Boolean = false): Color {
-    val isLight = isLightScheme()
-    val effectiveAlpha = if (reduceBlur) 0.98f else alpha
-    return if (isLight) {
-        Color.White.copy(alpha = (effectiveAlpha + 0.06f).coerceAtMost(0.99f))
-    } else {
-        surfaceContainer.copy(alpha = effectiveAlpha)
-    }
-}
-
-fun ColorScheme.glassBorderColor(): Color =
-    if (isLightScheme()) OneCraftGlassBorderLight else OneCraftGlassBorderDark
-
-fun ColorScheme.oneCraftDividerColor(): Color =
-    if (isLightScheme()) OneCraftDividerLight else OneCraftDividerDark
-
-fun ColorScheme.oneCraftBackPillColor(): Color =
-    if (isLightScheme()) OneCraftBackPillLight else OneCraftBackPillDark
-
-fun ColorScheme.oneCraftNavActiveColor(): Color =
-    if (isLightScheme()) OneCraftNavActiveLight else OneCraftNavActiveDark
-
-fun ColorScheme.oneCraftSwitchOnColor(): Color =
-    primary
-
-fun ColorScheme.oneCraftSwitchOffColor(): Color =
-    if (isLightScheme()) OneCraftSwitchOffLight else OneCraftSwitchOffDark
+fun PaletteStyleOption.toPaletteStyle(): PaletteStyle = PaletteStyle.valueOf(name)
 
 /**
- * OpenTune Liquid Glass & Frosted Haze Surface modifier respecting Pure AMOLED Off / Reduce Blur.
+ * The app theme. The scheme comes from, in order: the playing track's artwork
+ * (when that option is on and a color has been read from it), Material You
+ * wallpaper colors (Android 12+), or the chosen accent. Color changes animate,
+ * so a new track's colors ease in rather than snap.
  */
-fun Modifier.oneCraftGlassSurface(
-    shape: Shape = RoundedCornerShape(22.dp),
-    elevated: Boolean = true,
-    backdropTint: Color? = null,
-    shadowElevation: Dp = 8.dp
-): Modifier = composed {
-    val cfg = LocalOpenTuneGlassConfig.current
-    val cs = MaterialTheme.colorScheme
-    val isLight = cs.isLightScheme()
+/** The colour read from the playing song's cover, or null with nothing playing; set whatever the theme follows. */
+val LocalArtworkSeed = compositionLocalOf<Color?> { null }
 
-    val isSolid = !cfg.isGlassEnabled || cfg.reduceDynamicBlur
-    val fillBrush = if (isSolid) {
-        val solidColor = when {
-            isLight -> cs.surfaceContainerLowest
-            cfg.mode == GlassModePref.AMOLED_OFF && cs.background == Color.Black -> Color(0xFF141418)
-            else -> cs.surfaceContainer
-        }
-        Brush.verticalGradient(listOf(solidColor, solidColor))
-    } else {
-        val baseAlpha = when (cfg.mode) {
-            GlassModePref.CLEAR -> if (elevated) 0.56f else 0.42f
-            GlassModePref.CRYSTAL -> if (elevated) 0.72f else 0.58f
-            GlassModePref.FROSTED -> if (elevated) 0.88f else 0.78f
-            GlassModePref.AMOLED_OFF -> 1f
-        }
-        val base = if (isLight) Color.White else cs.surfaceContainerLow
-        val tintTop = backdropTint?.copy(alpha = (backdropTint.alpha * 0.6f).coerceAtMost(0.24f))
-        val top = if (tintTop != null) {
-            Color(
-                red = (base.red * 0.85f + tintTop.red * 0.15f).coerceIn(0f, 1f),
-                green = (base.green * 0.85f + tintTop.green * 0.15f).coerceIn(0f, 1f),
-                blue = (base.blue * 0.85f + tintTop.blue * 0.15f).coerceIn(0f, 1f),
-                alpha = (baseAlpha + 0.05f).coerceAtMost(0.98f)
-            )
-        } else {
-            base.copy(alpha = (baseAlpha + 0.04f).coerceAtMost(0.98f))
-        }
-        val bottom = base.copy(alpha = baseAlpha)
-        Brush.verticalGradient(listOf(top, bottom))
+/**
+ * The playing song's own accent pair (primary, tertiary) from a scheme seeded
+ * by its cover, for small touches that follow the music even when the app's
+ * theme doesn't; the theme's own when nothing is playing. Eases between songs.
+ */
+@Composable
+fun songAccents(): Pair<Color, Color> {
+    val seed = LocalArtworkSeed.current
+    val theme = MaterialTheme.colorScheme
+    if (seed == null) return theme.primary to theme.tertiary
+    val scheme = rememberDynamicColorScheme(
+        seedColor = seed,
+        isDark = theme.background.red + theme.background.green + theme.background.blue < 1.5f,
+        isAmoled = false,
+        style = PaletteStyle.Vibrant,
+    )
+    val primary by animateColorAsState(scheme.primary, tween(600), label = "songPrimary")
+    val tertiary by animateColorAsState(scheme.tertiary, tween(600), label = "songTertiary")
+    return primary to tertiary
+}
+
+@Composable
+fun OpenTuneTheme(
+    settings: ThemeSettings,
+    artworkSeed: Color? = null,
+    content: @Composable () -> Unit,
+) {
+    val dark = settings.isDark()
+    val seed = artworkSeed?.takeIf { settings.colorFromArtwork }
+    val useWallpaper = seed == null && settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // The Material look (Material 3 Expressive) takes its hue from the same place, the wallpaper
+    // or the chosen colour, but lays it out its own way (see [expressiveScheme]): graphite
+    // surfaces with only a trace of the hue, and a clear, saturated accent. The wallpaper's own
+    // scheme tints every surface, which a warm wallpaper turns brown. Rounder shapes and springy
+    // motion come with it.
+    val expressive = expressiveLook()
+    val context = LocalContext.current
+
+    val generated = rememberDynamicColorScheme(
+        seedColor = seed ?: Color(settings.seedColor),
+        isDark = dark,
+        isAmoled = settings.pureBlack,
+        style = settings.paletteStyle.toPaletteStyle(),
+    )
+    val wallpaper = if (useWallpaper) wallpaperScheme(context, dark) else null
+    val accentSeed = seed ?: wallpaper?.primary ?: Color(settings.seedColor)
+    val base = when {
+        expressive -> remember(generated, accentSeed, dark) { expressiveScheme(generated, accentSeed, dark) }
+        wallpaper != null -> wallpaper
+        else -> generated
     }
+    val scheme = if (dark && settings.pureBlack) base.toPureBlack() else base
+    val shapes = shapesFor(expressive)
 
-    val borderColor = when {
-        isSolid -> cs.outlineVariant.copy(alpha = 0.65f)
-        isLight -> Color.Black.copy(alpha = 0.08f)
-        else -> Color.White.copy(alpha = if (elevated) 0.14f else 0.10f)
-    }
-
-    val shadowMod = if (elevated && shadowElevation > 0.dp && !isSolid) {
-        Modifier.shadow(
-            elevation = shadowElevation,
-            shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.28f),
-            spotColor = Color.Black.copy(alpha = 0.32f)
+    MaterialTheme(
+        colorScheme = scheme.animated(),
+        typography = rememberAppTypography(settings),
+        shapes = shapes,
+    ) {
+        CompositionLocalProvider(
+            LocalArtworkSeed provides artworkSeed,
+            LocalAppShapes provides shapes,
+            com.tanmaydatta.onecraft.ui.components.LocalFocusRingColor provides MaterialTheme.colorScheme.primary,
+            content = content,
         )
-    } else {
-        Modifier
     }
-
-    this
-        .then(shadowMod)
-        .clip(shape)
-        .background(brush = fillBrush, shape = shape)
-        .border(width = 0.8.dp, color = borderColor, shape = shape)
 }
 
 /**
- * OpenTune spring-physics tactile press scale modifier.
+ * A dark scheme seeded from artwork, for the full player: it always reads as
+ * a dark, immersive surface whatever the app theme is.
  */
-fun Modifier.glassPressScale(
-    pressedScale: Float = 0.94f,
-    interactionSource: MutableInteractionSource? = null,
-    feelOnPress: GlassFeel? = GlassFeel.Tap
-): Modifier = composed {
-    val cfg = LocalOpenTuneGlassConfig.current
-    val haptics = LocalOneCraftHaptics.current
-    val src = interactionSource ?: remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !cfg.reduceAnimation) pressedScale else 1f,
-        animationSpec = OpenTuneMotion.floatSpring(stiffnessMultiplier = 1.15f),
-        label = "opentune_press_scale"
+@Composable
+fun PlayerTheme(seed: Color?, settings: ThemeSettings, neutral: Boolean = false, active: Boolean = true, content: @Composable () -> Unit) {
+    val expressive = expressiveLook()
+    val scheme = rememberDynamicColorScheme(
+        seedColor = seed ?: Color(settings.seedColor),
+        isDark = true,
+        isAmoled = settings.pureBlack,
+        // The Material look keeps the cover's own colour in the buttons over near-neutral
+        // backgrounds (Content), where Vibrant shifts the hue and tints the whole player.
+        style = if (expressive) PaletteStyle.Content else PaletteStyle.Vibrant,
     )
-    if (pressed && feelOnPress != null) {
-        androidx.compose.runtime.LaunchedEffect(pressed) {
-            haptics.play(feelOnPress)
-        }
+    val amoled = settings.playerBackground == com.tanmaydatta.onecraft.data.settings.PlayerBackground.AMOLED
+    // Keep artwork-derived background tones even when the layout uses white controls.
+    val playerScheme = if (neutral) scheme.copy(
+        primary = Color.White, onPrimary = Color.Black, secondary = Color.White, tertiary = Color.White,
+        background = Color(0xFF202023), surface = Color(0xFF202023), onSurface = Color.White,
+        onBackground = Color.White, onSurfaceVariant = Color(0xFFCACACE),
+        surfaceContainer = Color(0xFF2B2B2E), surfaceContainerHigh = Color(0xFF36363A),
+    ) else scheme
+    MaterialTheme(
+        colorScheme = if (!active) MaterialTheme.colorScheme else if (amoled) rememberSteadyScheme(playerScheme.toPureBlack()) else playerScheme.animated(),
+        typography = rememberAppTypography(settings),
+        shapes = shapesFor(expressive),
+    ) {
+        CompositionLocalProvider(LocalAppShapes provides shapesFor(expressive), content = content)
     }
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+}
+
+/**
+ * Black backgrounds with neutral gray cards, so color comes only from the
+ * accent and the artwork, never from tinted surfaces.
+ */
+private fun ColorScheme.toPureBlack(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF242426),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0E0E0F),
+    surfaceContainer = Color(0xFF1B1B1D),
+    surfaceContainerHigh = Color(0xFF232325),
+    surfaceContainerHighest = Color(0xFF2D2D30),
+    onSurface = Color(0xFFF2F2F3),
+    onBackground = Color(0xFFF2F2F3),
+    onSurfaceVariant = Color(0xFF9A9AA0),
+    outline = Color(0xFF4A4A4F),
+    outlineVariant = Color(0xFF2E2E32),
+)
+
+/**
+ * The scheme with every colour easing to its new value, so a change of seed fades rather than snaps.
+ *
+ * Material's scheme is one fixed object handed down to everything under the theme, and any new
+ * one makes all of it compose again, skipping nothing (the whole app under [OpenTuneTheme], the
+ * whole player under [PlayerTheme]). So the same object is handed down for as long as the
+ * colours stay the same ([rememberSteadyScheme]); a fresh copy on every pass had the whole player
+ * built again at each play, pause or buffering change, and the whole app at each new song.
+ * While the colours fade it is still a new scheme every frame, for [SCHEME_FADE_MS]; where
+ * frames are short of time ([schemeFades]) the colours change at once instead.
+ */
+@Composable
+internal fun ColorScheme.animated(fade: Boolean = schemeFades()): ColorScheme {
+    if (!fade) return rememberSteadyScheme(this)
+    val spec = tween<Color>(durationMillis = SCHEME_FADE_MS)
+    @Composable
+    fun Color.a() = animateColorAsState(this, spec, label = "scheme").value
+    return rememberSteadyScheme(copy(
+        primary = primary.a(),
+        onPrimary = onPrimary.a(),
+        primaryContainer = primaryContainer.a(),
+        onPrimaryContainer = onPrimaryContainer.a(),
+        secondary = secondary.a(),
+        onSecondary = onSecondary.a(),
+        secondaryContainer = secondaryContainer.a(),
+        onSecondaryContainer = onSecondaryContainer.a(),
+        tertiary = tertiary.a(),
+        tertiaryContainer = tertiaryContainer.a(),
+        onTertiaryContainer = onTertiaryContainer.a(),
+        background = background.a(),
+        onBackground = onBackground.a(),
+        surface = surface.a(),
+        onSurface = onSurface.a(),
+        surfaceVariant = surfaceVariant.a(),
+        onSurfaceVariant = onSurfaceVariant.a(),
+        surfaceContainerLowest = surfaceContainerLowest.a(),
+        surfaceContainerLow = surfaceContainerLow.a(),
+        surfaceContainer = surfaceContainer.a(),
+        surfaceContainerHigh = surfaceContainerHigh.a(),
+        surfaceContainerHighest = surfaceContainerHighest.a(),
+        outline = outline.a(),
+        outlineVariant = outlineVariant.a(),
+    ))
+}
+
+/** How long a scheme takes to fade to a new song's colours. */
+internal const val SCHEME_FADE_MS = 600
+
+/**
+ * Whether a theme's colours fade between songs, or change at once: at once with motion
+ * reduced, in Lite mode, on Battery saver, and on a phone whose frames ran late under glass,
+ * as each frame of the fade builds everything under the theme again.
+ */
+@Composable
+internal fun schemeFades(): Boolean {
+    val ui = com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsState().value
+    return !ui.reduceAnimation && !ui.liteMode &&
+        ui.performanceProfile != com.tanmaydatta.onecraft.data.settings.PerformanceProfile.BATTERY_SAVER &&
+        !com.tanmaydatta.onecraft.ui.components.GlassPerformance.lite
+}
+
+/**
+ * [scheme], or the one returned last time when every colour in it is the same: Material
+ * hands its scheme down as one fixed object compared by identity, so an equal copy would
+ * still rebuild everything under the theme. Plain memory, not state.
+ */
+@Composable
+internal fun rememberSteadyScheme(scheme: ColorScheme): ColorScheme {
+    val last = remember { arrayOfNulls<ColorScheme>(1) }
+    val kept = last[0]
+    if (kept != null && kept.sameColorsAs(scheme)) return kept
+    last[0] = scheme
+    return scheme
+}
+
+/** Whether every colour of the two schemes is the same. */
+internal fun ColorScheme.sameColorsAs(other: ColorScheme): Boolean = this === other || (
+    primary == other.primary && onPrimary == other.onPrimary && primaryContainer == other.primaryContainer &&
+        onPrimaryContainer == other.onPrimaryContainer && inversePrimary == other.inversePrimary &&
+        secondary == other.secondary && onSecondary == other.onSecondary && secondaryContainer == other.secondaryContainer &&
+        onSecondaryContainer == other.onSecondaryContainer && tertiary == other.tertiary && onTertiary == other.onTertiary &&
+        tertiaryContainer == other.tertiaryContainer && onTertiaryContainer == other.onTertiaryContainer &&
+        background == other.background && onBackground == other.onBackground && surface == other.surface &&
+        onSurface == other.onSurface && surfaceVariant == other.surfaceVariant && onSurfaceVariant == other.onSurfaceVariant &&
+        surfaceTint == other.surfaceTint && inverseSurface == other.inverseSurface && inverseOnSurface == other.inverseOnSurface &&
+        error == other.error && onError == other.onError && errorContainer == other.errorContainer &&
+        onErrorContainer == other.onErrorContainer && outline == other.outline && outlineVariant == other.outlineVariant &&
+        scrim == other.scrim && surfaceBright == other.surfaceBright && surfaceDim == other.surfaceDim &&
+        surfaceContainer == other.surfaceContainer && surfaceContainerHigh == other.surfaceContainerHigh &&
+        surfaceContainerHighest == other.surfaceContainerHighest && surfaceContainerLow == other.surfaceContainerLow &&
+        surfaceContainerLowest == other.surfaceContainerLowest &&
+        primaryFixed == other.primaryFixed && primaryFixedDim == other.primaryFixedDim && onPrimaryFixed == other.onPrimaryFixed &&
+        onPrimaryFixedVariant == other.onPrimaryFixedVariant && secondaryFixed == other.secondaryFixed &&
+        secondaryFixedDim == other.secondaryFixedDim && onSecondaryFixed == other.onSecondaryFixed &&
+        onSecondaryFixedVariant == other.onSecondaryFixedVariant && tertiaryFixed == other.tertiaryFixed &&
+        tertiaryFixedDim == other.tertiaryFixedDim && onTertiaryFixed == other.onTertiaryFixed &&
+        onTertiaryFixedVariant == other.onTertiaryFixedVariant
+    )
+
+private val baseType = Typography()
+
+/**
+ * Outfit, OpenTune's typeface: a geometric sans with round, open letters
+ * (SIL Open Font License; see third_party/outfit). One variable font file,
+ * instanced at the weights the app uses.
+ */
+@OptIn(ExperimentalTextApi::class)
+val Outfit = FontFamily(
+    listOf(300, 400, 500, 600, 700, 800).map { w ->
+        Font(R.font.outfit, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+    },
+)
+
+private fun TextStyle.outfit(weight: FontWeight? = null, spacing: Float? = null) =
+    copy(fontFamily = Outfit, fontWeight = weight ?: fontWeight, letterSpacing = spacing?.sp ?: letterSpacing)
+
+val AppTypography = Typography(
+    displayLarge = baseType.displayLarge.outfit(FontWeight.Bold, -1.2f),
+    displayMedium = baseType.displayMedium.outfit(FontWeight.Bold, -1f),
+    displaySmall = baseType.displaySmall.outfit(FontWeight.Bold, -0.6f),
+    headlineLarge = baseType.headlineLarge.outfit(FontWeight.Bold, -0.4f),
+    headlineMedium = baseType.headlineMedium.outfit(FontWeight.SemiBold, -0.3f),
+    headlineSmall = baseType.headlineSmall.outfit(FontWeight.SemiBold, -0.2f),
+    titleLarge = baseType.titleLarge.outfit(FontWeight.SemiBold, -0.1f),
+    titleMedium = baseType.titleMedium.outfit(FontWeight.Medium),
+    titleSmall = baseType.titleSmall.outfit(FontWeight.Medium),
+    bodyLarge = baseType.bodyLarge.outfit(),
+    bodyMedium = baseType.bodyMedium.outfit(),
+    bodySmall = baseType.bodySmall.outfit(),
+    labelLarge = baseType.labelLarge.outfit(FontWeight.Medium),
+    labelMedium = baseType.labelMedium.outfit(FontWeight.Medium),
+    labelSmall = baseType.labelSmall.outfit(FontWeight.Medium),
+)
+
+/** Large, heavy lyric lines, read at a glance from arm's length. */
+val LyricsTextStyle = TextStyle(
+    fontFamily = Outfit,
+    fontSize = 34.sp,
+    lineHeight = 41.sp,
+    fontWeight = FontWeight.ExtraBold,
+    letterSpacing = (-0.6).sp,
+)
+
+/** Figures of one width, for numbers that change while they're on screen (times, percentages), so they don't jiggle. */
+val TextStyle.tabular: TextStyle get() = copy(fontFeatureSettings = "tnum")
+
+@Composable
+fun rememberSeedSwatches(colors: List<Int>): List<Color> = remember(colors) { colors.map { Color(it) } }
+
+/** System sans avoids thin OEM/variable-font rendering; imported files fall back safely if removed. */
+@Composable
+internal fun rememberAppFont(settings: ThemeSettings): FontFamily {
+    val context = LocalContext.current
+    return remember(settings.font, settings.customFontId) {
+        when (settings.font) {
+            com.tanmaydatta.onecraft.data.settings.AppFont.SYSTEM -> FontFamily.SansSerif
+            com.tanmaydatta.onecraft.data.settings.AppFont.OUTFIT -> Outfit
+            com.tanmaydatta.onecraft.data.settings.AppFont.SERIF -> FontFamily.Serif
+            com.tanmaydatta.onecraft.data.settings.AppFont.MONO -> FontFamily.Monospace
+            com.tanmaydatta.onecraft.data.settings.AppFont.CUSTOM -> runCatching {
+                val file = requireNotNull(ImportedFonts.file(context, settings.customFontId))
+                FontFamily(requireNotNull(android.graphics.Typeface.Builder(file).build()))
+            }.getOrDefault(FontFamily.SansSerif)
+        }
     }
 }
 
 @Composable
-fun OneCraftTheme(
-    darkTheme: Boolean = false,
-    pureBlackAmoled: Boolean = true,
-    dynamicColor: Boolean = true,
-    useCoverArtAccent: Boolean = true,
-    customAccentColorArgb: Long = 0L,
-    activeArtworkUri: String? = null,
-    activeArtworkResId: Int? = null,
-    reduceDynamicBlur: Boolean = false,
-    reduceAnimation: Boolean = false,
-    disableBlendEffects: Boolean = false,
-    liquidGlass: Boolean = true,
-    glassMode: GlassModePref = if (liquidGlass) GlassModePref.FROSTED else GlassModePref.AMOLED_OFF,
-    springMotion: SpringMotionPref = SpringMotionPref.BALANCED,
-    adaptiveGlassLuminance: Boolean = true,
-    glassHapticsEnabled: Boolean = true,
-    showTotalDuration: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val context = LocalContext.current
-    val baseScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> OpenTuneDarkScheme
-        else -> OpenTuneLightScheme
+private fun rememberAppTypography(settings: ThemeSettings): Typography {
+    val family = rememberAppFont(settings)
+    return remember(family, settings.textWeight) {
+        fun TextStyle.readable() = copy(fontFamily = family,
+            fontWeight = FontWeight(maxOf(fontWeight?.weight ?: 400, settings.textWeight.minimum)))
+        AppTypography.run { copy(
+            displayLarge = displayLarge.readable(), displayMedium = displayMedium.readable(), displaySmall = displaySmall.readable(),
+            headlineLarge = headlineLarge.readable(), headlineMedium = headlineMedium.readable(), headlineSmall = headlineSmall.readable(),
+            titleLarge = titleLarge.readable(), titleMedium = titleMedium.readable(), titleSmall = titleSmall.readable(),
+            bodyLarge = bodyLarge.readable(), bodyMedium = bodyMedium.readable(), bodySmall = bodySmall.readable(),
+            labelLarge = labelLarge.readable(), labelMedium = labelMedium.readable(), labelSmall = labelSmall.readable(),
+        ) }
     }
+}
 
-    val amoledScheme = if (darkTheme && pureBlackAmoled) {
-        baseScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceDim = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0E0E12),
-            surfaceContainer = Color(0xFF15151B),
-            surfaceContainerHigh = Color(0xFF1E1E26),
-            surfaceContainerHighest = Color(0xFF282832),
-            outlineVariant = Color(0xFF23232C)
-        )
-    } else {
-        baseScheme
-    }
-
-    val artworkPalette = if (useCoverArtAccent && (!activeArtworkUri.isNullOrBlank() || (activeArtworkResId != null && activeArtworkResId != 0))) {
-        rememberArtworkPalette(
-            artworkUri = activeArtworkUri,
-            artworkResId = activeArtworkResId,
-            fallbackAccent = amoledScheme.primary
-        )
-    } else {
-        null
-    }
-
-    val finalScheme = when {
-        customAccentColorArgb != 0L -> {
-            amoledScheme.withOpenTuneAccentSeed(
-                seedColor = Color(customAccentColorArgb.toInt()),
-                darkTheme = darkTheme
-            )
-        }
-        artworkPalette != null -> {
-            amoledScheme.withOpenTuneAccentSeed(
-                seedColor = artworkPalette.vibrant,
-                darkTheme = darkTheme
-            )
-        }
-        else -> amoledScheme
-    }
-
-    val effectiveGlassMode = if (!liquidGlass) GlassModePref.AMOLED_OFF else glassMode
-    val glassConfig = OpenTuneGlassConfig(
-        mode = effectiveGlassMode,
-        springPreset = springMotion,
-        adaptiveLuminance = adaptiveGlassLuminance,
-        hapticsEnabled = glassHapticsEnabled,
-        reduceDynamicBlur = reduceDynamicBlur,
-        reduceAnimation = reduceAnimation
-    )
-
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val haptics = remember(view, glassHapticsEnabled, scope) {
-        OpenTuneHaptics(view = view, enabled = glassHapticsEnabled, scope = scope)
-    }
-
-    CompositionLocalProvider(
-        LocalReduceDynamicBlur provides reduceDynamicBlur,
-        LocalReduceAnimation provides reduceAnimation,
-        LocalDisableBlendEffects provides disableBlendEffects,
-        LocalLiquidGlass provides (effectiveGlassMode != GlassModePref.AMOLED_OFF),
-        LocalShowTotalDuration provides showTotalDuration,
-        LocalOpenTuneGlassConfig provides glassConfig,
-        LocalOneCraftHaptics provides haptics
-    ) {
-        MaterialTheme(
-            colorScheme = finalScheme,
-            typography = OneCraftTypography,
-            shapes = OpenTuneShapes,
-            content = content
-        )
-    }
+/**
+ * The wallpaper's colours, on Android 12 and later; null before. The check is here beside the
+ * calls because lint under Kotlin 2.4 doesn't follow a check made in the caller.
+ */
+@android.annotation.SuppressLint("NewApi")
+private fun wallpaperScheme(context: android.content.Context, dark: Boolean): androidx.compose.material3.ColorScheme? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 }

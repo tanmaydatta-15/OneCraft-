@@ -1,21 +1,14 @@
-/*
- * OneCraft — OpenTune ScreenFrost
- * Copyright (C) 2025-2026 Tanmay Datta
- * Adapted from OpenTune (justshivv/Opentune, GPL-3.0).
- */
 package com.tanmaydatta.onecraft.ui.components
 
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
-import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.View
-import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,8 +37,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
+/** How far the screen behind a popup has got to being frosted. */
 internal enum class Frost { PENDING, READY, FAILED }
 
+/**
+ * The app's screen as it was when a popup opened, blurred and veiled, drawn
+ * behind the popup in its own window. Some phones say they blur behind a
+ * window and then don't; this doesn't ask them. The screen is copied once
+ * with [PixelCopy] (safe with hardware bitmaps), shrunk, and blurred while
+ * drawn, so it costs one copy, not a blur every frame. [shown] (0..1) fades
+ * it in and out with the popup. Must be called inside a dialog.
+ *
+ * [over] is the view the popup was opened from. When that sits in a sheet
+ * or dialog of its own (a menu opened from a song in the Recents sheet),
+ * that window is copied too and laid over the app's, so the frost shows
+ * the sheet still there rather than the page under it.
+ *
+ * Returns [Frost.FAILED] where the copy couldn't be made: the caller then
+ * falls back to the window's own blur and dim ([FrostBehind]).
+ */
 @Composable
 internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = null): Frost {
     val context = LocalContext.current
@@ -54,6 +64,7 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
     val dialogWindow = (view.parent as? DialogWindowProvider)?.window
     var shot by remember { mutableStateOf<ImageBitmap?>(null) }
     var state by remember { mutableStateOf(if (activity == null || dialogWindow == null) Frost.FAILED else Frost.PENDING) }
+    // This draws its own veil, so the window's dim stays off from the first frame (no flash of grey).
     DisposableEffect(dialogWindow, state) {
         if (state != Frost.FAILED) {
             dialogWindow?.setDimAmount(0f)
@@ -65,11 +76,14 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
         val window = activity?.window ?: return@LaunchedEffect
         val decor = window.decorView
         if (decor.width <= 0 || decor.height <= 0) { state = Frost.FAILED; return@LaunchedEffect }
+        // Copied straight into a small bitmap (PixelCopy scales to fit), so a
+        // popup opening never holds a full-screen copy in memory as it animates.
         val w = (decor.width / SHRINK).coerceAtLeast(1)
         val h = (decor.height / SHRINK).coerceAtLeast(1)
         val small = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
             ?: run { state = Frost.FAILED; return@LaunchedEffect }
         if (!copyWindow(window, small)) { small.recycle(); state = Frost.FAILED; return@LaunchedEffect }
+        // The sheet or dialog the popup came from, over the page, where it sits on the screen.
         val sheet = over?.dialogWindow()?.takeIf { it !== window && it !== dialogWindow }
         val sheetDecor = sheet?.decorView
         if (sheet != null && sheetDecor != null && sheetDecor.width > 0 && sheetDecor.height > 0) {
@@ -85,17 +99,19 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
                     android.graphics.Canvas(small).drawBitmap(
                         layer,
                         null,
-                        RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
+                        android.graphics.RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
                         android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
                     )
                 }
                 layer.recycle()
             }
         }
+        // Blurred once, off the main thread: every frame after only draws it.
         withContext(Dispatchers.Default) { boxBlur(small, BLUR_RADIUS, BLUR_PASSES) }
         shot = small.asImageBitmap()
         state = Frost.READY
     }
+    // Where this window and the app's sit on the screen, so the copy lines up with what it copied.
     var offset by remember { mutableStateOf(IntOffset.Zero) }
     val image = shot
     Canvas(
@@ -123,13 +139,15 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
     return state
 }
 
-private suspend fun copyWindow(window: Window, into: Bitmap): Boolean = suspendCancellableCoroutine { cont ->
+/** Copies [window] into [into], scaled to fit; false where it couldn't be done. */
+private suspend fun copyWindow(window: android.view.Window, into: Bitmap): Boolean = suspendCancellableCoroutine { cont ->
     runCatching {
         PixelCopy.request(window, into, { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
     }.onFailure { if (cont.isActive) cont.resume(false) }
 }
 
-private fun View.dialogWindow(): Window? {
+/** The window of the sheet or dialog this view is in; null in the activity's own window. */
+private fun View.dialogWindow(): android.view.Window? {
     var p = parent
     while (p != null) {
         if (p is DialogWindowProvider) return p.window
@@ -144,6 +162,11 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/**
+ * Box-blurs [bitmap] in place, [passes] times over a box [radius] pixels
+ * either side, rows then columns. Three passes come out close to a gaussian.
+ * On a copy a tenth of the screen's size this takes a few milliseconds.
+ */
 internal fun boxBlur(bitmap: Bitmap, radius: Int, passes: Int) {
     val w = bitmap.width
     val h = bitmap.height
@@ -158,6 +181,7 @@ internal fun boxBlur(bitmap: Bitmap, radius: Int, passes: Int) {
     bitmap.setPixels(px, 0, w, 0, 0, w, h)
 }
 
+/** One row or column of [px], [n] long from [start] in steps of [step], box-blurred with edges held. */
 private fun blurLine(px: IntArray, start: Int, step: Int, n: Int, radius: Int, tmp: IntArray) {
     var a = 0; var r = 0; var g = 0; var b = 0
     fun at(i: Int) = px[start + i.coerceIn(0, n - 1) * step]
@@ -178,6 +202,7 @@ private fun blurLine(px: IntArray, start: Int, step: Int, n: Int, radius: Int, t
     for (i in 0 until n) px[start + i * step] = tmp[i]
 }
 
+/** The copy is this many times smaller a side than the screen. */
 private const val SHRINK = 8
 private const val BLUR_RADIUS = 4
 private const val BLUR_PASSES = 3
