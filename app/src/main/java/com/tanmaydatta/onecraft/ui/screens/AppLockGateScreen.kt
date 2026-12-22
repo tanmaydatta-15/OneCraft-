@@ -162,14 +162,20 @@ fun AppLockGateScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(top = 24.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                    contentDescription = "OneCraft crest",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                            contentDescription = "OneCraft crest",
+                            tint = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "OneCraft Locked",
                     style = MaterialTheme.typography.headlineSmall,

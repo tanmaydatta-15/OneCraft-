@@ -605,12 +605,14 @@ fun OneCraftApp(
                             }
                         }
 
-                        // Expandable + Quick-Action Studio Dock on Home, Docs & Explore screens
-                        if (currentTab == OneCraftTab.HOME || currentTab == OneCraftTab.DOCS || currentTab == OneCraftTab.EXPLORE) {
+                        // Expandable + Quick-Action Studio Dock on Home (hidden while MiniPlayer is visible), Docs & Explore
+                        val showStudioQuickDock = (currentTab == OneCraftTab.DOCS || currentTab == OneCraftTab.EXPLORE) ||
+                            (currentTab == OneCraftTab.HOME && !hasActiveTrack)
+                        if (showStudioQuickDock) {
                             val bottomClearance = when {
-                                !useNavigationRail && hasActiveTrack -> 158.dp
+                                !useNavigationRail && hasActiveTrack -> 166.dp
                                 !useNavigationRail -> 92.dp
-                                hasActiveTrack -> 90.dp
+                                hasActiveTrack -> 96.dp
                                 else -> 24.dp
                             }
                             ExpandableStudioQuickDock(

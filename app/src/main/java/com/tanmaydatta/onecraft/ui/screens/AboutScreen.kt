@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -134,6 +136,8 @@ fun AboutScreen(
 
     val context = LocalContext.current
     var activeModal by remember { mutableStateOf<AboutModalType?>(null) }
+    var showCrashLogDialog by remember { mutableStateOf(false) }
+    var crashLogText by remember { mutableStateOf<String?>(null) }
     val versionBadgeText = remember {
         "v${com.tanmaydatta.onecraft.BuildConfig.VERSION_NAME} (${com.tanmaydatta.onecraft.BuildConfig.VERSION_CODE})"
     }
@@ -197,14 +201,20 @@ fun AboutScreen(
                                 .padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                                contentDescription = "OneCraft Logo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(88.dp)
-                                    .clip(CircleShape)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(88.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                                        contentDescription = "OneCraft Logo",
+                                        tint = MaterialTheme.colorScheme.background,
+                                        modifier = Modifier.size(72.dp)
+                                    )
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(14.dp))
 
@@ -558,6 +568,15 @@ fun AboutScreen(
                                 title = "Open source licences",
                                 onClick = { activeModal = AboutModalType.LICENSES }
                             )
+                            AboutSupportRow(
+                                icon = Icons.Rounded.Memory,
+                                title = "Last Crash Log",
+                                onClick = {
+                                    crashLogText = com.tanmaydatta.onecraft.OneCraftApplication.readLastCrashLog(context)
+                                    showCrashLogDialog = true
+                                },
+                                testTag = "about_crash_log_row"
+                            )
                         }
                     }
                 }
@@ -598,6 +617,74 @@ fun AboutScreen(
             confirmButton = {
                 TextButton(onClick = { activeModal = null }) {
                     Text("Close")
+                }
+            }
+        )
+    }
+
+    if (showCrashLogDialog) {
+        val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { showCrashLogDialog = false },
+            title = {
+                Text(
+                    text = "Last Crash Log",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                val logContent = crashLogText
+                if (logContent.isNullOrBlank()) {
+                    Text(
+                        text = "No crash logs recorded yet. Any unexpected app crash will be captured here for diagnostics.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = logContent,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontSize = 11.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                if (!crashLogText.isNullOrBlank()) {
+                    TextButton(
+                        onClick = {
+                            com.tanmaydatta.onecraft.OneCraftApplication.clearLastCrashLog(context)
+                            crashLogText = null
+                        }
+                    ) {
+                        Text("Clear")
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!crashLogText.isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(crashLogText.orEmpty()))
+                            }
+                        ) {
+                            Text("Copy")
+                        }
+                    }
+                    TextButton(onClick = { showCrashLogDialog = false }) {
+                        Text("Close")
+                    }
                 }
             }
         )

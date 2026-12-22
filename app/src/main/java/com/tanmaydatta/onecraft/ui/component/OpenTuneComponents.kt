@@ -164,6 +164,7 @@ fun rememberVideoFrameImageRequest(
                 VideoFrameDecoder(result.source, options)
             }
             .videoFrameMillis(1000L)
+            .allowHardware(false)
             .crossfade(true)
             .build()
     }
@@ -277,12 +278,11 @@ fun OneCraftBrandBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Image(
+            Icon(
                 painter = painterResource(R.drawable.ic_onecraft_logo),
                 contentDescription = "OneCraft logo",
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
+                tint = cs.onPrimaryContainer,
+                modifier = Modifier.size(22.dp)
             )
             Text(
                 text = stringResource(R.string.app_name),
@@ -298,15 +298,13 @@ fun OneCraftBrandBadge(
 fun OneCraftBrandEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
-    @Suppress("UNUSED_PARAMETER") tint: Color = MaterialTheme.colorScheme.onBackground
+    tint: Color = MaterialTheme.colorScheme.onBackground
 ) {
-    Image(
+    Icon(
         painter = painterResource(id = R.drawable.ic_onecraft_logo),
         contentDescription = "OneCraft",
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
+        tint = tint,
+        modifier = modifier.size(size)
     )
 }
 

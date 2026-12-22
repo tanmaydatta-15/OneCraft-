@@ -178,11 +178,36 @@ class OneCraftRepository(
                     }
                     val dateAddedMs = cursor.getLong(dateCol) * 1000L
                     val dateModMs = if (modCol >= 0) cursor.getLong(modCol) * 1000L else dateAddedMs
+                    val rawAudioTitle = cursor.getString(titleCol).orEmpty()
+                    val rawAudioArtist = cursor.getString(artistCol).orEmpty()
+                    val rawAudioAlbum = cursor.getString(albumCol).orEmpty()
+                    val embeddedAudio = if (
+                        rawAudioArtist.isBlank() ||
+                        rawAudioArtist.equals("<unknown>", ignoreCase = true) ||
+                        com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.looksLikeRawFilenameOrId(rawAudioTitle)
+                    ) {
+                        readEmbeddedTagsSafe(contentUri)
+                    } else null
+                    val finalAudioTitle = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.cleanMediaTitle(
+                        raw = embeddedAudio?.first?.takeIf { it.isNotBlank() } ?: rawAudioTitle,
+                        fallback = displayName.substringBeforeLast('.').ifBlank { "Audio Track $mediaId" }
+                    )
+                    val finalAudioArtist = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(
+                        embeddedAudio?.second?.takeIf { it.isNotBlank() }
+                            ?: rawAudioArtist.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                            ?: ""
+                    ).ifBlank { "Unknown Artist" }
+                    val finalAudioAlbum = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(
+                        embeddedAudio?.third?.takeIf { it.isNotBlank() }
+                            ?: rawAudioAlbum.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                            ?: ""
+                    ).ifBlank { "Device Audio" }
+
                     discovered += TrackRecordEntity(
                         trackId = "local_audio_$mediaId",
-                        title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) } ?: "Audio Track $mediaId",
-                        artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) } ?: "Local Audio",
-                        album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) } ?: "Device Audio",
+                        title = finalAudioTitle,
+                        artist = finalAudioArtist,
+                        album = finalAudioAlbum,
                         durationMs = duration,
                         uriString = contentUri.toString(),
                         artworkResId = R.drawable.bg_cover_aurora,
@@ -253,12 +278,29 @@ class OneCraftRepository(
                         relPath.contains("Download", ignoreCase = true) -> "DOWNLOADED"
                         else -> "LOCAL"
                     }
+                    val rawVideoTitle = cursor.getString(titleCol).orEmpty()
+                    val rawVideoArtist = if (artistCol >= 0) cursor.getString(artistCol).orEmpty() else ""
+                    val embeddedVideo = if (
+                        com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.looksLikeRawFilenameOrId(rawVideoTitle) ||
+                        rawVideoArtist.isBlank() ||
+                        rawVideoArtist.equals("<unknown>", ignoreCase = true)
+                    ) {
+                        readEmbeddedTagsSafe(contentUri)
+                    } else null
+                    val finalVideoTitle = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.cleanMediaTitle(
+                        raw = embeddedVideo?.first?.takeIf { it.isNotBlank() } ?: rawVideoTitle,
+                        fallback = displayName.substringBeforeLast('.').ifBlank { "Video Clip $mediaId" }
+                    )
+                    val finalVideoArtist = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(
+                        embeddedVideo?.second?.takeIf { it.isNotBlank() }
+                            ?: rawVideoArtist.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                            ?: ""
+                    ).ifBlank { "Local Video" }
+
                     discovered += TrackRecordEntity(
                         trackId = "local_video_$mediaId",
-                        title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) } ?: "Video Clip $mediaId",
-                        artist = (if (artistCol >= 0) cursor.getString(artistCol) else null)
-                            ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
-                            ?: "Local Video",
+                        title = finalVideoTitle,
+                        artist = finalVideoArtist,
                         album = "Video Library",
                         durationMs = duration.coerceAtLeast(MIN_MEDIA_DURATION_MS),
                         uriString = contentUri.toString(),
@@ -599,9 +641,9 @@ class OneCraftRepository(
         }
         return MediaTrack(
             id = trackId,
-            title = title,
-            artist = cleanArtist,
-            album = cleanAlbum,
+            title = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.cleanMediaTitle(title, title),
+            artist = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(cleanArtist),
+            album = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(cleanAlbum),
             durationMs = durationMs,
             uriString = uriString,
             artworkResId = safeArtRes,
@@ -628,6 +670,27 @@ class OneCraftRepository(
             embeddedLyrics = embeddedLyrics,
             folderPath = folderPath
         )
+    }
+
+    private fun readEmbeddedTagsSafe(uri: android.net.Uri): Triple<String?, String?, String?>? {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+            val artist = (
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?: retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                    ?: retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_AUTHOR)
+                )?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+            val album = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+            Triple(title, artist, album)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     companion object {

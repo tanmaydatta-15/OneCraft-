@@ -209,6 +209,7 @@ class AudioEffectsController {
     private var presetReverb: PresetReverb? = null
     private var currentState: EqualizerState = EqualizerState()
 
+    @Synchronized
     fun attachToSession(audioSessionId: Int) {
         if (audioSessionId <= 0 || audioSessionId == attachedSessionId) {
             if (audioSessionId > 0) applyState(currentState)
@@ -237,6 +238,7 @@ class AudioEffectsController {
         applyState(currentState)
     }
 
+    @Synchronized
     fun applyState(state: EqualizerState) {
         currentState = state
         val masterOn = state.enabled
@@ -303,6 +305,7 @@ class AudioEffectsController {
         }
     }
 
+    @Synchronized
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }

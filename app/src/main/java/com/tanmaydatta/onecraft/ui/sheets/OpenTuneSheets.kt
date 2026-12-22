@@ -686,14 +686,20 @@ fun WhatsNewSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                    contentDescription = "OneCraft crest",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.onBackground,
+                    modifier = Modifier.size(54.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                            contentDescription = "OneCraft crest",
+                            tint = cs.background,
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
+                }
                 Column {
                     Text(
                         text = "What's New in OneCraft",

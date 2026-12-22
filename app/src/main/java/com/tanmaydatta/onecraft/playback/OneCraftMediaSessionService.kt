@@ -84,22 +84,34 @@ class OneCraftMediaSessionService : MediaSessionService() {
             .build()
         exoPlayer = player
 
-        if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
-            audioEffectsController.attachToSession(player.audioSessionId)
+        val initialSessionId = runCatching { player.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET)
+        if (initialSessionId != C.AUDIO_SESSION_ID_UNSET && initialSessionId > 0) {
+            serviceScope.launch(Dispatchers.IO) {
+                try {
+                    audioEffectsController.attachToSession(initialSessionId)
+                } catch (_: Throwable) {
+                }
+            }
         }
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
-                    audioEffectsController.attachToSession(audioSessionId)
+                    serviceScope.launch(Dispatchers.IO) {
+                        try {
+                            audioEffectsController.attachToSession(audioSessionId)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             }
         })
 
-        serviceScope.launch {
-            runCatching {
+        serviceScope.launch(Dispatchers.IO) {
+            try {
                 val saved = PreferencesManager(applicationContext).settings.first()
                 audioEffectsController.applyState(saved.toEqualizerState())
                 applyBitPerfectUsbMixer(saved.bitPerfectUsbDac)
+            } catch (_: Throwable) {
             }
         }
 
@@ -135,20 +147,35 @@ class OneCraftMediaSessionService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle
             ): ListenableFuture<SessionResult> {
-                val enabled = args.getBoolean(EXTRA_ENABLED, false)
-                when (customCommand.customAction) {
-                    CMD_SET_SKIP_SILENCE -> exoPlayer?.skipSilenceEnabled = enabled
-                    CMD_SET_NOISY_PAUSE -> exoPlayer?.setHandleAudioBecomingNoisy(enabled)
-                    CMD_SET_BIT_PERFECT_USB -> applyBitPerfectUsbMixer(enabled)
-                    CMD_APPLY_AUDIO_EFFECTS -> {
-                        val eqState = EqualizerState.fromBundle(args)
-                        exoPlayer?.audioSessionId?.let { sid ->
-                            if (sid != C.AUDIO_SESSION_ID_UNSET && sid > 0) {
-                                audioEffectsController.attachToSession(sid)
+                try {
+                    val enabled = args.getBoolean(EXTRA_ENABLED, false)
+                    when (customCommand.customAction) {
+                        CMD_SET_SKIP_SILENCE -> exoPlayer?.skipSilenceEnabled = enabled
+                        CMD_SET_NOISY_PAUSE -> exoPlayer?.setHandleAudioBecomingNoisy(enabled)
+                        CMD_SET_BIT_PERFECT_USB -> {
+                            serviceScope.launch(Dispatchers.IO) {
+                                try {
+                                    applyBitPerfectUsbMixer(enabled)
+                                } catch (_: Throwable) {
+                                }
                             }
                         }
-                        audioEffectsController.applyState(eqState)
+                        CMD_APPLY_AUDIO_EFFECTS -> {
+                            val eqState = EqualizerState.fromBundle(args)
+                            val sid = runCatching { exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET }
+                                .getOrDefault(C.AUDIO_SESSION_ID_UNSET)
+                            serviceScope.launch(Dispatchers.IO) {
+                                try {
+                                    if (sid != C.AUDIO_SESSION_ID_UNSET && sid > 0) {
+                                        audioEffectsController.attachToSession(sid)
+                                    }
+                                    audioEffectsController.applyState(eqState)
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
                     }
+                } catch (_: Throwable) {
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
@@ -162,36 +189,40 @@ class OneCraftMediaSessionService : MediaSessionService() {
 
     private fun applyBitPerfectUsbMixer(enabled: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val platformAttrs = PlatformAudioAttributes.Builder()
-            .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
-            .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-        val usbDevices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
-            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        }
-        usbDevices.forEach { device ->
-            runCatching {
-                if (enabled) {
-                    val supported = am.getSupportedMixerAttributes(device)
-                    val bitPerfect = supported.firstOrNull {
-                        it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
-                    }
-                    if (bitPerfect != null) {
-                        am.setPreferredMixerAttributes(platformAttrs, device, bitPerfect)
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val platformAttrs = PlatformAudioAttributes.Builder()
+                .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val usbDevices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+            usbDevices.forEach { device ->
+                try {
+                    if (enabled) {
+                        val supported = am.getSupportedMixerAttributes(device)
+                        val bitPerfect = supported.firstOrNull {
+                            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+                        }
+                        if (bitPerfect != null) {
+                            am.setPreferredMixerAttributes(platformAttrs, device, bitPerfect)
+                        } else {
+                            val pcmFloat = supported.firstOrNull {
+                                it.format.encoding == AudioFormat.ENCODING_PCM_FLOAT ||
+                                    it.format.encoding == AudioFormat.ENCODING_PCM_24BIT_PACKED
+                            }
+                            if (pcmFloat != null) {
+                                am.setPreferredMixerAttributes(platformAttrs, device, pcmFloat)
+                            }
+                        }
                     } else {
-                        val pcmFloat = supported.firstOrNull {
-                            it.format.encoding == AudioFormat.ENCODING_PCM_FLOAT ||
-                                it.format.encoding == AudioFormat.ENCODING_PCM_24BIT_PACKED
-                        }
-                        if (pcmFloat != null) {
-                            am.setPreferredMixerAttributes(platformAttrs, device, pcmFloat)
-                        }
+                        am.clearPreferredMixerAttributes(platformAttrs, device)
                     }
-                } else {
-                    am.clearPreferredMixerAttributes(platformAttrs, device)
+                } catch (_: Throwable) {
                 }
             }
+        } catch (_: Throwable) {
         }
     }
 

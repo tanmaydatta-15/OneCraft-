@@ -41,6 +41,21 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
         @Volatile
         lateinit var appContext: android.content.Context
             private set
+
+        private const val CRASH_LOG_FILE = "last_crash.txt"
+
+        fun readLastCrashLog(context: android.content.Context): String? = runCatching {
+            val file = java.io.File(context.filesDir, CRASH_LOG_FILE)
+            if (!file.exists()) return null
+            file.readText(Charsets.UTF_8).trim().ifEmpty { null }
+        }.getOrNull()
+
+        fun clearLastCrashLog(context: android.content.Context) {
+            runCatching {
+                val file = java.io.File(context.filesDir, CRASH_LOG_FILE)
+                if (file.exists()) file.delete()
+            }
+        }
     }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,6 +63,7 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
+        installCrashLogger()
         FfmpegKitEngine.attachContext(applicationContext)
 
         appScope.launch {
@@ -68,6 +84,30 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
 
             _isFfmpegReady.value = ffmpegOk
             _isEngineReady.value = ytdlOk
+        }
+    }
+
+    private fun installCrashLogger() {
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val timestamp = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss.SSS Z",
+                    java.util.Locale.US
+                ).format(java.util.Date())
+                val trace = android.util.Log.getStackTraceString(throwable)
+                val report = buildString {
+                    appendLine("Timestamp: $timestamp")
+                    appendLine("Thread: ${thread.name} (id=${thread.id})")
+                    appendLine("App: OneCraft ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+                    appendLine("Exception: ${throwable.javaClass.name}: ${throwable.message}")
+                    appendLine()
+                    appendLine(trace)
+                }
+                java.io.File(filesDir, CRASH_LOG_FILE).writeText(report, Charsets.UTF_8)
+            }
+            previousHandler?.uncaughtException(thread, throwable)
         }
     }
 

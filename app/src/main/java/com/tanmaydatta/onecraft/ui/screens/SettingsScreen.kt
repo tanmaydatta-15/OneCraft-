@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -228,12 +229,12 @@ private enum class SettingsSubPage(val title: String) {
     APPEARANCE("Appearance"),
     LIQUID_GLASS_MOTION("Liquid Glass & Motion"),
     PERFORMANCE("Performance"),
-    STUDIO("Video & Photo Studio"),
     LOCAL_MUSIC("Local Music"),
     STORAGE("Storage"),
     PRIVACY("Privacy & Security"),
     BACKUP("Backup and Restore"),
-    DIAGNOSTICS("Diagnostics & Updates")
+    DIAGNOSTICS("Diagnostics & Updates"),
+    TABS("Tabs and tab groups")
 }
 
 private data class SettingsSearchEntry(
@@ -310,8 +311,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Equalizer", "Dynamic tone matrix, 7-band EQ & balance", Icons.Rounded.GraphicEq, SettingsSubPage.PLAYBACK, "equalizer eq bass surround tone"),
             SettingsSearchEntry("Download over Wi-Fi only", "Block metered cellular downloads", Icons.Rounded.Wifi, SettingsSubPage.DOWNLOADS, "wifi blocking cellular network download"),
             SettingsSearchEntry("Update yt-dlp & Pro Engine", "Stable / Nightly channel, auto-update, incognito & archive", Icons.Rounded.Download, SettingsSubPage.DOWNLOADS, "yt-dlp seal nightly stable format mp4 mkv mp3 flac opus cookies archive incognito"),
-            SettingsSearchEntry("Video Compressor", "AV1, HEVC, resolution, bitrate & hardware encoder", Icons.Rounded.Videocam, SettingsSubPage.STUDIO, "video compress av1 hevc bitrate"),
-            SettingsSearchEntry("Photo Studio", "AVIF, JXL, WebP, EXIF stripping & quality", Icons.Rounded.Image, SettingsSubPage.STUDIO, "photo image avif jxl webp exif"),
+            SettingsSearchEntry("Tabs and tab groups", "Move to inactive after 21 days & auto-group tabs", Icons.Rounded.ViewCarousel, SettingsSubPage.TABS, "tabs tab groups inactive 21 days browser"),
             SettingsSearchEntry("Filter non-music audio", "Hide short voice notes, scripts & <100 KB clips", Icons.Rounded.FilterAlt, SettingsSubPage.LOCAL_MUSIC, "local music filter voice recordings scan scripts js ts"),
             SettingsSearchEntry("Folder include / exclude filter", "Hide specific folders from your library", Icons.Rounded.FolderOff, SettingsSubPage.LOCAL_MUSIC, "folder exclude include filter hide path"),
             SettingsSearchEntry("App Lock (Biometric & PIN)", "Protect your offline library & studio with fingerprint or PIN", Icons.Rounded.Security, SettingsSubPage.PRIVACY, "privacy security app lock pin biometric fingerprint"),
@@ -360,23 +360,35 @@ fun SettingsScreen(
                             OneCraftSubScreenHeader(
                                 title = "Settings",
                                 onBack = onBack,
-                                backTestTag = "settings_back_btn"
+                                backTestTag = "settings_back_btn",
+                                trailing = {
+                                    IconButton(
+                                        onClick = { viewModel.openAbout(true) },
+                                        modifier = Modifier.testTag("settings_help_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                            contentDescription = "Help and about",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             )
                         }
 
-                        // Exact Page 3 Search Settings Rounded Bar
+                        // Chrome Android Material You pill Search settings bar
                         item(key = "main_search_bar") {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -385,7 +397,7 @@ fun SettingsScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Box(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart
@@ -411,9 +423,7 @@ fun SettingsScreen(
                                         )
                                     }
                                     if (searchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { searchQuery = "" }
-                                        ) {
+                                        IconButton(onClick = { searchQuery = "" }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = "Clear search",
@@ -424,7 +434,7 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
                         if (trimmed.isNotBlank()) {
@@ -451,21 +461,15 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            // Chrome Material You Basics Card (Search engine, Address bar Top/Bottom, Default apps, E-Ink PDF)
+                            // BASICS section (Chrome Android Material You)
                             item(key = "main_group_chrome_basics") {
                                 var showSearchEngineDialog by remember { mutableStateOf(false) }
                                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                                Text(
-                                    text = "Basics • Browser & Reader",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                                )
+                                SettingsSectionHeader("Basics")
                                 SettingsCardGroup {
                                     SettingsClickRow(
                                         index = 0,
-                                        total = 5,
+                                        total = 6,
                                         icon = Icons.Rounded.Public,
                                         title = "Search engine",
                                         subtitle = settings.browserSearchEngine,
@@ -474,40 +478,33 @@ fun SettingsScreen(
                                     )
                                     SettingsSwitchRow(
                                         index = 1,
-                                        total = 5,
+                                        total = 6,
                                         icon = Icons.Rounded.Tune,
-                                        title = "Bottom address bar",
-                                        subtitle = if (settings.browserAddressBarBottom) "Omnibox docked at bottom" else "Omnibox at top (default)",
+                                        title = "Address bar",
+                                        subtitle = if (settings.browserAddressBarBottom) "Bottom" else "Top",
                                         checked = settings.browserAddressBarBottom,
                                         onCheckedChange = viewModel::setBrowserAddressBarBottom,
                                         testTag = "settings_address_bar_toggle"
                                     )
-                                    SettingsSwitchRow(
+                                    SettingsClickRow(
                                         index = 2,
-                                        total = 5,
-                                        icon = Icons.Rounded.FileDownload,
-                                        title = "Ask where to save files",
-                                        subtitle = "Prompt folder before saving browser downloads",
-                                        checked = settings.askWhereToSaveDownloads,
-                                        onCheckedChange = viewModel::setAskWhereToSaveDownloads,
-                                        testTag = "settings_ask_save_toggle"
-                                    )
-                                    SettingsSwitchRow(
-                                        index = 3,
-                                        total = 5,
-                                        icon = Icons.Rounded.Contrast,
-                                        title = "PDF E-Ink high-contrast mode",
-                                        subtitle = "Crisp grayscale monochrome rendering for PDF Studio",
-                                        checked = settings.pdfEInkMode,
-                                        onCheckedChange = viewModel::setPdfEInkMode,
-                                        testTag = "settings_pdf_eink_toggle"
+                                        total = 6,
+                                        icon = Icons.Rounded.Security,
+                                        title = "Privacy and security",
+                                        subtitle = if (settings.appLockEnabled) {
+                                            "App Lock enabled (${if (settings.appLockUseBiometric) "Biometric + PIN" else "PIN"})"
+                                        } else {
+                                            "Biometric & PIN App Lock • 100% offline"
+                                        },
+                                        onClick = { activePage = SettingsSubPage.PRIVACY },
+                                        testTag = "settings_cat_privacy"
                                     )
                                     SettingsClickRow(
-                                        index = 4,
-                                        total = 5,
+                                        index = 3,
+                                        total = 6,
                                         icon = Icons.Rounded.Verified,
-                                        title = "Default apps (Browser, PDF, Office, Media)",
-                                        subtitle = "Open Android Default Apps settings for OneCraft",
+                                        title = "Default apps",
+                                        subtitle = "Browser, PDF, Office, Media",
                                         onClick = {
                                             runCatching {
                                                 val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
@@ -518,11 +515,31 @@ fun SettingsScreen(
                                         },
                                         testTag = "settings_default_apps_row"
                                     )
+                                    SettingsSwitchRow(
+                                        index = 4,
+                                        total = 6,
+                                        icon = Icons.Rounded.FileDownload,
+                                        title = "Ask where to save files",
+                                        subtitle = "Prompt folder before saving browser downloads",
+                                        checked = settings.askWhereToSaveDownloads,
+                                        onCheckedChange = viewModel::setAskWhereToSaveDownloads,
+                                        testTag = "settings_ask_save_toggle"
+                                    )
+                                    SettingsSwitchRow(
+                                        index = 5,
+                                        total = 6,
+                                        icon = Icons.Rounded.Contrast,
+                                        title = "PDF E-Ink high-contrast mode",
+                                        subtitle = "Crisp monochrome rendering for PDF Studio",
+                                        checked = settings.pdfEInkMode,
+                                        onCheckedChange = viewModel::setPdfEInkMode,
+                                        testTag = "settings_pdf_eink_toggle"
+                                    )
                                 }
                                 if (showSearchEngineDialog) {
                                     AlertDialog(
                                         onDismissRequest = { showSearchEngineDialog = false },
-                                        title = { Text("Browser Search Engine") },
+                                        title = { Text("Search engine") },
                                         text = {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 listOf("Google", "DuckDuckGo", "Bing", "Brave").forEach { engine ->
@@ -557,30 +574,31 @@ fun SettingsScreen(
                                 }
                             }
 
-                            item(key = "main_spacer_0") { Spacer(modifier = Modifier.height(14.dp)) }
-
-                            // Primary Grouped Categories Card
-                            item(key = "main_group_core") {
-                                Text(
-                                    text = "Downloads, Playback & Appearance",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                                )
+                            // ADVANCED section (Chrome Android Material You)
+                            item(key = "main_group_advanced") {
+                                SettingsSectionHeader("Advanced")
                                 SettingsCardGroup {
                                     SettingsClickRow(
                                         index = 0,
-                                        total = 4,
+                                        total = 11,
+                                        icon = Icons.Rounded.ViewCarousel,
+                                        title = "Tabs and tab groups",
+                                        subtitle = "Move to inactive section after 21 days",
+                                        onClick = { activePage = SettingsSubPage.TABS },
+                                        testTag = "settings_cat_tabs"
+                                    )
+                                    SettingsClickRow(
+                                        index = 1,
+                                        total = 11,
                                         icon = Icons.Rounded.Download,
                                         title = "Downloads",
-                                        subtitle = "yt-dlp formats, Wi-Fi guard & metadata",
+                                        subtitle = "Download location, ask where to save & yt-dlp updater",
                                         onClick = { activePage = SettingsSubPage.DOWNLOADS },
                                         testTag = "settings_cat_seal"
                                     )
                                     SettingsClickRow(
-                                        index = 1,
-                                        total = 4,
+                                        index = 2,
+                                        total = 11,
                                         icon = Icons.Rounded.PlayCircleOutline,
                                         title = "Playback",
                                         subtitle = "Output precision, crossfade, equalizer & queue",
@@ -588,43 +606,26 @@ fun SettingsScreen(
                                         testTag = "settings_cat_playback"
                                     )
                                     SettingsClickRow(
-                                        index = 2,
-                                        total = 4,
+                                        index = 3,
+                                        total = 11,
                                         icon = Icons.Rounded.Palette,
                                         title = "Appearance",
-                                        subtitle = "${settings.themeMode.label} theme, blur, Liquid Glass & lyrics",
+                                        subtitle = "${settings.themeMode.label} theme, dynamic color & lyrics",
                                         onClick = { activePage = SettingsSubPage.APPEARANCE },
                                         testTag = "settings_cat_appearance"
                                     )
                                     SettingsClickRow(
-                                        index = 3,
-                                        total = 4,
+                                        index = 4,
+                                        total = 11,
                                         icon = Icons.Rounded.Speed,
                                         title = "Performance",
                                         subtitle = if (settings.highPerformanceMode) "High performance mode active" else "Balanced power & animations",
                                         onClick = { activePage = SettingsSubPage.PERFORMANCE },
                                         testTag = "settings_cat_performance"
                                     )
-                                }
-                            }
-
-                            item(key = "main_spacer_1") { Spacer(modifier = Modifier.height(14.dp)) }
-
-                            // Local Media, Studio & Storage Card
-                            item(key = "main_group_media") {
-                                SettingsCardGroup {
                                     SettingsClickRow(
-                                        index = 0,
-                                        total = 3,
-                                        icon = Icons.Rounded.Videocam,
-                                        title = "Video & Photo Studio",
-                                        subtitle = "${settings.defaultVideoCodec.label} • ${settings.defaultPhotoFormat.label} defaults",
-                                        onClick = { activePage = SettingsSubPage.STUDIO },
-                                        testTag = "settings_cat_video"
-                                    )
-                                    SettingsClickRow(
-                                        index = 1,
-                                        total = 3,
+                                        index = 5,
+                                        total = 11,
                                         icon = Icons.Rounded.Folder,
                                         title = "Local Music",
                                         subtitle = "$trackCount tracks • MediaStore scan & filter",
@@ -632,38 +633,35 @@ fun SettingsScreen(
                                         testTag = "settings_cat_local"
                                     )
                                     SettingsClickRow(
-                                        index = 2,
-                                        total = 3,
+                                        index = 6,
+                                        total = 11,
                                         icon = Icons.Rounded.Storage,
                                         title = "Storage",
                                         subtitle = "Cache ${settings.cacheLimit.label} • $conversionCount conversions",
                                         onClick = { activePage = SettingsSubPage.STORAGE },
                                         testTag = "settings_cat_storage"
                                     )
-                                }
-                            }
-
-                            item(key = "main_spacer_2") { Spacer(modifier = Modifier.height(14.dp)) }
-
-                            // Privacy, Backup, Diagnostics & Auto-Update Card
-                            item(key = "main_group_system") {
-                                SettingsCardGroup {
                                     SettingsClickRow(
-                                        index = 0,
-                                        total = 3,
-                                        icon = Icons.Rounded.Security,
-                                        title = "Privacy & Security",
-                                        subtitle = if (settings.appLockEnabled) {
-                                            "App Lock enabled (${if (settings.appLockUseBiometric) "Biometric + PIN" else "PIN"})"
-                                        } else {
-                                            "Biometric & PIN App Lock • 100% offline"
-                                        },
-                                        onClick = { activePage = SettingsSubPage.PRIVACY },
-                                        testTag = "settings_cat_privacy"
+                                        index = 7,
+                                        total = 11,
+                                        icon = Icons.Rounded.Public,
+                                        title = "Site settings",
+                                        subtitle = "Browser cookies, media sniffer & storage",
+                                        onClick = { activePage = SettingsSubPage.DOWNLOADS },
+                                        testTag = "settings_cat_site_settings"
                                     )
                                     SettingsClickRow(
-                                        index = 1,
-                                        total = 3,
+                                        index = 8,
+                                        total = 11,
+                                        icon = Icons.Rounded.TextFields,
+                                        title = "Languages",
+                                        subtitle = "System default (UTF-8)",
+                                        onClick = { viewModel.showStatus("OneCraft uses your Android system language with full UTF-8 support") },
+                                        testTag = "settings_cat_languages"
+                                    )
+                                    SettingsClickRow(
+                                        index = 9,
+                                        total = 11,
                                         icon = Icons.Rounded.Backup,
                                         title = "Backup and Restore",
                                         subtitle = "$playlistCount playlists • Local JSON export & import",
@@ -671,8 +669,24 @@ fun SettingsScreen(
                                         testTag = "settings_cat_backup"
                                     )
                                     SettingsClickRow(
-                                        index = 2,
-                                        total = 3,
+                                        index = 10,
+                                        total = 11,
+                                        icon = Icons.Rounded.Info,
+                                        title = "About OneCraft",
+                                        subtitle = "Diagnostics, Auto-Update & Last Crash Log",
+                                        onClick = { viewModel.openAbout(true) },
+                                        testTag = "settings_cat_about"
+                                    )
+                                }
+                            }
+
+                            item(key = "main_spacer_diag") { Spacer(modifier = Modifier.height(10.dp)) }
+
+                            item(key = "main_group_diag_quick") {
+                                SettingsCardGroup {
+                                    SettingsClickRow(
+                                        index = 0,
+                                        total = 1,
                                         icon = Icons.Rounded.DeveloperBoard,
                                         title = "Diagnostics & Auto-Update",
                                         subtitle = "Hardware codecs, GitHub updates & licences",
@@ -682,11 +696,10 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Exact Page 3 Footer Attribution
                             item(key = "main_footer") {
-                                Spacer(modifier = Modifier.height(26.dp))
+                                Spacer(modifier = Modifier.height(22.dp))
                                 Text(
-                                    text = "OneCraft v${com.tanmaydatta.onecraft.BuildConfig.VERSION_NAME} • Tanmay Datta • Licences",
+                                    text = "OneCraft v${com.tanmaydatta.onecraft.BuildConfig.VERSION_NAME} • Tanmay Datta",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -1463,152 +1476,50 @@ fun SettingsScreen(
                     }
                 }
 
-                // VIDEO & PHOTO STUDIO (Single clean Video Compressor + Photo Compressor)
-                SettingsSubPage.STUDIO -> {
+                // TABS AND TAB GROUPS (Chrome Android Material You)
+                SettingsSubPage.TABS -> {
+                    var autoGroupTabs by rememberSaveable { mutableStateOf(true) }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 40.dp)
                     ) {
                         item {
                             OneCraftSubScreenHeader(
-                                title = "Video & Photo Studio",
+                                title = "Tabs and tab groups",
                                 onBack = { activePage = SettingsSubPage.MAIN },
-                                backTestTag = "studio_settings_back_btn"
+                                backTestTag = "tabs_settings_back_btn",
+                                trailing = {
+                                    IconButton(onClick = { viewModel.openAbout(true) }) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                            contentDescription = "Help",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             )
                         }
-                        item { SettingsSectionHeader("Video Compressor") }
+                        item { Spacer(modifier = Modifier.height(8.dp)) }
                         item {
                             SettingsCardGroup {
                                 SettingsClickRow(
                                     index = 0,
-                                    total = 6,
-                                    icon = Icons.Rounded.VideoSettings,
-                                    title = "Default video resolution",
-                                    subtitle = settings.defaultVideoPreset.label,
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_PRESET },
-                                    testTag = "setting_video_preset"
+                                    total = 2,
+                                    icon = Icons.Rounded.History,
+                                    title = "Move to inactive section",
+                                    subtitle = "After 21 days inactive",
+                                    onClick = { viewModel.showStatus("Inactive tabs move to the inactive section after 21 days") },
+                                    testTag = "setting_tabs_inactive"
                                 )
-                                SettingsClickRow(
+                                SettingsSwitchRow(
                                     index = 1,
-                                    total = 6,
-                                    icon = Icons.Rounded.Videocam,
-                                    title = "Default video codec",
-                                    subtitle = settings.defaultVideoCodec.label,
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_CODEC },
-                                    testTag = "setting_video_codec"
-                                )
-                                SettingsClickRow(
-                                    index = 2,
-                                    total = 6,
-                                    icon = Icons.Rounded.VideoFile,
-                                    title = "Default output container",
-                                    subtitle = settings.defaultVideoContainer.label,
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_CONTAINER },
-                                    testTag = "setting_video_container"
-                                )
-                                SettingsClickRow(
-                                    index = 3,
-                                    total = 6,
-                                    icon = Icons.Rounded.Speed,
-                                    title = "Default target bitrate",
-                                    subtitle = "${settings.defaultVideoBitrateMbps} Mbps",
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_BITRATE },
-                                    testTag = "setting_video_bitrate"
-                                )
-                                SettingsSwitchRow(
-                                    index = 4,
-                                    total = 6,
-                                    icon = Icons.Rounded.VolumeOff,
-                                    title = "Strip audio track by default",
-                                    subtitle = "Mute output via Media3 Transformer",
-                                    checked = settings.stripVideoAudioByDefault,
-                                    onCheckedChange = viewModel::setStripVideoAudioByDefault,
-                                    testTag = "setting_video_strip_audio"
-                                )
-                                SettingsSwitchRow(
-                                    index = 5,
-                                    total = 6,
-                                    icon = Icons.Rounded.Save,
-                                    title = "Keep original video",
-                                    subtitle = "Preserve source alongside Movies/OneCraft export",
-                                    checked = settings.keepOriginalVideo,
-                                    onCheckedChange = viewModel::setKeepOriginalVideo,
-                                    testTag = "setting_video_keep_orig"
-                                )
-                            }
-                        }
-                        item { SettingsSectionHeader("Photo Studio") }
-                        item {
-                            SettingsCardGroup {
-                                SettingsClickRow(
-                                    index = 0,
-                                    total = 6,
-                                    icon = Icons.Rounded.Image,
-                                    title = "Default photo output format",
-                                    subtitle = settings.defaultPhotoFormat.label,
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_FORMAT },
-                                    testTag = "setting_photo_format"
-                                )
-                                SettingsClickRow(
-                                    index = 1,
-                                    total = 6,
-                                    icon = Icons.Rounded.HighQuality,
-                                    title = "Default compression quality",
-                                    subtitle = "${settings.defaultPhotoQuality}%",
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_QUALITY },
-                                    testTag = "setting_photo_quality"
-                                )
-                                SettingsClickRow(
-                                    index = 2,
-                                    total = 6,
-                                    icon = Icons.Rounded.PhotoSizeSelectLarge,
-                                    title = "Default resolution scale",
-                                    subtitle = "${settings.defaultPhotoScalePercent}%",
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_SCALE },
-                                    testTag = "setting_photo_scale"
-                                )
-                                SettingsSwitchRow(
-                                    index = 3,
-                                    total = 6,
-                                    icon = Icons.Rounded.Security,
-                                    title = "Strip GPS & camera EXIF",
-                                    subtitle = "Remove location and device tags from exports",
-                                    checked = settings.stripPhotoExif,
-                                    onCheckedChange = viewModel::setStripPhotoExif,
-                                    testTag = "setting_photo_strip_exif"
-                                )
-                                SettingsClickRow(
-                                    index = 4,
-                                    total = 6,
-                                    icon = Icons.Rounded.DriveFileRenameOutline,
-                                    title = "Batch filename prefix",
-                                    subtitle = settings.photoOutputPrefix.label,
-                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_PREFIX },
-                                    testTag = "setting_photo_prefix"
-                                )
-                                SettingsSwitchRow(
-                                    index = 5,
-                                    total = 6,
-                                    icon = Icons.Rounded.Save,
-                                    title = "Keep original photos",
-                                    subtitle = "Save compressed copies into Pictures/OneCraft",
-                                    checked = settings.keepOriginalPhoto,
-                                    onCheckedChange = viewModel::setKeepOriginalPhoto,
-                                    testTag = "setting_photo_keep_orig"
-                                )
-                            }
-                        }
-                        item { SettingsSectionHeader("Quick-Action Studio Dock") }
-                        item {
-                            SettingsCardGroup {
-                                SettingsClickRow(
-                                    index = 0,
-                                    total = 1,
-                                    icon = Icons.Rounded.Tune,
-                                    title = "Customize Studio Quick Dock",
-                                    subtitle = "${settings.pinnedStudioTools.size} pinned tools on Home & Explore + button",
-                                    onClick = { viewModel.openDockCustomizer(true) },
-                                    testTag = "setting_customize_studio_dock"
+                                    total = 2,
+                                    icon = Icons.Rounded.ViewCarousel,
+                                    title = "Auto-group related tabs",
+                                    subtitle = "Automatically organize tabs by website domain",
+                                    checked = autoGroupTabs,
+                                    onCheckedChange = { autoGroupTabs = it },
+                                    testTag = "setting_tabs_auto_group"
                                 )
                             }
                         }
@@ -2434,14 +2345,13 @@ private fun AccentColorSwatchesRow(
 @Composable
 internal fun SettingsSectionHeader(title: String) {
     Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp,
-            letterSpacing = 0.9.sp,
-            fontWeight = FontWeight.SemiBold
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
         ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 7.dp)
+        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
     )
 }
 
@@ -2465,7 +2375,7 @@ internal fun SettingsCardGroup(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -2476,11 +2386,11 @@ internal fun SettingsCardGroup(
 }
 
 @Composable
-internal fun SettingsRowDivider(insetStart: Boolean = true) {
+internal fun SettingsRowDivider(insetStart: Boolean = false) {
     HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.oneCraftDividerColor(),
-        modifier = Modifier.padding(start = if (insetStart) 52.dp else 16.dp, end = 16.dp)
+        thickness = 2.dp,
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
@@ -2522,7 +2432,7 @@ internal fun ThemeModeCardRow(
 internal fun SettingsSwitchRow(
     index: Int,
     total: Int,
-    icon: ImageVector,
+    @Suppress("UNUSED_PARAMETER") icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -2534,22 +2444,15 @@ internal fun SettingsSwitchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onCheckedChange(!checked) }
-                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .padding(horizontal = 20.dp, vertical = 15.dp)
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
-            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2565,7 +2468,7 @@ internal fun SettingsSwitchRow(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             OneCraftSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange
@@ -2674,11 +2577,11 @@ internal fun SettingsBadgeSwitchRow(
 internal fun SettingsClickRow(
     index: Int,
     total: Int,
-    icon: ImageVector,
+    @Suppress("UNUSED_PARAMETER") icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    showChevron: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") showChevron: Boolean = false,
     isDestructive: Boolean = false,
     testTag: String
 ) {
@@ -2687,22 +2590,15 @@ internal fun SettingsClickRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
-            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Normal,
                     color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2717,15 +2613,6 @@ internal fun SettingsClickRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            if (showChevron) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
         if (index < total - 1) {

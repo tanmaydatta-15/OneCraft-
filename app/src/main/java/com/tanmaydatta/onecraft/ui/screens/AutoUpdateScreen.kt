@@ -401,10 +401,10 @@ fun AutoUpdateScreen(
                             }
 
                             Text(
-                                text = release.releaseNotes,
+                                text = formatReleaseNotesMarkdown(release.releaseNotes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 5
+                                maxLines = 8
                             )
 
                             if (isDownloadingUpdate) {
@@ -619,4 +619,26 @@ fun AutoUpdateScreen(
             }
         )
     }
+}
+
+private fun formatReleaseNotesMarkdown(raw: String): String {
+    if (raw.isBlank()) return "Performance improvements and bug fixes."
+    return raw
+        .replace(Regex("""\[([^\]]+)]\(([^)]+)\)"""), "$1") // [text](url) -> text
+        .replace(Regex("""\*\*([^*]+)\*\*"""), "$1")        // **bold** -> bold
+        .replace(Regex("""\*([^*]+)\*"""), "$1")            // *italic* -> italic
+        .replace("`", "")                                    // `code` -> code
+        .lines()
+        .map { line ->
+            val trimmed = line.trim()
+                .replace(Regex("""^#{1,6}\s+"""), "")
+            when {
+                trimmed.startsWith("- ") -> "• ${trimmed.removePrefix("- ")}"
+                trimmed.startsWith("* ") -> "• ${trimmed.removePrefix("* ")}"
+                else -> trimmed
+            }
+        }
+        .filter { it.isNotBlank() }
+        .joinToString("\n")
+        .ifBlank { "Performance improvements and bug fixes." }
 }

@@ -96,10 +96,12 @@ fun OpenTuneMiniPlayer(
             .fillMaxWidth()
             .widthIn(max = 500.dp)
             .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.96f))
             .oneCraftGlassSurface(
                 shape = RoundedCornerShape(22.dp),
                 elevated = true,
-                backdropTint = accentColor.copy(alpha = 0.24f),
+                backdropTint = accentColor.copy(alpha = 0.16f),
                 shadowElevation = 12.dp
             )
             .pointerInput(track.id) {

@@ -73,7 +73,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Checkbox
@@ -199,18 +205,24 @@ internal object BrowserUrlHelper {
 private const val MEDIA_SNIFFER_JS = """
 (function() {
   try {
+    var pageUrl = window.location.href || '';
+    var isVideoPage = /(youtube\.com\/(watch\?v=|shorts\/))|(youtu\.be\/)|(vimeo\.com\/\d+)|(dailymotion\.com\/video\/)|(instagram\.com\/(reel|p)\/)|(tiktok\.com\/.+\/video\/)/i.test(pageUrl);
     var vids = document.querySelectorAll('video, source');
     var bestSrc = '';
     for (var i = 0; i < vids.length; i++) {
       var s = vids[i].currentSrc || vids[i].src || '';
-      if (s && s.indexOf('http') === 0) { bestSrc = s; break; }
+      if (s && s.indexOf('http') === 0 && /\.(mp4|m3u8|mpd|webm|m4a|mp3)(\?|$)/i.test(s)) {
+        bestSrc = s;
+        break;
+      }
     }
-    var title = document.title || '';
-    var ogImg = '';
-    var meta = document.querySelector('meta[property="og:image"]');
-    if (meta) ogImg = meta.getAttribute('content') || '';
-    if (window.OneCraftSniffer) {
-      window.OneCraftSniffer.onMediaDetected(bestSrc || window.location.href, title, ogImg);
+    var target = bestSrc || (isVideoPage ? pageUrl : '');
+    if (target && window.OneCraftSniffer) {
+      var title = document.title || '';
+      var ogImg = '';
+      var meta = document.querySelector('meta[property="og:image"]');
+      if (meta) ogImg = meta.getAttribute('content') || '';
+      window.OneCraftSniffer.onMediaDetected(target, title, ogImg);
     }
   } catch (e) {}
 })();
@@ -551,27 +563,16 @@ fun BrowserDownloaderScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("browser_back_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close browser",
-                        tint = if (activeTab.isIncognito) Color.White else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                IconButton(
                     onClick = { navigateTo(NEW_TAB_URL) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("browser_home_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Home,
                         contentDescription = "New tab page",
                         tint = if (activeTab.isIncognito) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
@@ -683,10 +684,13 @@ fun BrowserDownloaderScreen(
                         )
                     }
 
+                    val browserContext = androidx.compose.ui.platform.LocalContext.current
                     DropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
-                        modifier = Modifier.width(268.dp)
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.width(284.dp)
                     ) {
                         // Top 5-icon Chrome strip: ← → ☆ ↓ ↻
                         Row(
@@ -724,7 +728,7 @@ fun BrowserDownloaderScreen(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    imageVector = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                                     contentDescription = "Bookmark",
                                     tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
@@ -758,14 +762,39 @@ fun BrowserDownloaderScreen(
                             onClick = { showOverflowMenu = false; openNewTab(incognito = true) }
                         )
                         DropdownMenuItem(
+                            text = { Text("Add tab to new group") },
+                            leadingIcon = { Icon(Icons.Rounded.Tab, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                if (activeTabIndex in tabs.indices) {
+                                    tabs[activeTabIndex] = tabs[activeTabIndex].copy(groupName = "Group ${tabs.size}")
+                                }
+                                statusNotice = "Tab added to new group"
+                            }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
                             text = { Text("History") },
                             leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
                             onClick = { showOverflowMenu = false; onOpenHistory() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Bookmarks (${bookmarks.size})") },
-                            leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
-                            onClick = { showOverflowMenu = false; showBookmarksSheet = true }
+                            text = { Text("Delete browsing data") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                runCatching {
+                                    CookieManager.getInstance().removeAllCookies(null)
+                                    webViewRef?.clearCache(true)
+                                    webViewRef?.clearHistory()
+                                }
+                                statusNotice = "Cleared cookies, cache & browser history"
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Site controls") },
+                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                            onClick = { showOverflowMenu = false; showPageInfoSheet = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Downloads") },
@@ -773,9 +802,73 @@ fun BrowserDownloaderScreen(
                             onClick = { showOverflowMenu = false; onOpenDownloads() }
                         )
                         DropdownMenuItem(
+                            text = { Text("Bookmarks") },
+                            leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
+                            onClick = { showOverflowMenu = false; showBookmarksSheet = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Recent tabs") },
+                            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                            onClick = { showOverflowMenu = false; showTabSwitcher = true }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Zoom") },
+                            leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null) },
+                            trailingIcon = { Text("$zoomPercent%", style = MaterialTheme.typography.labelMedium) },
+                            onClick = {
+                                zoomPercent = when (zoomPercent) {
+                                    100 -> 120
+                                    120 -> 140
+                                    140 -> 85
+                                    else -> 100
+                                }
+                                webViewRef?.settings?.textZoom = zoomPercent
+                                statusNotice = "Page zoom: $zoomPercent%"
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share...") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                if (!isNewTabPage) {
+                                    runCatching {
+                                        val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_SUBJECT, pageTitle)
+                                            putExtra(android.content.Intent.EXTRA_TEXT, currentUrl)
+                                        }
+                                        browserContext.startActivity(android.content.Intent.createChooser(share, "Share link"))
+                                    }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Find in page") },
                             leadingIcon = { Icon(Icons.Rounded.FindInPage, contentDescription = null) },
                             onClick = { showOverflowMenu = false; showFindInPage = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Translate...") },
+                            leadingIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                if (!isNewTabPage) {
+                                    val encoded = URLEncoder.encode(currentUrl, "UTF-8")
+                                    navigateTo("https://translate.google.com/translate?sl=auto&tl=en&u=$encoded")
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (readingMode) "Exit reading mode" else "Reading mode") },
+                            leadingIcon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
+                            onClick = {
+                                readingMode = !readingMode
+                                showOverflowMenu = false
+                                if (readingMode) webViewRef?.evaluateJavascript(READING_MODE_JS, null)
+                                else webViewRef?.reload()
+                            }
                         )
                         DropdownMenuItem(
                             text = { Text("Desktop site") },
@@ -797,30 +890,6 @@ fun BrowserDownloaderScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (readingMode) "Exit reading mode" else "Reading mode") },
-                            leadingIcon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
-                            onClick = {
-                                readingMode = !readingMode
-                                showOverflowMenu = false
-                                if (readingMode) webViewRef?.evaluateJavascript(READING_MODE_JS, null)
-                                else webViewRef?.reload()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Zoom ($zoomPercent%)") },
-                            leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null) },
-                            onClick = {
-                                zoomPercent = when (zoomPercent) {
-                                    100 -> 120
-                                    120 -> 140
-                                    140 -> 85
-                                    else -> 100
-                                }
-                                webViewRef?.settings?.textZoom = zoomPercent
-                                statusNotice = "Page zoom: $zoomPercent%"
-                            }
-                        )
-                        DropdownMenuItem(
                             text = { Text(if (bottomOmnibox) "Move address bar to Top" else "Move address bar to Bottom") },
                             leadingIcon = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
                             onClick = {
@@ -828,28 +897,21 @@ fun BrowserDownloaderScreen(
                                 showOverflowMenu = false
                             }
                         )
+                        HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("Download guide (?)") },
+                            text = { Text("Download guide") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
                             onClick = { showOverflowMenu = false; showWalkthrough = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete browsing data") },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                runCatching {
-                                    CookieManager.getInstance().removeAllCookies(null)
-                                    webViewRef?.clearCache(true)
-                                    webViewRef?.clearHistory()
-                                }
-                                statusNotice = "Cleared cookies, cache & browser history"
-                            }
                         )
                         DropdownMenuItem(
                             text = { Text("Settings") },
                             leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                             onClick = { showOverflowMenu = false; onOpenSettings() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Help and feedback") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
+                            onClick = { showOverflowMenu = false; showWalkthrough = true }
                         )
                     }
                 }
@@ -1122,11 +1184,11 @@ fun BrowserDownloaderScreen(
                                 object {
                                     @JavascriptInterface
                                     fun onMediaDetected(url: String, title: String, thumb: String) {
-                                        if (url.isNotBlank()) {
+                                        if (url.isNotBlank() && BrowserUrlHelper.isDetectableMediaUrl(url)) {
                                             post {
                                                 detectedMedia = DetectedBrowserMedia(
                                                     url = url,
-                                                    title = title.ifBlank { pageTitle },
+                                                    title = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title.ifBlank { pageTitle }),
                                                     thumbnailUrl = thumb.takeIf { it.startsWith("http") },
                                                     badge = "Video Detected"
                                                 )
@@ -1144,8 +1206,8 @@ fun BrowserDownloaderScreen(
 
                                 override fun onReceivedTitle(view: WebView?, title: String?) {
                                     if (!title.isNullOrBlank()) {
-                                        pageTitle = title
-                                        updateActiveTab(currentUrl, title)
+                                        pageTitle = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title)
+                                        updateActiveTab(currentUrl, pageTitle)
                                     }
                                 }
                             }
@@ -1161,6 +1223,8 @@ fun BrowserDownloaderScreen(
                                                 title = pageTitle,
                                                 badge = "Page Video Detected"
                                             )
+                                        } else {
+                                            detectedMedia = null
                                         }
                                     }
                                     canGoBack = view?.canGoBack() == true
@@ -1186,7 +1250,11 @@ fun BrowserDownloaderScreen(
                                     request: WebResourceRequest?
                                 ): WebResourceResponse? {
                                     val reqUrl = request?.url?.toString().orEmpty()
-                                    if (reqUrl.contains(".mp4", true) || reqUrl.contains(".m3u8", true) || reqUrl.contains(".mpd", true)) {
+                                    val isRealStream = reqUrl.contains(".mp4", true) ||
+                                        reqUrl.contains(".m3u8", true) ||
+                                        reqUrl.contains(".mpd", true) ||
+                                        reqUrl.contains(".webm", true)
+                                    if (isRealStream && !reqUrl.contains("googlevideo.com/initplayback", true)) {
                                         view?.post {
                                             val bestTarget = if (BrowserUrlHelper.isDetectableMediaUrl(currentUrl)) currentUrl else reqUrl
                                             detectedMedia = DetectedBrowserMedia(
@@ -1211,12 +1279,12 @@ fun BrowserDownloaderScreen(
             }
         }
 
-        // Bottom-Right Floating Coral-Red (#F24E42) Download Button
+        // Bottom-Right Floating Coral-Red (#F24E42) Download Button lifted above YouTube bottom nav
         val hasStream = detectedMedia != null || BrowserUrlHelper.isDetectableMediaUrl(currentUrl)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = if (bottomOmnibox) 76.dp else 22.dp)
+                .padding(end = 16.dp, bottom = if (bottomOmnibox) 144.dp else 76.dp)
         ) {
             FloatingActionButton(
                 onClick = {

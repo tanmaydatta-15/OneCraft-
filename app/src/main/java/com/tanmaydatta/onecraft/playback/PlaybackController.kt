@@ -529,43 +529,58 @@ class PlaybackController(
             }
         }
 
-        // 3. Fallback to bundled cover drawable or OneCraft brand logo
+        // 3. Fallback to bundled cover drawable or OneCraft vector brand logo
         if (bitmap == null && track.artworkResId != null) {
-            bitmap = runCatching {
-                BitmapFactory.decodeResource(context.resources, track.artworkResId)
-            }.getOrNull()
+            bitmap = decodeDrawableToBitmap(track.artworkResId, 320)
         }
         if (bitmap == null) {
-            bitmap = runCatching {
-                BitmapFactory.decodeResource(context.resources, R.drawable.ic_onecraft_logo)
-            }.getOrNull()
+            bitmap = decodeDrawableToBitmap(R.drawable.ic_onecraft_logo, 320)
         }
 
         val raw = bitmap ?: return null
-        val maxDim = max(raw.width, raw.height).coerceAtLeast(1)
-        val scaled = if (maxDim > 320) {
-            val ratio = 320f / maxDim.toFloat()
-            Bitmap.createScaledBitmap(
-                raw,
-                (raw.width * ratio).toInt().coerceAtLeast(1),
-                (raw.height * ratio).toInt().coerceAtLeast(1),
-                true
-            )
-        } else {
-            raw
-        }
-
-        return runCatching {
-            ByteArrayOutputStream().use { out ->
+        return try {
+            val maxDim = max(raw.width, raw.height).coerceAtLeast(1)
+            val scaled = if (maxDim > 320) {
+                val ratio = 320f / maxDim.toFloat()
+                Bitmap.createScaledBitmap(
+                    raw,
+                    (raw.width * ratio).toInt().coerceAtLeast(1),
+                    (raw.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                raw
+            }
+            val bytes = ByteArrayOutputStream().use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
                 out.toByteArray()
             }
-        }.getOrNull()?.also { bytes ->
             if (bytes.isNotEmpty()) {
                 artworkByteCache[track.id] = bytes
             }
-            if (scaled !== raw) scaled.recycle()
+            if (scaled !== raw && !scaled.isRecycled) {
+                scaled.recycle()
+            }
+            bytes
+        } catch (_: Throwable) {
+            null
         }
+    }
+
+    private fun decodeDrawableToBitmap(resId: Int, targetSizePx: Int): Bitmap? = try {
+        BitmapFactory.decodeResource(context.resources, resId) ?: run {
+            val drawable = androidx.core.content.ContextCompat.getDrawable(context, resId)
+                ?: return null
+            val bmp = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(android.graphics.Color.BLACK)
+            val pad = (targetSizePx * 0.14f).toInt()
+            drawable.setBounds(pad, pad, targetSizePx - pad, targetSizePx - pad)
+            drawable.draw(canvas)
+            bmp
+        }
+    } catch (_: Throwable) {
+        null
     }
 
     fun togglePlayPause() {
