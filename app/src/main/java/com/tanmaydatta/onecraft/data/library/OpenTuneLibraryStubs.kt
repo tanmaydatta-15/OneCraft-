@@ -93,6 +93,18 @@ object LibraryStore {
 
     val smartPlaylists: StateFlow<List<SmartPlaylist>> get() = SmartPlaylists.all
 
+    internal var onSetLiked: ((String, Boolean) -> Unit)? = null
+    internal var onCreatePlaylist: ((String, String?) -> Unit)? = null
+    internal var onDeletePlaylist: ((String) -> Unit)? = null
+    internal var onAddToPlaylist: ((String, List<Song>) -> Unit)? = null
+    internal var onRemoveFromPlaylist: ((String, Collection<String>) -> Unit)? = null
+
+    internal fun syncFromOneCraft(likedSongs: List<Song>, localPlaylists: List<LocalPlaylist>) {
+        _liked.value = likedSongs
+        _likedIds.value = likedSongs.mapTo(HashSet()) { it.videoId }
+        _playlists.value = localPlaylists
+    }
+
     fun smartPlaylist(id: String): SmartPlaylist? = SmartPlaylists.get(id)
 
     fun createSmartPlaylist(name: String, rules: SmartRules): String =
@@ -113,6 +125,7 @@ object LibraryStore {
 
     fun deletePlaylist(id: String) {
         _playlists.value = _playlists.value.filterNot { it.id == id }
+        onDeletePlaylist?.invoke(id)
     }
 
     fun setPlaylistPrivacy(id: String, privacy: PlaylistPrivacy) {
@@ -127,15 +140,17 @@ object LibraryStore {
 
     fun setLiked(videoId: String, liked: Boolean) {
         _likedIds.value = if (liked) _likedIds.value + videoId else _likedIds.value - videoId
+        onSetLiked?.invoke(videoId, liked)
     }
 
     fun setLiked(song: Song, liked: Boolean) {
-        setLiked(song.videoId, liked)
+        _likedIds.value = if (liked) _likedIds.value + song.videoId else _likedIds.value - song.videoId
         _liked.value = if (liked) {
             (_liked.value.filterNot { it.videoId == song.videoId }) + song
         } else {
             _liked.value.filterNot { it.videoId == song.videoId }
         }
+        onSetLiked?.invoke(song.videoId, liked)
     }
 
     fun toggleLike(song: Song): Boolean {
@@ -200,6 +215,7 @@ object LibraryStore {
                 p.copy(songs = p.songs + songs.filter { it.videoId !in existing })
             } else p
         }
+        onAddToPlaylist?.invoke(playlistId, songs)
     }
 
     fun removeSongsFromPlaylist(playlistId: String, videoIds: Collection<String>) {
@@ -207,11 +223,13 @@ object LibraryStore {
         _playlists.value = _playlists.value.map { p ->
             if (p.id == playlistId) p.copy(songs = p.songs.filterNot { it.videoId in remove }) else p
         }
+        onRemoveFromPlaylist?.invoke(playlistId, videoIds)
     }
 
     fun createPlaylist(name: String, songs: List<Song> = emptyList()): LocalPlaylist {
         val created = LocalPlaylist(id = "local_${System.currentTimeMillis()}", name = name, songs = songs)
         _playlists.value = _playlists.value + created
+        onCreatePlaylist?.invoke(name, songs.firstOrNull()?.videoId)
         return created
     }
 
@@ -223,6 +241,7 @@ object LibraryStore {
             privacy = privacy ?: PlaylistPrivacy.PRIVATE,
         )
         _playlists.value = _playlists.value + created
+        onCreatePlaylist?.invoke(name, firstSong.videoId)
         return created
     }
 
@@ -233,11 +252,13 @@ object LibraryStore {
             privacy = privacy ?: PlaylistPrivacy.PRIVATE,
         )
         _playlists.value = _playlists.value + created
+        onCreatePlaylist?.invoke(name, null)
         return created.id
     }
 
     fun deletePlaylist(id: String, @Suppress("UNUSED_PARAMETER") alsoOnAccount: Boolean = false) {
         _playlists.value = _playlists.value.filterNot { it.id == id }
+        onDeletePlaylist?.invoke(id)
     }
 
     fun saveToAccount(

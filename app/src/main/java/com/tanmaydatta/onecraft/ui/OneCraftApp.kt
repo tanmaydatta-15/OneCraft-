@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.local.OneCraftSettings
 import com.tanmaydatta.onecraft.data.model.JobStatus
+import com.tanmaydatta.onecraft.data.model.LibraryQuickCategory
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
 import com.tanmaydatta.onecraft.ui.bridge.AppSettings
@@ -103,8 +105,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.tanmaydatta.onecraft.ui.player.OpenTuneEqualizerScreen
 import com.tanmaydatta.onecraft.ui.player.OpenTuneMiniPlayer
-import com.tanmaydatta.onecraft.ui.player.OpenTuneNowPlayingPlayer
+import com.tanmaydatta.onecraft.ui.player.PlayerScreen
 import com.tanmaydatta.onecraft.ui.player.OpenTuneVideoPlayerView
+import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge
+import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.resolveTrack
+import com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.toOpenTuneSong
+import com.tanmaydatta.onecraft.ui.explore.ExploreScreen
+import com.tanmaydatta.onecraft.ui.home.HomeScreen
+import com.tanmaydatta.onecraft.ui.library.LibraryNav
+import com.tanmaydatta.onecraft.ui.library.LibraryScreen
+import com.tanmaydatta.onecraft.ui.search.SearchScreen
+import com.tanmaydatta.onecraft.ui.settings.SettingsScreen
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
@@ -115,13 +126,8 @@ import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
 import com.tanmaydatta.onecraft.ui.screens.DocsScreen
 import com.tanmaydatta.onecraft.ui.screens.DownloadsScreen
-import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
 import com.tanmaydatta.onecraft.ui.screens.HistoryScreen
-import com.tanmaydatta.onecraft.ui.screens.HomeScreen
-import com.tanmaydatta.onecraft.ui.screens.LibraryScreen
-import com.tanmaydatta.onecraft.ui.screens.SearchScreen
-import com.tanmaydatta.onecraft.ui.screens.SettingsScreen
 import com.tanmaydatta.onecraft.ui.screens.TagEditorScreen
 import com.tanmaydatta.onecraft.ui.sheets.AddToPlaylistDialog
 import com.tanmaydatta.onecraft.ui.sheets.AudioExtractorSheet
@@ -195,6 +201,7 @@ fun OneCraftApp(
         downloads.count { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
     }
 
+    OpenTuneBackendBridge.Bind(viewModel)
     var currentTab by rememberSaveable { mutableStateOf(OneCraftTab.HOME) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -444,37 +451,25 @@ fun OneCraftApp(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.TopCenter
                                 ) {
+                                val tabBottomPad = if (hasActiveTrack) 160.dp else 104.dp
+                                val tabContentPadding = PaddingValues(bottom = tabBottomPad)
+                                val songActions = remember(tracks, currentTrackId, isPlaying) {
+                                    OpenTuneBackendBridge.songActions(viewModel, tracks)
+                                }
                                 when (tab) {
-                                    OneCraftTab.HOME -> HomeScreen(
-                                        tracks = tracks,
-                                        currentTrackId = currentTrackId,
-                                        activeDownloadsCount = activeDownloadsCount,
-                                        hasAvailableUpdate = uiState.availableRelease != null,
-                                        onOpenDownloadsQueue = { viewModel.openTopSheet(OneCraftTopSheetType.DOWNLOADS_QUEUE) },
-                                        onOpenAutoUpdate = { viewModel.openAutoUpdate(true) },
-                                        onOpenSettings = { viewModel.openSettings(true) },
-                                        onLogoClick = { viewModel.openAbout(true) },
-                                        onOpenDownloader = { viewModel.openDownloadSheet() },
-                                        onRescanMedia = viewModel::rescanMediaStore,
-                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                        onPlayTrack = viewModel::playTrack,
-                                        onPlayNext = viewModel::playNextInQueue,
-                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                        onToggleLike = viewModel::toggleLike,
-                                        onConvertOrExtract = { track ->
-                                            if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
-                                            } else {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                            }
-                                        },
-                                        onShareTrack = viewModel::shareTrack,
-                                        onDeleteTrack = viewModel::deleteTrack,
-                                        onShowSongInfo = viewModel::openSongInfo,
-                                        smartMetadataMap = smartMetadataMap,
-                                        onFetchEmbedPoster = viewModel::openPosterDialog,
-                                        modifier = contentModifier
-                                    )
+                                    OneCraftTab.HOME -> Box(contentModifier) {
+                                        HomeScreen(
+                                            contentPadding = tabContentPadding,
+                                            actions = songActions,
+                                            onItemClick = { item ->
+                                                val match = item.videoId?.let { id -> tracks.firstOrNull { it.id == id } }
+                                                if (match != null) viewModel.playTrack(match, tracks)
+                                                else item.browseId?.let { currentTab = OneCraftTab.LIBRARY }
+                                            },
+                                            onOpenSettings = { viewModel.openSettings(true) },
+                                            covered = uiState.isPlayerExpanded,
+                                        )
+                                    }
 
                                     OneCraftTab.DOCS -> DocsScreen(
                                         activeDocuments = activeDocuments,
@@ -501,104 +496,63 @@ fun OneCraftApp(
                                         modifier = contentModifier
                                     )
 
-                                    OneCraftTab.EXPLORE -> ExploreScreen(
-                                        tracks = tracks,
-                                        conversionJobs = conversionJobs,
-                                        downloads = downloads,
-                                        onOpenCraftStudio = { tool -> viewModel.openCraftStudio(tool) },
-                                        onOpenPhotoConverter = viewModel::openPhotoConverter,
-                                        onOpenVideoCompressor = { viewModel.openVideoConverter() },
-                                        onOpenAudioExtractor = { viewModel.openAudioExtractor() },
-                                        onOpenDownloader = { viewModel.openDownloadSheet() },
-                                        onOpenBrowserDownloader = { viewModel.openBrowserDownloader() },
-                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                        onOpenStorageAnalytics = { viewModel.openStorageAnalytics(true) },
-                                        onOpenEqualizer = { viewModel.openEqualizer(true) },
-                                        onOpenSettings = { viewModel.openSettings(true) },
-                                        onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
-                                        onPlayTrack = viewModel::playTrack,
-                                        onRetryDownload = viewModel::retryDownload,
-                                        onDismissDownload = viewModel::dismissDownload,
-                                        onRetryFailedConversions = viewModel::retryFailedConversions,
-                                        onClearFinishedConversions = viewModel::clearFinishedConversions,
-                                        onLogoClick = { viewModel.openAbout(true) },
-                                        modifier = contentModifier
-                                    )
+                                    OneCraftTab.EXPLORE -> Box(contentModifier) {
+                                        ExploreScreen(
+                                            contentPadding = tabContentPadding,
+                                            onMoodClick = { mood ->
+                                                viewModel.selectMood(mood.title)
+                                                val moodTracks = tracks.filter { it.moodTag.equals(mood.title, ignoreCase = true) }
+                                                moodTracks.firstOrNull()?.let { viewModel.playTrack(it, moodTracks) }
+                                            },
+                                            onItemClick = { item ->
+                                                val match = item.videoId?.let { id -> tracks.firstOrNull { it.id == id } }
+                                                if (match != null) viewModel.playTrack(match, tracks)
+                                                else currentTab = OneCraftTab.LIBRARY
+                                            },
+                                            onOpenSettings = { viewModel.openSettings(true) },
+                                        )
+                                    }
 
-                                    OneCraftTab.LIBRARY -> LibraryScreen(
-                                        tracks = tracks,
-                                        playlists = playlists,
-                                        artistArtworks = artistArtworks,
-                                        currentTrackId = currentTrackId,
-                                        selectedChip = uiState.selectedLibraryChip,
-                                        sortOption = uiState.librarySortOption,
-                                        sortAscending = uiState.librarySortAscending,
-                                        selectedQuickCategory = uiState.selectedQuickCategory,
-                                        selectedPlaylistId = uiState.selectedPlaylistId,
-                                        onSelectChip = viewModel::selectLibraryChip,
-                                        onCycleSortOption = viewModel::cycleSortOption,
-                                        onToggleSortDirection = viewModel::toggleSortDirection,
-                                        onOpenQuickCategory = viewModel::openQuickCategory,
-                                        onOpenPlaylist = viewModel::openPlaylist,
-                                        onCreatePlaylistClick = viewModel::openCreatePlaylistEditor,
-                                        onEditPlaylist = viewModel::openEditPlaylistEditor,
-                                        onDeletePlaylist = viewModel::deletePlaylist,
-                                        onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                                        onRescanMedia = viewModel::rescanMediaStore,
-                                        onOpenFolders = { viewModel.openFolders(true) },
-                                        onOpenSettings = { viewModel.openSettings(true) },
-                                        onLogoClick = { viewModel.openAbout(true) },
-                                        onPlayTrack = viewModel::playTrack,
-                                        onPlayNext = viewModel::playNextInQueue,
-                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                        onToggleLike = viewModel::toggleLike,
-                                        onConvertOrExtract = { track ->
-                                            if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
-                                            } else {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                            }
-                                        },
-                                        onShareTrack = viewModel::shareTrack,
-                                        onDeleteTrack = viewModel::deleteTrack,
-                                        onShowSongInfo = viewModel::openSongInfo,
-                                        onChangeArtistImage = viewModel::saveManualArtistImage,
-                                        onRequestPrefetchArtists = viewModel::prefetchArtistImages,
-                                        onOpenHistory = { viewModel.openHistory(true) },
-                                        onOpenDownloads = { viewModel.openDownloadsManager(true) },
-                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                        isIncognito = settings.downloadIncognitoMode,
-                                        onToggleIncognito = { viewModel.setDownloadIncognitoMode(!settings.downloadIncognitoMode) },
-                                        smartMetadataMap = smartMetadataMap,
-                                        onFetchEmbedPoster = viewModel::openPosterDialog,
-                                        modifier = contentModifier
-                                    )
+                                    OneCraftTab.LIBRARY -> Box(contentModifier) {
+                                        val libraryNav = remember(viewModel) {
+                                            LibraryNav(
+                                                downloads = { viewModel.openDownloadsManager(true) },
+                                                local = { viewModel.openFolders(true) },
+                                                replay = { viewModel.openHistory(true) },
+                                                settings = { viewModel.openSettings(true) },
+                                                liked = { viewModel.openQuickCategory(LibraryQuickCategory.LIKED) },
+                                                playlist = { id -> viewModel.openPlaylist(id.toLongOrNull()) },
+                                                browse = { viewModel.openFolders(true) },
+                                                server = { viewModel.openBrowserDownloader() },
+                                                radio = { currentTab = OneCraftTab.EXPLORE },
+                                                history = { viewModel.openHistory(true) },
+                                            )
+                                        }
+                                        LibraryScreen(
+                                            contentPadding = tabContentPadding,
+                                            actions = songActions,
+                                            nav = libraryNav,
+                                        )
+                                    }
 
-                                    OneCraftTab.SEARCH -> SearchScreen(
-                                        searchQuery = uiState.searchQuery,
-                                        matchingTracks = chartTracks,
-                                        currentTrackId = currentTrackId,
-                                        onSearchQueryChange = viewModel::updateSearchQuery,
-                                        onOpenDownloaderSheet = viewModel::openDownloadSheet,
-                                        onOpenBrowserDownloader = viewModel::openBrowserDownloader,
-                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                        onLogoClick = { viewModel.openAbout(true) },
-                                        onPlayTrack = viewModel::playTrack,
-                                        onPlayNext = viewModel::playNextInQueue,
-                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                        onToggleLike = viewModel::toggleLike,
-                                        onConvertOrExtract = { track ->
-                                            if (track.mediaType == MediaType.VIDEO) {
-                                                viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
-                                            } else {
-                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                            }
-                                        },
-                                        onShowSongInfo = viewModel::openSongInfo,
-                                        wikipediaResult = searchWikipediaResult,
-                                        isSearchingWikipedia = isSearchingWikipedia,
-                                        modifier = contentModifier
-                                    )
+                                    OneCraftTab.SEARCH -> Box(contentModifier) {
+                                        SearchScreen(
+                                            contentPadding = tabContentPadding,
+                                            currentVideoId = currentTrackId,
+                                            isPlaying = isPlaying,
+                                            onPlay = { song ->
+                                                val match = song.resolveTrack(tracks)
+                                                if (match != null) viewModel.playTrack(match, tracks)
+                                            },
+                                            onPlayNext = { song ->
+                                                song.resolveTrack(tracks)?.let { viewModel.playbackController.playNextInQueue(it) }
+                                            },
+                                            onAddToQueue = { song ->
+                                                song.resolveTrack(tracks)?.let { viewModel.playbackController.playNextInQueue(it) }
+                                            },
+                                            onBrowse = { currentTab = OneCraftTab.LIBRARY },
+                                        )
+                                    }
                                 }
                                 }
                                 }
@@ -826,14 +780,31 @@ fun OneCraftApp(
                 enter = slideInVertically(initialOffsetY = { it }),
                 exit = slideOutVertically(targetOffsetY = { it })
             ) {
-                SettingsScreen(
-                    settings = settings,
-                    trackCount = tracks.size,
-                    playlistCount = playlists.size,
-                    conversionCount = conversionJobs.size,
-                    viewModel = viewModel,
-                    onBack = { viewModel.openSettings(false) }
-                )
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SettingsScreen(
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        onBack = { viewModel.openSettings(false) },
+                        onOpenEqualizer = { viewModel.openEqualizer(true) },
+                        onOpenReplay = { viewModel.openHistory(true) },
+                        onOpenDownloads = { viewModel.openDownloadsManager(true) },
+                        onOpenDocs = {
+                            viewModel.openSettings(false)
+                            currentTab = OneCraftTab.DOCS
+                        },
+                        onOpenBrowser = {
+                            viewModel.openSettings(false)
+                            viewModel.openBrowserDownloader()
+                        },
+                        onOpenYtDlp = { viewModel.openYtDlpUpdateDialog(true) },
+                        onOpenDownloadsManager = { viewModel.openDownloadsManager(true) },
+                        appLockEnabled = settings.appLockEnabled,
+                        onToggleAppLock = viewModel::setAppLockEnabled,
+                        onOpenCodecRadar = { viewModel.openDeviceInfo(true) },
+                        onOpenStorageAnalytics = { viewModel.openStorageAnalytics(true) },
+                        onOpenAutoUpdate = { viewModel.openAutoUpdate(true) },
+                        onOpenAbout = { viewModel.openAbout(true) },
+                    )
+                }
             }
 
             // Full-Screen 10-Band Equalizer & Audio Effects Overlay
@@ -1404,71 +1375,11 @@ private fun ExpandedPlayerOverlayHost(
             }
         )
     } else {
-        OpenTuneNowPlayingPlayer(
-            playbackState = playbackState,
-            lyricsState = lyricsState,
-            playerLayout = settings.playerLayout,
-            isFullBleedMode = settings.fullBleedPlayer,
-            playerBlurBackground = settings.playerBlurBackground,
-            blurUnfocusedLyrics = settings.blurUnfocusedLyrics,
-            showTotalDuration = settings.showTotalDuration,
-            showQualityBadge = settings.showQualityBadge,
-            showSongDnaBadge = settings.showSongDnaBadge,
-            wordByWordLyrics = settings.wordByWordLyrics,
-            autoPlaySimilar = settings.autoPlaySimilar,
-            sleepTimerRemainingMs = appUiState.sleepTimerRemainingMs,
-            sleepTimerEndOfTrack = appUiState.sleepTimerEndOfTrack,
+        PlayerScreen(
+            vm = OpenTuneBackendBridge.playerViewModel,
             onCollapse = { viewModel.setPlayerExpanded(false) },
-            onSelectPlayerLayout = viewModel::setPlayerLayout,
-            onToggleFullBleed = viewModel::toggleFullBleedPlayer,
-            onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
-            onSeekTo = { viewModel.playbackController.seekTo(it) },
-            onSkipNext = { viewModel.playbackController.skipNext() },
-            onSkipPrevious = { viewModel.playbackController.skipPrevious() },
-            onToggleLike = viewModel::toggleLike,
-            onDownloadTrack = { track ->
-                viewModel.openDownloadSheet(
-                    if (track.uriString.startsWith("http")) track.uriString else ""
-                )
-            },
-            onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
-            onSetPitch = viewModel::setPlaybackPitch,
-            onToggleShuffle = { viewModel.playbackController.toggleShuffle() },
-            onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
-            onConvertOrExtract = { track ->
-                viewModel.setPlayerExpanded(false)
-                if (track.mediaType == MediaType.VIDEO) {
-                    viewModel.openVideoConverter(Uri.parse(track.uriString), track.title)
-                } else {
-                    onSwitchToExploreTab()
-                    viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                }
-            },
-            onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-            onSelectQueueTrack = { track ->
-                viewModel.playTrack(track, playbackState.queue)
-            },
-            onMoveQueueItem = viewModel::moveQueueItem,
-            onRemoveQueueItems = viewModel::removeQueueItems,
-            onClearQueue = viewModel::clearQueue,
-            onToggleAutoPlaySimilar = viewModel::setAutoPlaySimilar,
-            onSetSleepTimerMinutes = viewModel::setSleepTimerMinutes,
-            onSetSleepTimerEndOfTrack = viewModel::setSleepTimerEndOfTrack,
-            onCancelSleepTimer = viewModel::cancelSleepTimer,
-            onBuildDiagnosticLog = viewModel::buildPlaybackDiagnosticLog,
-            onLoadLyrics = viewModel::loadLyricsForTrack,
-            onSelectLyricsProvider = viewModel::selectLyricsProvider,
-            onSearchLyricsManually = viewModel::searchLyricsManually,
-            onAdjustLyricsOffset = viewModel::adjustLyricsOffset,
-            onResetLyricsOffset = viewModel::resetLyricsOffset,
-            onOpenEqualizer = {
-                viewModel.openEqualizer(true)
-            },
-            onOpenSongInfo = viewModel::openSongInfo,
-            onOpenSettings = {
-                viewModel.setPlayerExpanded(false)
-                viewModel.openSettings(true)
-            }
+            onEqualizer = { viewModel.openEqualizer(true) },
+            onDevices = { viewModel.openDeviceInfo(true) },
         )
     }
 }

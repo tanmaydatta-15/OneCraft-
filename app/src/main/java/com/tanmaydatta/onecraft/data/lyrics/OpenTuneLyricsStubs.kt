@@ -145,12 +145,15 @@ object LyricsRepository {
         }
     }
 
+    internal var everySourceProvider: ((String, String, String, Long) -> Flow<Pair<LyricsSource, Result<Lyrics?>>>)? = null
+
     fun everySource(
-        @Suppress("UNUSED_PARAMETER") videoId: String,
-        @Suppress("UNUSED_PARAMETER") title: String,
-        @Suppress("UNUSED_PARAMETER") artist: String,
-        @Suppress("UNUSED_PARAMETER") durationMs: Long,
-    ): Flow<Pair<LyricsSource, Result<Lyrics?>>> = emptyFlow()
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+    ): Flow<Pair<LyricsSource, Result<Lyrics?>>> =
+        everySourceProvider?.invoke(videoId, title, artist, durationMs) ?: emptyFlow()
 
     fun problemWith(
         @Suppress("UNUSED_PARAMETER") lyrics: Lyrics,
@@ -188,8 +191,14 @@ object LyricsTranslator {
 }
 
 object Romanizer {
-    val available: Boolean = false
-    fun lines(texts: List<String>): List<String?> = List(texts.size) { null }
-    fun romanize(text: String): String = text
-    fun needsRomanization(@Suppress("UNUSED_PARAMETER") text: String): Boolean = false
+    val available: Boolean = true
+    fun lines(texts: List<String>): List<String?> = texts.map { line ->
+        if (com.tanmaydatta.onecraft.metadata.LyricsTransliterator.hasNonLatinScript(line)) {
+            com.tanmaydatta.onecraft.metadata.LyricsTransliterator.romanize(line)
+        } else null
+    }
+    fun romanize(text: String): String =
+        com.tanmaydatta.onecraft.metadata.LyricsTransliterator.romanize(text)
+    fun needsRomanization(text: String): Boolean =
+        com.tanmaydatta.onecraft.metadata.LyricsTransliterator.hasNonLatinScript(text)
 }

@@ -220,7 +220,9 @@ object SoundEffects {
     private val _reverbAvailable = MutableStateFlow(true)
     val reverbAvailable: StateFlow<Boolean> = _reverbAvailable.asStateFlow()
 
-    fun apply(@Suppress("UNUSED_PARAMETER") settings: SoundSettings) = Unit
+    internal var onApply: ((SoundSettings) -> Unit)? = null
+
+    fun apply(settings: SoundSettings) { onApply?.invoke(settings) }
 }
 
 object MixState {

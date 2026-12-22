@@ -231,7 +231,7 @@ fun FontsReadabilitySheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Live preview card matching NepTune v1.2.0 PDF page 13
+            // Live preview card matching OneCraft v1.2.0 PDF page 13
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = cs.surfaceContainerHigh,

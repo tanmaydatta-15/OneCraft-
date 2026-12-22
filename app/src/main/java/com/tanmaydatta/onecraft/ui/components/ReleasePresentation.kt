@@ -37,7 +37,7 @@ internal fun ReleaseHero(version: String, status: String) {
         .padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(painterResource(R.drawable.ic_onecraft_logo), null, Modifier.size(28.dp), tint = colors.onPrimaryContainer)
-            Text("NepTune", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
+            Text("OneCraft", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("VERSION", style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer.copy(alpha = .7f))

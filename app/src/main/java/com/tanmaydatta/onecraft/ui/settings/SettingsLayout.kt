@@ -36,7 +36,7 @@ internal val MAIN_PAGE_ONLY = setOf("Audio sources")
 /** A short line under a subsection's card, saying what it's for. */
 internal val GROUP_NOTES = mapOf(
     "YouTube Music" to "A Google account can have Personal and Brand profiles. Each has its own library, likes and history.",
-    "Connected services" to "Each one is optional. Spotify brings over your playlists; songs still play through NepTune's own sources.",
+    "Connected services" to "Each one is optional. Spotify brings over your playlists; songs still play through OneCraft's own sources.",
 )
 
 /**
@@ -159,10 +159,17 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
+        "onecraft", "OneCraft suite & tools", "Docs, Browser, yt-dlp, App Lock, Codec Radar and Auto-Update", AppIcons.Tune,
+        listOf(
+            "Productivity & web" to listOf("Docs & Craft Suite", "Browser & Search Engine", "yt-dlp Pro Engine", "Downloads manager"),
+            "System & security" to listOf("App Lock", "Codec Radar", "Storage analytics", "Auto-Update & crash log", "About OneCraft"),
+        ),
+    ),
+    SettingsCategory(
         "about", "About", "Source code, community, help and privacy", AppIcons.Info,
         listOf(
             "Developers" to listOf("justshivv", "aerluc"),
-            "Community" to listOf("NepTune community", "Contributors", "Source code", "Star on GitHub", "Support NepTune"),
+            "Community" to listOf("OneCraft community", "Contributors", "Source code", "Star on GitHub", "Support OneCraft"),
             "Help" to listOf("Show the welcome again", "Export diagnostics"),
             "Privacy" to listOf("Count this phone in usage numbers"),
         ),
@@ -171,6 +178,7 @@ internal val SETTINGS_CATEGORIES = listOf(
 
 /** How the main Settings page groups its pages: what's yours, how it sounds, how it looks, the app. */
 internal val SETTINGS_HOME = listOf(
+    "OneCraft" to listOf("onecraft"),
     "You" to listOf("account", "history"),
     "Listening" to listOf("audio", "playback", "lyrics"),
     "Look and feel" to listOf("look", "player", "motion"),
@@ -180,6 +188,7 @@ internal val SETTINGS_HOME = listOf(
 
 /** For a setting no category names: the page its old section belongs on. */
 internal val SECTION_HOME = mapOf(
+    "OneCraft suite & tools" to "onecraft",
     "Account" to "account",
     "Audio quality" to "audio",
     "Playback" to "playback",

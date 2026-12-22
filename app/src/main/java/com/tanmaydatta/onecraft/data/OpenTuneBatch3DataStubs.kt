@@ -89,8 +89,11 @@ data class ExploreFeed(
     )
 
     companion object {
-        suspend fun load(@Suppress("UNUSED_PARAMETER") force: Boolean = false): Canvas = Canvas()
-        suspend fun canvas(@Suppress("UNUSED_PARAMETER") force: Boolean = false): Canvas = Canvas()
+        internal var canvasProvider: (suspend () -> Canvas)? = null
+        suspend fun load(@Suppress("UNUSED_PARAMETER") force: Boolean = false): Canvas =
+            canvasProvider?.invoke() ?: Canvas()
+        suspend fun canvas(@Suppress("UNUSED_PARAMETER") force: Boolean = false): Canvas =
+            canvasProvider?.invoke() ?: Canvas()
     }
 }
 

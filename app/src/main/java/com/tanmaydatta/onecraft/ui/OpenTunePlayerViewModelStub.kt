@@ -103,26 +103,90 @@ class PlayerViewModel {
     private val _canvasVideo = MutableStateFlow<String?>(null)
     val canvasVideo: StateFlow<String?> = _canvasVideo.asStateFlow()
 
+    internal var onTogglePlayPause: (() -> Unit)? = null
+    internal var onSkipNext: (() -> Unit)? = null
+    internal var onSkipPrevious: (() -> Unit)? = null
+    internal var onSeekTo: ((Long) -> Unit)? = null
+    internal var onCycleShuffle: (() -> Unit)? = null
+    internal var onCycleRepeatMode: (() -> Unit)? = null
+    internal var onMoveQueueItem: ((Int, Int) -> Unit)? = null
+    internal var onPlayQueueItem: ((Int) -> Unit)? = null
+    internal var onRemoveQueueItem: ((Int) -> Unit)? = null
+    internal var onClearUpNext: (() -> Unit)? = null
+    internal var onEnqueue: ((Song) -> Unit)? = null
+    internal var onDismiss: (() -> Unit)? = null
+    internal var onUpdateSound: (((SoundSettings) -> SoundSettings) -> Unit)? = null
+    internal var onLyricsOffset: ((String, Long) -> Unit)? = null
+    internal var onLyricsSource: ((LyricsSource) -> Unit)? = null
+
+    internal fun pushPlayback(
+        song: Song?,
+        queue: List<Song>,
+        currentIndex: Int,
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        positionMs: Long,
+        durationMs: Long,
+        shuffleEnabled: Boolean,
+        repeatMode: Int,
+        audioFormat: AudioFormatInfo?,
+        videoAvailable: Boolean,
+        source: String?,
+    ) {
+        _currentSong.value = song
+        _queue.value = queue
+        _currentIndex.value = currentIndex
+        _isPlaying.value = isPlaying
+        _isSounding.value = isPlaying && !isBuffering
+        _isBuffering.value = isBuffering
+        _hasNext.value = queue.isNotEmpty() && currentIndex < queue.lastIndex
+        _hasPrevious.value = queue.isNotEmpty() && currentIndex > 0
+        _positionMs.value = positionMs
+        _durationMs.value = durationMs
+        _shuffleEnabled.value = shuffleEnabled
+        _shuffleMode.value = if (shuffleEnabled) ShuffleMode.ON else ShuffleMode.OFF
+        _repeatMode.value = repeatMode
+        _audioFormat.value = audioFormat
+        _videoAvailable.value = videoAvailable
+        _source.value = source
+        _upNext.value = if (currentIndex >= 0 && currentIndex < queue.lastIndex) {
+            ((currentIndex + 1)..queue.lastIndex).toList()
+        } else emptyList()
+    }
+
+    internal fun pushLyrics(state: LyricsState) {
+        _lyrics.value = state
+    }
+
+    internal fun pushPlayerOpen(open: Boolean) {
+        _playerOpen.value = open
+    }
+
     fun positionMs(): Long = _positionMs.value
     fun bufferedPositionMs(): Long = _bufferedPositionMs.value
     fun soundingPosition(): Long = _positionMs.value
 
-    fun togglePlayPause() = Unit
-    fun skipNext() = Unit
-    fun skipPrevious() = Unit
+    fun togglePlayPause() { onTogglePlayPause?.invoke() }
+    fun skipNext() { onSkipNext?.invoke() }
+    fun skipPrevious() { onSkipPrevious?.invoke() }
     fun skipToChorus() = Unit
-    fun seekTo(@Suppress("UNUSED_PARAMETER") posMs: Long) = Unit
-    fun cycleShuffle() = Unit
-    fun cycleRepeatMode() = Unit
-    fun setVideoMode(@Suppress("UNUSED_PARAMETER") video: Boolean) = Unit
-    fun setLyricsOffset(@Suppress("UNUSED_PARAMETER") videoId: String, @Suppress("UNUSED_PARAMETER") offsetMs: Long) = Unit
-    fun setLyricsSource(@Suppress("UNUSED_PARAMETER") source: LyricsSource) = Unit
-    fun updateLyrics(@Suppress("UNUSED_PARAMETER") lyrics: Lyrics?) = Unit
-    fun updateSound(@Suppress("UNUSED_PARAMETER") transform: (SoundSettings) -> SoundSettings) = Unit
-    fun moveQueueItem(@Suppress("UNUSED_PARAMETER") from: Int, @Suppress("UNUSED_PARAMETER") to: Int) = Unit
-    fun playQueueItem(@Suppress("UNUSED_PARAMETER") index: Int) = Unit
-    fun removeQueueItem(@Suppress("UNUSED_PARAMETER") index: Int) = Unit
-    fun clearUpNext() = Unit
-    fun enqueue(@Suppress("UNUSED_PARAMETER") song: Song) = Unit
-    fun dismiss() = Unit
+    fun seekTo(posMs: Long) {
+        _positionMs.value = posMs
+        onSeekTo?.invoke(posMs)
+    }
+    fun cycleShuffle() { onCycleShuffle?.invoke() }
+    fun cycleRepeatMode() { onCycleRepeatMode?.invoke() }
+    fun setVideoMode(video: Boolean) { _videoMode.value = video }
+    fun setLyricsOffset(videoId: String, offsetMs: Long) { onLyricsOffset?.invoke(videoId, offsetMs) }
+    fun setLyricsSource(source: LyricsSource) { onLyricsSource?.invoke(source) }
+    fun updateLyrics(lyrics: Lyrics?) {
+        _lyrics.value = if (lyrics == null) LyricsState.NotFound else LyricsState.Found(lyrics)
+    }
+    fun updateSound(transform: (SoundSettings) -> SoundSettings) { onUpdateSound?.invoke(transform) }
+    fun moveQueueItem(from: Int, to: Int) { onMoveQueueItem?.invoke(from, to) }
+    fun playQueueItem(index: Int) { onPlayQueueItem?.invoke(index) }
+    fun removeQueueItem(index: Int) { onRemoveQueueItem?.invoke(index) }
+    fun clearUpNext() { onClearUpNext?.invoke() }
+    fun enqueue(song: Song) { onEnqueue?.invoke(song) }
+    fun dismiss() { onDismiss?.invoke() }
 }

@@ -2753,7 +2753,7 @@ fun PlayerLayout(
                             close()
                             scope.launch {
                                 val log = LogExport.recent()
-                                clipboard.setPrimaryClip(ClipData.newPlainText("NepTune log", log))
+                                clipboard.setPrimaryClip(ClipData.newPlainText("OneCraft log", log))
                                 com.tanmaydatta.onecraft.data.Pills.done("Log copied", context)
                             }
                         }

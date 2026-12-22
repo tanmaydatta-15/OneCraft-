@@ -5,14 +5,17 @@ import com.tanmaydatta.onecraft.data.model.SearchResult
 import com.tanmaydatta.onecraft.data.model.Song
 
 object InnertubeParser {
-    suspend fun search(@Suppress("UNUSED_PARAMETER") query: String, @Suppress("UNUSED_PARAMETER") filter: SearchFilter = SearchFilter.ALL): List<SearchResult> = emptyList()
-    suspend fun suggestions(@Suppress("UNUSED_PARAMETER") query: String): List<String> = emptyList()
+    suspend fun search(query: String, filter: SearchFilter = SearchFilter.ALL): List<SearchResult> =
+        com.tanmaydatta.onecraft.data.MusicRepository.search(query, filter)
+    suspend fun suggestions(query: String): List<String> =
+        com.tanmaydatta.onecraft.data.MusicRepository.suggestions(query)
     fun artistFromSubtitle(subtitle: String): String =
         subtitle.split("•", "·", "-", "—").firstOrNull()?.trim().orEmpty()
 }
 
 object StreamResolver {
-    suspend fun urlFor(@Suppress("UNUSED_PARAMETER") song: Song): String? = null
-    suspend fun resolve(@Suppress("UNUSED_PARAMETER") videoId: String): String? = null
+    internal var resolver: (suspend (String) -> String?)? = null
+    suspend fun urlFor(song: Song): String? = resolve(song.videoId)
+    suspend fun resolve(videoId: String): String? = resolver?.invoke(videoId)
 }
 

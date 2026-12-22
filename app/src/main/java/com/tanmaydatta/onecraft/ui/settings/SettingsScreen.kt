@@ -168,6 +168,16 @@ fun SettingsScreen(
     onOpenTelegram: () -> Unit = {},
     /** A page to open on (its key, "account" for Account & integrations); the main list when null. */
     startPage: String? = null,
+    onOpenDocs: () -> Unit = {},
+    onOpenBrowser: () -> Unit = {},
+    onOpenYtDlp: () -> Unit = {},
+    onOpenDownloadsManager: () -> Unit = {},
+    appLockEnabled: Boolean = false,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onOpenCodecRadar: () -> Unit = {},
+    onOpenStorageAnalytics: () -> Unit = {},
+    onOpenAutoUpdate: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     val motion by AppSettings.ui.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -179,7 +189,21 @@ fun SettingsScreen(
     val signedIn by AccountStore.signedIn.collectAsState()
     val account by AccountStore.account.collectAsState()
     val updatePending = com.tanmaydatta.onecraft.ui.components.updatePending()
-    val sections = settingsSections(onOpenEqualizer, onOpenReplay, onOpenWrapped, onSignIn, onOpenDownloads, onOpenSpotify, onOpenDevices, onOpenDiscord, onOpenConnect, onOpenTelegram, onOpenAmazonImport = { amazonImportHelp = true })
+    val sections = settingsSections(
+        onOpenEqualizer, onOpenReplay, onOpenWrapped, onSignIn, onOpenDownloads,
+        onOpenSpotify, onOpenDevices, onOpenDiscord, onOpenConnect, onOpenTelegram,
+        onOpenAmazonImport = { amazonImportHelp = true },
+        onOpenDocs = onOpenDocs,
+        onOpenBrowser = onOpenBrowser,
+        onOpenYtDlp = onOpenYtDlp,
+        onOpenDownloadsManager = onOpenDownloadsManager,
+        appLockEnabled = appLockEnabled,
+        onToggleAppLock = onToggleAppLock,
+        onOpenCodecRadar = onOpenCodecRadar,
+        onOpenStorageAnalytics = onOpenStorageAnalytics,
+        onOpenAutoUpdate = onOpenAutoUpdate,
+        onOpenAbout = onOpenAbout,
+    )
     val placed = remember(sections) { place(sections) }
     var sourcesOpen by rememberSaveable { mutableStateOf(false) }
     if (sourcesOpen) AudioAddonsSheet { sourcesOpen = false }
@@ -357,7 +381,7 @@ fun SettingsScreen(
                 }
                 item {
                     Text(
-                        com.tanmaydatta.onecraft.i18n.Tr.f("NepTune {0} • GNU GPL v3 • Lyrics from LRCLIB", BuildConfig.VERSION_NAME),
+                        com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} • GNU GPL v3 • Lyrics from LRCLIB", BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -520,6 +544,16 @@ private fun settingsSections(
     onOpenConnect: () -> Unit,
     onOpenTelegram: () -> Unit,
     onOpenAmazonImport: () -> Unit,
+    onOpenDocs: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onOpenYtDlp: () -> Unit,
+    onOpenDownloadsManager: () -> Unit,
+    appLockEnabled: Boolean,
+    onToggleAppLock: (Boolean) -> Unit,
+    onOpenCodecRadar: () -> Unit,
+    onOpenStorageAnalytics: () -> Unit,
+    onOpenAutoUpdate: () -> Unit,
+    onOpenAbout: () -> Unit,
 ): List<Section> {
     // Read so a configuration pushed from the dashboard redraws the links below.
     com.tanmaydatta.onecraft.data.config.RemoteConfig.state.collectAsState().value
@@ -631,7 +665,7 @@ private fun settingsSections(
             message = runCatching {
                 withContext(Dispatchers.IO) {
                     val doc = buildJsonObject {
-                        put("app", "NepTune")
+                        put("app", "OneCraft")
                         put("version", 1)
                         put("settings", AppSettings.exportJson())
                         put("history", History.exportJson())
@@ -649,7 +683,7 @@ private fun settingsSections(
             message = runCatching {
                 val doc = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { AppSettings.json.parseToJsonElement(it.readBytes().decodeToString()) }
-                } as? JsonObject ?: error("not a NepTune export")
+                } as? JsonObject ?: error("not a OneCraft export")
                 doc["settings"]?.let(AppSettings::importJson)
                 doc["history"]?.let(History::importJson)
                 doc["library"]?.let(LibraryStore::importJson)
@@ -952,7 +986,7 @@ private fun settingsSections(
             label = { f ->
                 when (f) {
                     null -> "All audio folders · Every song on the phone"
-                    pickRow -> "Choose a folder… · NepTune reads only that folder and its subfolders"
+                    pickRow -> "Choose a folder… · OneCraft reads only that folder and its subfolders"
                     pickedRow -> com.tanmaydatta.onecraft.i18n.Tr.f("{0} · The folder you picked", lib.localTreeName ?: com.tanmaydatta.onecraft.i18n.Tr.t("Picked folder"))
                     else -> {
                         val n = folders.firstOrNull { it.first == f }?.second ?: 0
@@ -1042,10 +1076,10 @@ private fun settingsSections(
                     val open = { com.tanmaydatta.onecraft.ui.LinkHandling.openSettings(context) }
                     val icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Link)
                     when (val on = linksOn) {
-                        null -> NavRow("Open YouTube Music links", open, summary = "Android asks which app opens a link. Choose NepTune, then Always", icon = icon)
+                        null -> NavRow("Open YouTube Music links", open, summary = "Android asks which app opens a link. Choose OneCraft, then Always", icon = icon)
                         else -> ToggleRow(
                             "Open YouTube Music links", on, { _ -> open() },
-                            summary = if (on) "YouTube Music links open in NepTune" else "Turn on Open supported links, then add music.youtube.com",
+                            summary = if (on) "YouTube Music links open in OneCraft" else "Turn on Open supported links, then add music.youtube.com",
                             icon = icon,
                         )
                     }
@@ -1136,7 +1170,7 @@ private fun settingsSections(
                     NavRow(
                         "Background playback",
                         { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
-                        summary = if (ignoring) "Unrestricted: music keeps playing with the screen off" else "Restricted: if playback stops in the background, set NepTune to Unrestricted",
+                        summary = if (ignoring) "Unrestricted: music keeps playing with the screen off" else "Restricted: if playback stops in the background, set OneCraft to Unrestricted",
                         icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.BatteryChargingFull),
                     )
                 },
@@ -1408,7 +1442,7 @@ private fun settingsSections(
                     ToggleRow("Stop music on close from recents", pb.stopOnTaskRemoved, { v -> AppSettings.updatePlayback { it.copy(stopOnTaskRemoved = v) } }, summary = "Stops playback when swiped away from recent apps", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicOff))
                 },
                 Entry("Listen over other apps", "recognize recognise shazam what's this song name that song identify overlay display over other apps quick settings tile widget shortcut") {
-                    // On only while NepTune may display over other apps; turning it on asks Android for that.
+                    // On only while OneCraft may display over other apps; turning it on asks Android for that.
                     var allowed by remember { mutableStateOf(com.tanmaydatta.onecraft.widget.RecognizeOverlay.allowed(context)) }
                     LifecycleResumeEffect(Unit) {
                         allowed = com.tanmaydatta.onecraft.widget.RecognizeOverlay.allowed(context)
@@ -1502,7 +1536,7 @@ private fun settingsSections(
                         value = com.tanmaydatta.onecraft.ui.theme.AppLanguages.selected(context).label)
                 },
                 Entry("App icon", "launcher icon design glass pearl midnight rose sunset ocean aurora gold neon") {
-                    NavRow("App icon", { appIconDialog = true }, summary = "Choose the NepTune icon on your home screen", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Palette))
+                    NavRow("App icon", { appIconDialog = true }, summary = "Choose the OneCraft icon on your home screen", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Palette))
                 },
                 Entry("Fonts & readability", "font typeface text weight bold thin ttf otf import custom") {
                     NavRow("Fonts & readability", { fontDialog = true }, summary = "Built-in fonts, text weight and your own font file", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.TextFields), value = theme.font.label)
@@ -2106,14 +2140,14 @@ private fun settingsSections(
                                 val (copied, skipped) = com.tanmaydatta.onecraft.data.download.Downloads.exportExisting(context.applicationContext)
                                 val note = buildString {
                                     append(if (copied == 1) "1 song" else com.tanmaydatta.onecraft.i18n.Tr.f("{0} songs", copied))
-                                    append(" copied to Music/NepTune")
+                                    append(" copied to Music/OneCraft")
                                     if (skipped > 0) append(com.tanmaydatta.onecraft.i18n.Tr.f("; {0} in a format other apps can't play, download them again to export", skipped))
                                 }
                                 if (copied > 0 || skipped > 0) com.tanmaydatta.onecraft.data.Pills.done(note, context)
                             }
                         },
                         summary = if (com.tanmaydatta.onecraft.data.download.DownloadExport.supported)
-                            "Also saves each download to Music/NepTune as AAC (M4A) or FLAC, so other music apps can play it"
+                            "Also saves each download to Music/OneCraft as AAC (M4A) or FLAC, so other music apps can play it"
                         else "Needs Android 10 or newer",
                         icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DownloadDone),
                         enabled = com.tanmaydatta.onecraft.data.download.DownloadExport.supported,
@@ -2393,7 +2427,7 @@ private fun settingsSections(
                                 checkingUpdates = false
                             }
                         }
-                    }, summary = pendingUpdate?.let { com.tanmaydatta.onecraft.i18n.Tr.f("NepTune {0} is ready to install. You have {1}.", it.version, BuildConfig.VERSION_NAME) } ?: com.tanmaydatta.onecraft.i18n.Tr.f("Current version: {0}", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update), dot = pendingUpdate != null, busy = checkingUpdates)
+                    }, summary = pendingUpdate?.let { com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} is ready to install. You have {1}.", it.version, BuildConfig.VERSION_NAME) } ?: com.tanmaydatta.onecraft.i18n.Tr.f("Current version: {0}", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update), dot = pendingUpdate != null, busy = checkingUpdates)
                 },
                 Entry("Check for updates automatically", "update new version release auto") {
                     ToggleRow("Check for updates automatically", ui.checkForUpdates, { v -> AppSettings.updateUi { it.copy(checkForUpdates = v) }; com.tanmaydatta.onecraft.data.UpdateCheck.schedule(context) }, summary = "Checks GitHub for new versions and offers updates", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Autorenew))
@@ -2407,17 +2441,17 @@ private fun settingsSections(
                         icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info),
                     )
                 },
-                Entry("NepTune community", "github discord community addons developer") { CommunityBanner() },
+                Entry("OneCraft community", "github discord community addons developer") { CommunityBanner() },
                 Entry("Contributors", "contributors github community helpers developers") {
                     NavRow("Contributors", { contributorsOpen = true }, summary = "The people who pitch in with fixes and improvements", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People))
                 },
-                Entry("Support NepTune", "donate upi pay money tip support developer") {
-                    NavRow("Support NepTune", { supportDialog = true }, summary = "A small thank-you helps keep NepTune going", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite))
+                Entry("Support OneCraft", "donate upi pay money tip support developer") {
+                    NavRow("Support OneCraft", { supportDialog = true }, summary = "A small thank-you helps keep OneCraft going", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite))
                 },
                 Entry("Star on GitHub", "star github rate like") {
                     NavRow("Star on GitHub", {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, com.tanmaydatta.onecraft.ui.components.Support.REPO.toUri())) }
-                    }, summary = "Helps other people find NepTune", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star))
+                    }, summary = "Helps other people find OneCraft", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star))
                 },
                 Entry("Source code", "github open source license gpl") {
                     NavRow("Source code", {
@@ -2436,7 +2470,7 @@ private fun settingsSections(
                         scope.launch {
                             val log = LogExport.recent()
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, com.tanmaydatta.onecraft.i18n.Tr.f("NepTune {0} log", BuildConfig.VERSION_NAME))
+                                .putExtra(Intent.EXTRA_SUBJECT, com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} log", BuildConfig.VERSION_NAME))
                                 .putExtra(Intent.EXTRA_TEXT, log)
                             context.startActivity(Intent.createChooser(send, "Share log"))
                         }
@@ -2444,6 +2478,38 @@ private fun settingsSections(
                 },
                 Entry("Show stats for nerds", "codec bitrate sample rate debug") {
                     ToggleRow("Show stats for nerds", ui.statsForNerds, { v -> AppSettings.updateUi { it.copy(statsForNerds = v) } }, summary = "Codec, bitrate and sample rate under the seek bar", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
+                },
+            ),
+        ),
+        Section(
+            "OneCraft suite & tools",
+            listOf(
+                Entry("Docs & Craft Suite", "pdf word grid deck scan note docs office") {
+                    NavRow("Docs & Craft Suite", onOpenDocs, summary = "PdfCraft, WordCraft, GridCraft, DeckCraft, ScanCraft and NoteCraft", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Folder))
+                },
+                Entry("Browser & Search Engine", "browser web search engine address bar tabs youtube") {
+                    NavRow("Browser & Search Engine", onOpenBrowser, summary = "In-app Chrome-style browser and media detector", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Public))
+                },
+                Entry("yt-dlp Pro Engine", "yt-dlp downloader update channel stable nightly ffmpeg") {
+                    NavRow("yt-dlp Pro Engine", onOpenYtDlp, summary = "Update yt-dlp, FFmpeg pipeline and download options", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download))
+                },
+                Entry("Downloads manager", "downloads queue offline files video audio") {
+                    NavRow("Downloads manager", onOpenDownloadsManager, summary = "View and manage downloaded audio, video and files", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DownloadDone))
+                },
+                Entry("App Lock", "app lock biometric fingerprint pin security privacy") {
+                    ToggleRow("App Lock", appLockEnabled, onToggleAppLock, summary = "Protect your library and studio with biometric or PIN", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lock))
+                },
+                Entry("Codec Radar", "codec diagnostics hardware decoder av1 opus flac") {
+                    NavRow("Codec Radar", onOpenCodecRadar, summary = "Inspect hardware audio and video codecs", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
+                },
+                Entry("Storage analytics", "storage cache size cleanup analytics") {
+                    NavRow("Storage analytics", onOpenStorageAnalytics, summary = "Check disk usage, caches and media breakdown", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Storage))
+                },
+                Entry("Auto-Update & crash log", "auto update github release crash log last_crash.txt") {
+                    NavRow("Auto-Update & crash log", onOpenAutoUpdate, summary = "GitHub releases, APK updates and last_crash.txt diagnostics", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update))
+                },
+                Entry("About OneCraft", "about version rust core licences") {
+                    NavRow("About OneCraft", onOpenAbout, summary = "App version, Rust core status and open-source credits", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
                 },
             ),
         ),

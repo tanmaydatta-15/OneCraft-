@@ -156,28 +156,46 @@ object MusicRepository {
     private val _seeds = MutableStateFlow<List<com.tanmaydatta.onecraft.data.reco.ArtistSeed>>(emptyList())
     val seeds: StateFlow<List<com.tanmaydatta.onecraft.data.reco.ArtistSeed>> = _seeds.asStateFlow()
 
-    fun homeLocale(): String = "en-US"
-    suspend fun home(): List<com.tanmaydatta.onecraft.data.model.HomeShelf> = emptyList()
+    internal var homeProvider: (suspend () -> List<com.tanmaydatta.onecraft.data.model.HomeShelf>)? = null
+    internal var searchProvider: (suspend (String, com.tanmaydatta.onecraft.data.model.SearchFilter) -> List<com.tanmaydatta.onecraft.data.model.SearchResult>)? = null
+    internal var suggestionsProvider: (suspend (String) -> List<String>)? = null
+    internal var collectionProvider: (suspend (String) -> CollectionResult)? = null
+
+    fun homeLocale(): String = java.util.Locale.getDefault().toLanguageTag()
+    suspend fun home(): List<com.tanmaydatta.onecraft.data.model.HomeShelf> =
+        homeProvider?.invoke() ?: emptyList()
     fun refreshPicks(): kotlinx.coroutines.Deferred<List<com.tanmaydatta.onecraft.data.model.HomeShelf>> =
         kotlinx.coroutines.CompletableDeferred(emptyList())
     suspend fun libraryPlaylists(): List<com.tanmaydatta.onecraft.data.model.ShelfItem> = emptyList()
     fun typeOf(@Suppress("UNUSED_PARAMETER") id: String): com.tanmaydatta.onecraft.data.model.BrowseType = com.tanmaydatta.onecraft.data.model.BrowseType.PLAYLIST
-    suspend fun collection(@Suppress("UNUSED_PARAMETER") id: String): CollectionResult = CollectionResult()
+    suspend fun collection(id: String): CollectionResult =
+        collectionProvider?.invoke(id) ?: CollectionResult()
     suspend fun artistIdFor(@Suppress("UNUSED_PARAMETER") song: Song, @Suppress("UNUSED_PARAMETER") name: String): String? = null
-    suspend fun artist(@Suppress("UNUSED_PARAMETER") id: String): ArtistSummary = ArtistSummary(id = id)
+    suspend fun artist(id: String): ArtistSummary = ArtistSummary(id = id, name = id)
     suspend fun search(
-        @Suppress("UNUSED_PARAMETER") query: String,
-        @Suppress("UNUSED_PARAMETER") limit: Int = 20,
-    ): List<Song> = emptyList()
+        query: String,
+        limit: Int = 20,
+    ): List<Song> {
+        val results = search(query, com.tanmaydatta.onecraft.data.model.SearchFilter.SONGS)
+        return results.mapNotNull {
+            when (it) {
+                is com.tanmaydatta.onecraft.data.model.SearchResult.TopTrack -> it.song
+                is com.tanmaydatta.onecraft.data.model.SearchResult.Track -> it.song
+                is com.tanmaydatta.onecraft.data.model.SearchResult.Browse -> null
+            }
+        }.take(limit)
+    }
     suspend fun search(
-        @Suppress("UNUSED_PARAMETER") query: String,
-        @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter,
-    ): List<com.tanmaydatta.onecraft.data.model.SearchResult> = emptyList()
-    suspend fun suggestions(@Suppress("UNUSED_PARAMETER") query: String): List<String> = emptyList()
+        query: String,
+        filter: com.tanmaydatta.onecraft.data.model.SearchFilter,
+    ): List<com.tanmaydatta.onecraft.data.model.SearchResult> =
+        searchProvider?.invoke(query, filter) ?: emptyList()
+    suspend fun suggestions(query: String): List<String> =
+        suggestionsProvider?.invoke(query) ?: emptyList()
     suspend fun searchPage(
-        @Suppress("UNUSED_PARAMETER") query: String,
-        @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter = com.tanmaydatta.onecraft.data.model.SearchFilter.ALL,
-    ): Pair<List<com.tanmaydatta.onecraft.data.model.SearchResult>, String?> = emptyList<com.tanmaydatta.onecraft.data.model.SearchResult>() to null
+        query: String,
+        filter: com.tanmaydatta.onecraft.data.model.SearchFilter = com.tanmaydatta.onecraft.data.model.SearchFilter.ALL,
+    ): Pair<List<com.tanmaydatta.onecraft.data.model.SearchResult>, String?> = search(query, filter) to null
     suspend fun searchMore(
         @Suppress("UNUSED_PARAMETER") continuation: String,
         @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter = com.tanmaydatta.onecraft.data.model.SearchFilter.ALL,

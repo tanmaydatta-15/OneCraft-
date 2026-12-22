@@ -83,7 +83,7 @@ internal fun AddSourceSheet(link: String, onClose: () -> Unit) {
     FloatingCard(
         onDismiss = { if (!adding) onClose() },
         title = headerName ?: Tr.t("Add a source"),
-        subtitle = if (identified) Tr.t("The official addon for NepTune") else null,
+        subtitle = if (identified) Tr.t("The official addon for OneCraft") else null,
         logo = if (identified) com.tanmaydatta.onecraft.R.drawable.ic_onecraft_logo else null,
         icon = if (identified) null else com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.LibraryMusic),
         dismissible = !adding,
