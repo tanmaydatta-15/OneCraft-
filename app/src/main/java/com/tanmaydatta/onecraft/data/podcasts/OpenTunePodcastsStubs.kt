@@ -12,6 +12,9 @@ object Podcasts {
     private val _progress = MutableStateFlow<Map<String, EpisodeProgress>>(emptyMap())
     val progress: StateFlow<Map<String, EpisodeProgress>> = _progress.asStateFlow()
 
+    private val _subscriptions = MutableStateFlow<List<String>>(emptyList())
+    val subscriptions: StateFlow<List<String>> = _subscriptions.asStateFlow()
+
     fun isEpisode(@Suppress("UNUSED_PARAMETER") id: String): Boolean = false
     fun isChapter(@Suppress("UNUSED_PARAMETER") id: String): Boolean = false
     fun resumeAt(@Suppress("UNUSED_PARAMETER") videoId: String): Long? = null

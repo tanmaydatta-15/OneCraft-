@@ -124,10 +124,17 @@ fun appLayout(
     )
 }
 
-fun gridColumns(availableWidthDp: Float): Int = when {
+fun gridColumns(
+    availableWidthDp: Float,
+    @Suppress("UNUSED_PARAMETER") minCellDp: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") spacingDp: Float = 0f,
+): Int = when {
     availableWidthDp >= 900f -> 4
     availableWidthDp >= 600f -> 3
     else -> 2
 }
+
+@androidx.compose.runtime.Composable
+fun currentPageSpread(): PageSpread = LocalAppLayout.current.spread
 
 val LocalAppLayout = compositionLocalOf { AppLayout() }

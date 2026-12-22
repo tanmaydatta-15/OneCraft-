@@ -16,6 +16,10 @@ data class LocalPlaylist(
     val coverUrls: List<String> = emptyList(),
     val privacy: PlaylistPrivacy = PlaylistPrivacy.PRIVATE,
     val spotifyId: String? = null,
+    val coverUrl: String? = null,
+    val remoteId: String? = null,
+    val synced: Boolean = false,
+    val createdAt: Long = 0L,
 )
 
 @Immutable
@@ -44,10 +48,22 @@ data class HiddenArtist(
 
 @Immutable
 data class HiddenState(
-    val songs: Set<String> = emptySet(),
+    val songs: List<Song> = emptyList(),
     val artists: List<HiddenArtist> = emptyList(),
 ) {
-    fun hidesSong(videoId: String): Boolean = videoId in songs
+    fun hidesSong(videoId: String): Boolean = songs.any { it.videoId == videoId }
+    fun hidesArtist(name: String, @Suppress("UNUSED_PARAMETER") browseId: String? = null): Boolean {
+        val norm = HiddenList.normalize(name)
+        return artists.any { it.key == norm }
+    }
+    fun songs(list: List<Song>): List<Song> {
+        if (songs.isEmpty()) return list
+        val hiddenIds = songs.mapTo(HashSet()) { it.videoId }
+        return list.filterNot { it.videoId in hiddenIds }
+    }
+    fun shelves(list: List<com.tanmaydatta.onecraft.data.model.HomeShelf>): List<com.tanmaydatta.onecraft.data.model.HomeShelf> = list
+    fun records(list: List<com.tanmaydatta.onecraft.data.history.HistoryRecord>): List<com.tanmaydatta.onecraft.data.history.HistoryRecord> = list
+    val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty()
 }
 
 @Immutable
@@ -59,6 +75,9 @@ data class ResumePoint(
 object LibraryStore {
     private val _likedIds = MutableStateFlow<Set<String>>(emptySet())
     val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
+
+    private val _ready = MutableStateFlow(true)
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
     private val _liked = MutableStateFlow<List<Song>>(emptyList())
     val liked: StateFlow<List<Song>> = _liked.asStateFlow()
@@ -72,7 +91,37 @@ object LibraryStore {
     private val _hidden = MutableStateFlow(HiddenState())
     val hidden: StateFlow<HiddenState> = _hidden.asStateFlow()
 
+    val smartPlaylists: StateFlow<List<SmartPlaylist>> get() = SmartPlaylists.all
+
+    fun smartPlaylist(id: String): SmartPlaylist? = SmartPlaylists.get(id)
+
+    fun createSmartPlaylist(name: String, rules: SmartRules): String =
+        SmartPlaylists.create(name, rules).id
+
+    fun updateSmartPlaylist(id: String, name: String, rules: SmartRules) {
+        val existing = SmartPlaylists.get(id) ?: return
+        SmartPlaylists.update(existing.copy(name = name, rules = rules))
+    }
+
+    fun deleteSmartPlaylist(id: String) = SmartPlaylists.delete(id)
+
     fun playlist(id: String): LocalPlaylist? = _playlists.value.firstOrNull { it.id == id }
+
+    fun renamePlaylist(id: String, name: String) {
+        _playlists.value = _playlists.value.map { if (it.id == id) it.copy(name = name) else it }
+    }
+
+    fun deletePlaylist(id: String) {
+        _playlists.value = _playlists.value.filterNot { it.id == id }
+    }
+
+    fun setPlaylistPrivacy(id: String, privacy: PlaylistPrivacy) {
+        _playlists.value = _playlists.value.map { if (it.id == id) it.copy(privacy = privacy) else it }
+    }
+
+    fun removeFromPlaylist(playlistId: String, videoId: String) {
+        removeSongsFromPlaylist(playlistId, listOf(videoId))
+    }
 
     fun isLiked(videoId: String): Boolean = videoId in _likedIds.value
 
@@ -98,13 +147,19 @@ object LibraryStore {
     fun dislike(@Suppress("UNUSED_PARAMETER") song: Song) = Unit
 
     fun hideSong(videoId: String) {
-        _hidden.value = _hidden.value.copy(songs = _hidden.value.songs + videoId)
+        if (_hidden.value.songs.none { it.videoId == videoId }) {
+            _hidden.value = _hidden.value.copy(songs = _hidden.value.songs + Song(videoId = videoId, title = ""))
+        }
     }
 
-    fun hideSong(song: Song) = hideSong(song.videoId)
+    fun hideSong(song: Song) {
+        if (_hidden.value.songs.none { it.videoId == song.videoId }) {
+            _hidden.value = _hidden.value.copy(songs = _hidden.value.songs + song)
+        }
+    }
 
     fun unhideSong(videoId: String) {
-        _hidden.value = _hidden.value.copy(songs = _hidden.value.songs - videoId)
+        _hidden.value = _hidden.value.copy(songs = _hidden.value.songs.filterNot { it.videoId == videoId })
     }
 
     fun hideArtist(name: String) {
@@ -135,6 +190,8 @@ object LibraryStore {
     fun addToPlaylist(playlistId: String, song: Song) = addAllToPlaylist(playlistId, listOf(song))
 
     fun addToPlaylist(playlistId: String, songs: List<Song>) = addAllToPlaylist(playlistId, songs)
+
+    fun addAllToPlaylist(playlist: LocalPlaylist, songs: List<Song>) = addAllToPlaylist(playlist.id, songs)
 
     fun addAllToPlaylist(playlistId: String, songs: List<Song>) {
         _playlists.value = _playlists.value.map { p ->
@@ -178,14 +235,57 @@ object LibraryStore {
         _playlists.value = _playlists.value + created
         return created.id
     }
+
+    fun deletePlaylist(id: String, @Suppress("UNUSED_PARAMETER") alsoOnAccount: Boolean = false) {
+        _playlists.value = _playlists.value.filterNot { it.id == id }
+    }
+
+    fun saveToAccount(
+        @Suppress("UNUSED_PARAMETER") id: String,
+        @Suppress("UNUSED_PARAMETER") privacy: PlaylistPrivacy,
+    ) = Unit
+
+    fun removeFromPlaylist(playlistId: String, index: Int) {
+        _playlists.value = _playlists.value.map { p ->
+            if (p.id == playlistId && index in p.songs.indices) {
+                p.copy(songs = p.songs.filterIndexed { i, _ -> i != index })
+            } else p
+        }
+    }
+
+    data class RemovedPlaylistSong(val playlistId: String, val index: Int, val song: Song)
+
+    fun removeUndoably(playlistId: String, index: Int): RemovedPlaylistSong? {
+        val playlist = _playlists.value.firstOrNull { it.id == playlistId } ?: return null
+        val song = playlist.songs.getOrNull(index) ?: return null
+        removeFromPlaylist(playlistId, index)
+        return RemovedPlaylistSong(playlistId, index, song)
+    }
+
+    fun undoRemove(removed: RemovedPlaylistSong) {
+        _playlists.value = _playlists.value.map { p ->
+            if (p.id == removed.playlistId) {
+                val next = p.songs.toMutableList()
+                next.add(removed.index.coerceIn(0, next.size), removed.song)
+                p.copy(songs = next)
+            } else p
+        }
+    }
+
+    fun exportJson(): kotlinx.serialization.json.JsonElement = kotlinx.serialization.json.JsonObject()
+    fun importJson(@Suppress("UNUSED_PARAMETER") element: kotlinx.serialization.json.JsonElement) = Unit
 }
 
 object LibraryCache {
     private val _owned = MutableStateFlow<List<UserPlaylist>>(emptyList())
     val owned: StateFlow<List<UserPlaylist>> = _owned.asStateFlow()
 
-    private val _playlists = MutableStateFlow<List<UserPlaylist>>(emptyList())
-    val playlists: StateFlow<List<UserPlaylist>> = _playlists.asStateFlow()
+    private val _playlists = MutableStateFlow<List<com.tanmaydatta.onecraft.data.model.ShelfItem>>(emptyList())
+    val playlists: StateFlow<List<com.tanmaydatta.onecraft.data.model.ShelfItem>> = _playlists.asStateFlow()
+
+    fun playlistBytes(): Long = 0L
+    fun clearPlaylists() { _playlists.value = emptyList() }
+    fun collection(@Suppress("UNUSED_PARAMETER") id: String): com.tanmaydatta.onecraft.data.CollectionResult? = null
 }
 
 object HiddenList {
@@ -210,10 +310,45 @@ object PlaylistLinks {
         @Suppress("UNUSED_PARAMETER") owned: List<UserPlaylist>,
         @Suppress("UNUSED_PARAMETER") local: List<LocalPlaylist>,
     ): List<UserPlaylist> = emptyList()
+    @JvmName("pickableShelves")
+    fun pickable(
+        @Suppress("UNUSED_PARAMETER") account: List<com.tanmaydatta.onecraft.data.model.ShelfItem>,
+        @Suppress("UNUSED_PARAMETER") owned: List<UserPlaylist>,
+        @Suppress("UNUSED_PARAMETER") local: List<LocalPlaylist>,
+    ): List<UserPlaylist> = emptyList()
     fun link(@Suppress("UNUSED_PARAMETER") localId: String, @Suppress("UNUSED_PARAMETER") remoteId: String) = Unit
+    fun unlinked(
+        account: List<com.tanmaydatta.onecraft.data.model.ShelfItem>,
+        local: List<LocalPlaylist>,
+    ): List<com.tanmaydatta.onecraft.data.model.ShelfItem> {
+        val linkedIds = local.mapNotNullTo(HashSet()) { it.remoteId }
+        return account.filterNot { it.browseId in linkedIds }
+    }
+}
+
+@Immutable
+data class PlaylistEdit(
+    val playlist: String = "",
+    val kind: Kind = Kind.CREATE,
+) {
+    enum class Kind { CREATE, UPDATE, DELETE }
 }
 
 object PlaylistSync {
+    private val _pending = MutableStateFlow<List<PlaylistEdit>>(emptyList())
+    val pending: StateFlow<List<PlaylistEdit>> = _pending.asStateFlow()
+
+    fun refresh(@Suppress("UNUSED_PARAMETER") force: Boolean = false): kotlinx.coroutines.Job =
+        kotlinx.coroutines.Job().apply { complete() }
+
+    fun refresh(@Suppress("UNUSED_PARAMETER") id: String): kotlinx.coroutines.Job = refresh(false)
+
+    fun saveToAccount(
+        @Suppress("UNUSED_PARAMETER") playlist: LocalPlaylist,
+        @Suppress("UNUSED_PARAMETER") privacy: PlaylistPrivacy = PlaylistPrivacy.PRIVATE,
+        onResult: (Boolean) -> Unit = {},
+    ) = onResult(false)
+
     suspend fun addAllToAccountPlaylist(
         @Suppress("UNUSED_PARAMETER") playlistId: String,
         @Suppress("UNUSED_PARAMETER") songs: List<Song>,

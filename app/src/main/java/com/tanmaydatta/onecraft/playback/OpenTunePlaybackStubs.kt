@@ -29,6 +29,8 @@ object AudioCache {
         @Suppress("UNUSED_PARAMETER") context: android.content.Context,
         @Suppress("UNUSED_PARAMETER") videoId: String,
     ) = Unit
+    fun usedBytes(@Suppress("UNUSED_PARAMETER") context: android.content.Context): Long = 0L
+    fun clear(@Suppress("UNUSED_PARAMETER") context: android.content.Context) = Unit
 }
 
 object PreloadPlanner {
@@ -198,6 +200,7 @@ object PlaybackRequests {
     fun notifySeek(posMs: Long) { _seeks.value = posMs }
     fun revertQuality() = Unit
     fun upgradeQuality() = Unit
+    fun switchToPicked(@Suppress("UNUSED_PARAMETER") videoId: String) = Unit
 }
 
 open class PlayerConnection {

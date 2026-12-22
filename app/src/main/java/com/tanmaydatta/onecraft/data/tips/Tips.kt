@@ -11,6 +11,7 @@ enum class Tip {
     COVER_DOUBLE_TAP,
     PLAYER,
     MINI_PLAYER,
+    HOLD_TILE,
 }
 
 object Tips {
@@ -41,6 +42,11 @@ object Tips {
     }
 
     fun dismiss(tip: Tip) = done(tip)
+
+    fun setEnabled(on: Boolean) {
+        _enabled.value = on
+        if (!on) _active.value = null
+    }
 
     fun reset() {
         _seen.value = emptySet()

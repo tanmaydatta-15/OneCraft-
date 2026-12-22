@@ -19,6 +19,9 @@ fun Image.toBitmap(): Bitmap = when (val d = drawable) {
 }
 
 class ImageLoader internal constructor(private val delegate: coil.ImageLoader) {
+    val memoryCache: coil.memory.MemoryCache? get() = delegate.memoryCache
+    val diskCache: coil.disk.DiskCache? get() = delegate.diskCache
+
     suspend fun execute(request: coil3.request.ImageRequest): coil3.request.ImageResult {
         val v2Req = request.toV2()
         return when (val r = delegate.execute(v2Req)) {

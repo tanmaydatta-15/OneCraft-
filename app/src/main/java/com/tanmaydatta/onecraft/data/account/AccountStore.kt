@@ -27,7 +27,39 @@ object AccountStore {
     val active: StateFlow<SavedAccount?> = _active.asStateFlow()
     val account: StateFlow<SavedAccount?> = _active.asStateFlow()
 
+    private val _listeningAs = MutableStateFlow<String?>(null)
+    val listeningAs: StateFlow<String?> = _listeningAs.asStateFlow()
+
+    private val _profiles = MutableStateFlow<List<com.tanmaydatta.onecraft.data.model.AccountChannel>>(emptyList())
+    val profiles: StateFlow<List<com.tanmaydatta.onecraft.data.model.AccountChannel>> = _profiles.asStateFlow()
+
+    suspend fun profiles(): List<com.tanmaydatta.onecraft.data.model.AccountChannel> = _profiles.value
+
     fun switchTo(id: String) {
         _active.value = _accounts.value.firstOrNull { it.id == id }
+    }
+
+    fun listenAs(
+        profile: com.tanmaydatta.onecraft.data.model.AccountChannel?,
+        @Suppress("UNUSED_PARAMETER") own: Boolean = false,
+    ) {
+        _listeningAs.value = profile?.name
+    }
+
+    fun listenAs(
+        @Suppress("UNUSED_PARAMETER") context: android.content.Context?,
+        profile: com.tanmaydatta.onecraft.data.model.AccountChannel?,
+    ) {
+        _listeningAs.value = profile?.name
+    }
+
+    fun remove(id: String) {
+        _accounts.value = _accounts.value.filterNot { it.id == id }
+    }
+
+    fun signOut() {
+        _signedIn.value = false
+        _active.value = null
+        _listeningAs.value = null
     }
 }

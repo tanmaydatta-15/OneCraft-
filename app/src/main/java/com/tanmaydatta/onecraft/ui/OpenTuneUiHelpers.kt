@@ -1,15 +1,6 @@
 package com.tanmaydatta.onecraft.ui
 
-import android.content.Context
 import java.util.Locale
-
-object LauncherShortcuts {
-    fun update(@Suppress("UNUSED_PARAMETER") context: Context) = Unit
-}
-
-object ScreenCache {
-    fun clear() = Unit
-}
 
 fun formatTime(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L)) / 1000L

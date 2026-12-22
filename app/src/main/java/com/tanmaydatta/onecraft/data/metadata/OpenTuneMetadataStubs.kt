@@ -82,8 +82,13 @@ object AppleTrackMetadataRepository {
 }
 
 object ArtistGenres {
+    private val _genres = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    val genres: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _genres
+
+    fun key(name: String): String = name.trim().lowercase()
+    fun learn(@Suppress("UNUSED_PARAMETER") names: Collection<String>) = Unit
     suspend fun forArtist(@Suppress("UNUSED_PARAMETER") name: String): List<String> = emptyList()
-    fun genreOf(@Suppress("UNUSED_PARAMETER") name: String): String? = null
+    fun genreOf(@Suppress("UNUSED_PARAMETER") name: String): String? = _genres.value[key(name)]
 }
 
 object Deezer {

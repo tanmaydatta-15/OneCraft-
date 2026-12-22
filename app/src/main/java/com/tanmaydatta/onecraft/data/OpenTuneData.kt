@@ -52,13 +52,34 @@ object Pills {
 
 object UpdateCheck {
     @Immutable
+    data class ApkAsset(
+        val name: String = "",
+        val url: String = "",
+        val bytes: Long = 0L,
+    )
+
+    @Immutable
+    data class Release(
+        val version: String = "",
+        val tag: String = "",
+        val name: String = "",
+        val notes: String = "",
+        val page: String = "",
+        val url: String = "",
+        val apk: ApkAsset? = null,
+        val apkUrl: String? = null,
+        val sizeBytes: Long = 0L,
+        val publishedAt: String = "",
+    )
+
+    @Immutable
     data class UpdateInfo(val version: String = "", val url: String = "")
 
     private val _available = MutableStateFlow<UpdateInfo?>(null)
     val available: StateFlow<UpdateInfo?> = _available.asStateFlow()
 
-    private val _pending = MutableStateFlow<UpdateInfo?>(null)
-    val pending: StateFlow<UpdateInfo?> = _pending.asStateFlow()
+    private val _pending = MutableStateFlow<Release?>(null)
+    val pending: StateFlow<Release?> = _pending.asStateFlow()
 
     private val _hasUpdate = MutableStateFlow(false)
     val hasUpdate: StateFlow<Boolean> = _hasUpdate.asStateFlow()
@@ -66,9 +87,21 @@ object UpdateCheck {
     fun setAvailable(version: String?, url: String = "") {
         val info = version?.let { UpdateInfo(it, url) }
         _available.value = info
-        _pending.value = info
+        _pending.value = version?.let { Release(version = it, url = url, page = url) }
         _hasUpdate.value = !version.isNullOrBlank()
     }
+
+    sealed interface Result {
+        data class Newer(val release: Release) : Result
+        data object UpToDate : Result
+        data object NoReleases : Result
+        data class Failed(val reason: String = "") : Result
+    }
+
+    suspend fun check(@Suppress("UNUSED_PARAMETER") manual: Boolean = false): Release? = null
+    suspend fun checkNow(@Suppress("UNUSED_PARAMETER") context: Context): Result = Result.UpToDate
+    fun schedule(@Suppress("UNUSED_PARAMETER") context: Context) = Unit
+    suspend fun newest(@Suppress("UNUSED_PARAMETER") context: Context, current: Release): Release = current
 }
 
 object Ringtones {
@@ -117,8 +150,42 @@ data class ArtistSummary(
 )
 
 object MusicRepository {
+    private val _homeMore = MutableStateFlow<List<com.tanmaydatta.onecraft.data.model.HomeShelf>>(emptyList())
+    val homeMore: StateFlow<List<com.tanmaydatta.onecraft.data.model.HomeShelf>> = _homeMore.asStateFlow()
+
+    private val _seeds = MutableStateFlow<List<com.tanmaydatta.onecraft.data.reco.ArtistSeed>>(emptyList())
+    val seeds: StateFlow<List<com.tanmaydatta.onecraft.data.reco.ArtistSeed>> = _seeds.asStateFlow()
+
+    fun homeLocale(): String = "en-US"
+    suspend fun home(): List<com.tanmaydatta.onecraft.data.model.HomeShelf> = emptyList()
+    fun refreshPicks(): kotlinx.coroutines.Deferred<List<com.tanmaydatta.onecraft.data.model.HomeShelf>> =
+        kotlinx.coroutines.CompletableDeferred(emptyList())
+    suspend fun libraryPlaylists(): List<com.tanmaydatta.onecraft.data.model.ShelfItem> = emptyList()
+    fun typeOf(@Suppress("UNUSED_PARAMETER") id: String): com.tanmaydatta.onecraft.data.model.BrowseType = com.tanmaydatta.onecraft.data.model.BrowseType.PLAYLIST
     suspend fun collection(@Suppress("UNUSED_PARAMETER") id: String): CollectionResult = CollectionResult()
     suspend fun artistIdFor(@Suppress("UNUSED_PARAMETER") song: Song, @Suppress("UNUSED_PARAMETER") name: String): String? = null
     suspend fun artist(@Suppress("UNUSED_PARAMETER") id: String): ArtistSummary = ArtistSummary(id = id)
+    suspend fun search(
+        @Suppress("UNUSED_PARAMETER") query: String,
+        @Suppress("UNUSED_PARAMETER") limit: Int = 20,
+    ): List<Song> = emptyList()
+    suspend fun search(
+        @Suppress("UNUSED_PARAMETER") query: String,
+        @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter,
+    ): List<com.tanmaydatta.onecraft.data.model.SearchResult> = emptyList()
+    suspend fun suggestions(@Suppress("UNUSED_PARAMETER") query: String): List<String> = emptyList()
+    suspend fun searchPage(
+        @Suppress("UNUSED_PARAMETER") query: String,
+        @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter = com.tanmaydatta.onecraft.data.model.SearchFilter.ALL,
+    ): Pair<List<com.tanmaydatta.onecraft.data.model.SearchResult>, String?> = emptyList<com.tanmaydatta.onecraft.data.model.SearchResult>() to null
+    suspend fun searchMore(
+        @Suppress("UNUSED_PARAMETER") continuation: String,
+        @Suppress("UNUSED_PARAMETER") filter: com.tanmaydatta.onecraft.data.model.SearchFilter = com.tanmaydatta.onecraft.data.model.SearchFilter.ALL,
+    ): Pair<List<com.tanmaydatta.onecraft.data.model.SearchResult>, String?> = emptyList<com.tanmaydatta.onecraft.data.model.SearchResult>() to null
+    suspend fun resolve(@Suppress("UNUSED_PARAMETER") url: String): Song? = null
+    suspend fun shelves(
+        @Suppress("UNUSED_PARAMETER") browseId: String,
+        @Suppress("UNUSED_PARAMETER") params: String? = null,
+    ): List<com.tanmaydatta.onecraft.data.model.HomeShelf> = emptyList()
     fun refreshHomeRecommendations() = Unit
 }

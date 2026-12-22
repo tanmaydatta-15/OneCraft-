@@ -8,12 +8,12 @@ const val PLAYER_ART_PX = 1080
 
 enum class QueueTier { USER, CONTEXT, AUTOPLAY }
 
-enum class BrowseType { ARTIST, ALBUM, PLAYLIST, PODCAST }
+enum class BrowseType { ARTIST, ALBUM, PLAYLIST, PODCAST, OTHER }
 
-enum class PlaylistPrivacy(val label: String) {
-    PRIVATE("Private"),
-    UNLISTED("Unlisted"),
-    PUBLIC("Public"),
+enum class PlaylistPrivacy(val label: String, val linkWorks: Boolean = false) {
+    PRIVATE("Private", false),
+    UNLISTED("Unlisted", true),
+    PUBLIC("Public", true),
 }
 
 @Immutable
@@ -29,6 +29,9 @@ data class Song(
     val isExplicit: Boolean? = null,
     val smartShuffle: Boolean = false,
     val queueTier: QueueTier = QueueTier.CONTEXT,
+    val isVideo: Boolean = false,
+    val addedAt: Long = 0L,
+    val playbackSourceId: String? = null,
 ) {
     val id: String get() = videoId
 }

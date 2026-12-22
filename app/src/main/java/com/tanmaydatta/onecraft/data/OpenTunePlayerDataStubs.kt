@@ -65,8 +65,8 @@ object NerdStats {
 
 object DebugLog {
     fun d(@Suppress("UNUSED_PARAMETER") tag: String, @Suppress("UNUSED_PARAMETER") msg: String) = Unit
-    fun w(@Suppress("UNUSED_PARAMETER") tag: String, @Suppress("UNUSED_PARAMETER") msg: String) = Unit
-    fun e(@Suppress("UNUSED_PARAMETER") tag: String, @Suppress("UNUSED_PARAMETER") msg: String) = Unit
+    fun w(@Suppress("UNUSED_PARAMETER") tag: String, @Suppress("UNUSED_PARAMETER") msg: String, @Suppress("UNUSED_PARAMETER") err: Throwable? = null) = Unit
+    fun e(@Suppress("UNUSED_PARAMETER") tag: String, @Suppress("UNUSED_PARAMETER") msg: String, @Suppress("UNUSED_PARAMETER") err: Throwable? = null) = Unit
 }
 
 object LogExport {

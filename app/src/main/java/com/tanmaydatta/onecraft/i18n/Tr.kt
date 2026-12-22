@@ -11,10 +11,15 @@ object Tr {
         active = strings
     }
 
+    @Volatile
+    var language: String = ""
+        private set
+
     fun use(
         @Suppress("UNUSED_PARAMETER") context: Context,
-        @Suppress("UNUSED_PARAMETER") tag: String,
+        tag: String,
     ) {
+        language = tag
         active = emptyMap()
     }
 

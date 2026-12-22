@@ -76,3 +76,9 @@ fun Modifier.pageBleedPadding(bleed: PageBleed? = null): Modifier {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+fun rememberBleedPadding(
+    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+): androidx.compose.foundation.layout.PaddingValues = contentPadding
+
