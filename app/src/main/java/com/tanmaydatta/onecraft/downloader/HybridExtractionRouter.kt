@@ -1087,8 +1087,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                                         .header("Range", "bytes=${range.first}-${range.last}")
                                     headers.forEach { (k, v) -> reqBuilder.header(k, v) }
                                     streamClient.newCall(reqBuilder.build()).execute().use { resp ->
-                                        if (resp.code != 206 && resp.code != 200) {
-                                            error("HTTP ${resp.code} for range ${range.first}-${range.last}")
+                                        if (resp.code != 206) {
+                                            failedFlag.set(true)
+                                            error("Expected HTTP 206 for range ${range.first}-${range.last}, got HTTP ${resp.code}")
                                         }
                                         val body = resp.body ?: error("Empty range body")
                                         var pos = range.first

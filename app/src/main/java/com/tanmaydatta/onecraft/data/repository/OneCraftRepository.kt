@@ -597,7 +597,8 @@ class OneCraftRepository(
     suspend fun updateTrackMetadata(
         trackId: String,
         tags: com.tanmaydatta.onecraft.metadata.EditableAudioTags,
-        artworkUriString: String?
+        artworkUriString: String?,
+        updatedUriString: String? = null,
     ): MediaTrack? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         dao.updateTrackMetadata(
@@ -617,7 +618,16 @@ class OneCraftRepository(
             artworkUriString = artworkUriString,
             dateModified = now
         )
+        if (!updatedUriString.isNullOrBlank()) {
+            dao.updateTrackUri(trackId, updatedUriString, now)
+        }
         dao.getTrackById(trackId)?.toDomain()
+    }
+
+    suspend fun cacheTrackLyrics(trackId: String, rawLyrics: String) = withContext(Dispatchers.IO) {
+        if (rawLyrics.isNotBlank()) {
+            dao.updateTrackLyrics(trackId, rawLyrics)
+        }
     }
 
     private fun TrackRecordEntity.toDomain(): MediaTrack {

@@ -664,9 +664,9 @@ private fun MeshGradient(artworkUrl: String?, animate: Boolean, modifier: Modifi
         // Darker toward the bottom so the title and controls stay readable.
         drawRect(
             Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.04f),
-                0.5f to Color.Black.copy(alpha = 0.14f),
-                1f to Color.Black.copy(alpha = 0.36f),
+                0f to Color.Black.copy(alpha = 0.10f),
+                0.5f to Color.Black.copy(alpha = 0.18f),
+                1f to Color.Black.copy(alpha = 0.35f),
             ),
         )
         // Fine grain, so the wide soft fields don't show as bands.
@@ -1127,16 +1127,13 @@ fun SeekBar(
     }
     val thumbRadius by animateDpAsState(if (thumbShown) maxOf(7.dp, base * 0.9f + 3.dp) else 0.dp, label = "thumb")
     val lineThumb = look.seekbarThumb == com.tanmaydatta.onecraft.data.settings.SeekbarThumb.LINE
-    val active = when (look.seekbarColor) {
-        com.tanmaydatta.onecraft.data.settings.SeekbarColor.PLAIN -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.primary
-    }
+    val active = Color.White
     val gradientEnd = MaterialTheme.colorScheme.tertiary
     val gradient = look.seekbarColor == com.tanmaydatta.onecraft.data.settings.SeekbarColor.GRADIENT
     val shownMarks = if (look.seekbarMarks) marks else emptyList()
-    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-    val bufferedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-    val markDot = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val inactive = Color.White.copy(alpha = 0.24f)
+    val bufferedColor = Color.White.copy(alpha = 0.40f)
+    val markDot = Color.White.copy(alpha = 0.72f)
 
     val seekHaptics = com.tanmaydatta.onecraft.ui.components.rememberHaptics()
     fun fraction(): Float = dragFraction ?: heldFraction
@@ -1564,7 +1561,7 @@ fun SeekBar(
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (loading) "--:--" else formatTime(elapsedSeconds * 1000), modifier = Modifier.width(timeWidth),
-                    style = timeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    style = timeStyle, color = Color.White.copy(alpha = 0.72f), maxLines = 1)
                 // Keep this button below the seek target, including its minimum touch bounds.
                 quality?.let { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { it() } }
                 Text(
@@ -1576,7 +1573,7 @@ fun SeekBar(
                     modifier = Modifier.width(timeWidth),
                     style = timeStyle,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1,
                 )
             }

@@ -201,10 +201,19 @@ class MediaDownloadWorker(
             }
 
             if (outputResult.isFailure) {
-                val err = outputResult.exceptionOrNull()?.message ?: "Download failed"
+                val ex = outputResult.exceptionOrNull()
+                val err = ex?.message ?: "Download failed"
                 if (err.equals("Paused", ignoreCase = true) || router.isPaused(taskId)) {
                     pausedByRequest = true
                     return Result.failure(Data.Builder().putString(KEY_ERROR, "Paused").build())
+                }
+                if (!err.equals("Cancelled", ignoreCase = true)) {
+                    com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                        applicationContext,
+                        "MediaDownloadWorker",
+                        "Download failed for $url: $err",
+                        ex
+                    )
                 }
                 return Result.failure(Data.Builder().putString(KEY_ERROR, err).build())
             }
@@ -299,7 +308,16 @@ class MediaDownloadWorker(
             )
         } catch (t: Throwable) {
             if (router.isPaused(taskId)) pausedByRequest = true
-            Result.failure(Data.Builder().putString(KEY_ERROR, if (pausedByRequest) "Paused" else (t.message ?: "Download failed")).build())
+            val msg = if (pausedByRequest) "Paused" else (t.message ?: "Download failed")
+            if (!pausedByRequest && !msg.equals("Cancelled", ignoreCase = true)) {
+                com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                    applicationContext,
+                    "MediaDownloadWorker",
+                    "Worker exception for $url: $msg",
+                    t
+                )
+            }
+            Result.failure(Data.Builder().putString(KEY_ERROR, msg).build())
         } finally {
             if (!pausedByRequest && !router.isPaused(taskId)) {
                 runCatching { workDir.deleteRecursively() }

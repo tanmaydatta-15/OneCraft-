@@ -118,6 +118,7 @@ class PlayerViewModel {
     internal var onUpdateSound: (((SoundSettings) -> SoundSettings) -> Unit)? = null
     internal var onLyricsOffset: ((String, Long) -> Unit)? = null
     internal var onLyricsSource: ((LyricsSource) -> Unit)? = null
+    internal var onRetryLyrics: (() -> Unit)? = null
 
     internal fun pushPlayback(
         song: Song?,
@@ -179,6 +180,7 @@ class PlayerViewModel {
     fun setVideoMode(video: Boolean) { _videoMode.value = video }
     fun setLyricsOffset(videoId: String, offsetMs: Long) { onLyricsOffset?.invoke(videoId, offsetMs) }
     fun setLyricsSource(source: LyricsSource) { onLyricsSource?.invoke(source) }
+    fun retryLyrics() { onRetryLyrics?.invoke() }
     fun updateLyrics(lyrics: Lyrics?) {
         _lyrics.value = if (lyrics == null) LyricsState.NotFound else LyricsState.Found(lyrics)
     }

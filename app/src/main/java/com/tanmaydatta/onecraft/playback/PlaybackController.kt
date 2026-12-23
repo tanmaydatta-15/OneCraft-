@@ -791,14 +791,23 @@ class PlaybackController(
                 queue = updatedQueue
             )
         }
-        // Only replace non-active queue items so active playback never stutters or restarts
         val controller = mediaController ?: return
         val idx = _uiState.value.queue.indexOfFirst { it.id == updated.id }
-        if (idx in 0 until controller.mediaItemCount && idx != controller.currentMediaItemIndex) {
+        if (idx in 0 until controller.mediaItemCount) {
             scope.launch {
                 val bytes = withContext(Dispatchers.IO) { loadArtworkBytes(updated) }
-                if (idx != controller.currentMediaItemIndex && _uiState.value.queue.getOrNull(idx)?.id == updated.id) {
-                    runCatching { controller.replaceMediaItem(idx, buildMediaItem(updated, bytes)) }
+                if (_uiState.value.queue.getOrNull(idx)?.id != updated.id) return@launch
+                val newItem = buildMediaItem(updated, bytes)
+                if (idx == controller.currentMediaItemIndex) {
+                    val savedPos = controller.currentPosition
+                    val wasPlaying = controller.isPlaying
+                    runCatching {
+                        controller.replaceMediaItem(idx, newItem)
+                        if (savedPos > 0L) controller.seekTo(savedPos)
+                        if (wasPlaying && !controller.isPlaying) controller.play()
+                    }
+                } else {
+                    runCatching { controller.replaceMediaItem(idx, newItem) }
                 }
             }
         }

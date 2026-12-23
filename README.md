@@ -1,5 +1,9 @@
 <div align="center">
 
+<p align="center">
+  <img src="docs/logo.png" width="112" alt="OneCraft logo" />
+</p>
+
 <h1>OneCraft</h1>
 
 <p>

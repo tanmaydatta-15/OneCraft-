@@ -56,6 +56,38 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
                 if (file.exists()) file.delete()
             }
         }
+
+        fun appendErrorLog(
+            context: android.content.Context,
+            tag: String,
+            message: String,
+            throwable: Throwable? = null,
+        ) {
+            runCatching {
+                val timestamp = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss.SSS Z",
+                    java.util.Locale.US
+                ).format(java.util.Date())
+                val entry = buildString {
+                    appendLine("=== [$timestamp] $tag ===")
+                    appendLine(message)
+                    if (throwable != null) {
+                        appendLine(Log.getStackTraceString(throwable))
+                    }
+                    appendLine()
+                }
+                val file = java.io.File(context.filesDir, CRASH_LOG_FILE)
+                val existing = if (file.exists()) file.readText(Charsets.UTF_8) else ""
+                val combined = (existing + entry).let {
+                    if (it.length > 32_000) it.takeLast(32_000) else it
+                }
+                java.io.FileOutputStream(file, false).use { out ->
+                    out.write(combined.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    runCatching { out.fd.sync() }
+                }
+            }
+        }
     }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

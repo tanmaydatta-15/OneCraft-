@@ -177,4 +177,77 @@ class OneCraftFinalizationTest {
             )
         )
     }
+
+    @Test
+    fun cleanSearchTerms_stripsMovieNoiseExtensionsAndSelectsPrimaryArtist() {
+        val sample = """Sargam Jassu , Nakash Aziz - Chaap Tilak (From "Dark 7 White")"""
+        val cleaned = com.tanmaydatta.onecraft.metadata.AutoTagEngine.cleanSearchTerms(sample, "")
+        assertEquals("Chaap Tilak", cleaned.cleanTitle)
+        assertEquals("Sargam Jassu, Nakash Aziz", cleaned.cleanArtist)
+        assertEquals("Sargam Jassu", cleaned.primaryArtist)
+        assertEquals("Chaap Tilak Sargam Jassu", cleaned.query)
+
+        val noisy = """SpotiDown.App - Arijit Singh , Shreya Ghoshal - Tum Hi Ho [Official Video] (Remix).m4a"""
+        val cleanedNoisy = com.tanmaydatta.onecraft.metadata.AutoTagEngine.cleanSearchTerms(noisy, "<unknown>")
+        assertEquals("Arijit Singh, Shreya Ghoshal", cleanedNoisy.cleanArtist)
+        assertEquals("Tum Hi Ho", cleanedNoisy.cleanTitle)
+        assertEquals("Arijit Singh", cleanedNoisy.primaryArtist)
+        assertEquals("Tum Hi Ho Arijit Singh", cleanedNoisy.query)
+    }
+
+    @Test
+    fun selectBestCandidate_prefersClosestDurationSyncedThenPlain() {
+        val farSynced = com.tanmaydatta.onecraft.metadata.LyricsRepository.LrcLibCandidate(
+            durationSec = 250.0,
+            result = com.tanmaydatta.onecraft.metadata.LyricsFetchResult(
+                provider = com.tanmaydatta.onecraft.metadata.LyricsProvider.LRCLIB,
+                isSynced = true,
+                lines = listOf(LyricLine(1_000L, "Far")),
+                plainText = "Far"
+            )
+        )
+        val closeSynced = com.tanmaydatta.onecraft.metadata.LyricsRepository.LrcLibCandidate(
+            durationSec = 182.0,
+            result = com.tanmaydatta.onecraft.metadata.LyricsFetchResult(
+                provider = com.tanmaydatta.onecraft.metadata.LyricsProvider.LRCLIB,
+                isSynced = true,
+                lines = listOf(LyricLine(1_000L, "Close")),
+                plainText = "Close"
+            )
+        )
+        val exactPlain = com.tanmaydatta.onecraft.metadata.LyricsRepository.LrcLibCandidate(
+            durationSec = 180.0,
+            result = com.tanmaydatta.onecraft.metadata.LyricsFetchResult(
+                provider = com.tanmaydatta.onecraft.metadata.LyricsProvider.LRCLIB,
+                isSynced = false,
+                lines = listOf(LyricLine(0L, "Plain")),
+                plainText = "Plain"
+            )
+        )
+        val chosen = com.tanmaydatta.onecraft.metadata.LyricsRepository.selectBestCandidate(
+            listOf(farSynced, exactPlain, closeSynced),
+            durationMs = 180_000L
+        )
+        assertEquals("Close", chosen?.plainText)
+        assertTrue(chosen?.isSynced == true)
+
+        val plainOnly = com.tanmaydatta.onecraft.metadata.LyricsRepository.selectBestCandidate(
+            listOf(exactPlain),
+            durationMs = 180_000L
+        )
+        assertEquals("Plain", plainOnly?.plainText)
+        assertFalse(plainOnly?.isSynced == true)
+    }
+
+    @Test
+    fun parseLyricsText_parsesLrcLibCentisecondsAndMilliseconds() {
+        val lrc = """
+            [00:12.34]First synced line
+            [01:05.678]Second synced line
+        """.trimIndent()
+        val lines = AudioMetadataEngine.parseLyricsText(lrc, durationMs = 200_000L)
+        assertEquals(2, lines.size)
+        assertEquals(LyricLine(12_340L, "First synced line"), lines[0])
+        assertEquals(LyricLine(65_678L, "Second synced line"), lines[1])
+    }
 }

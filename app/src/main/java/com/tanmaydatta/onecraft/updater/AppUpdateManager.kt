@@ -944,6 +944,12 @@ class AppUpdateManager(private val context: Context) {
             onProgress(1f)
             Result.success(destFile)
         } catch (t: Throwable) {
+            com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                context,
+                "AppUpdateManager.downloadApk",
+                "Failed downloading APK from $apkUrl: ${t.message}",
+                t
+            )
             Result.failure(t)
         }
     }
@@ -954,7 +960,8 @@ class AppUpdateManager(private val context: Context) {
         return runCatching {
             val req = Request.Builder()
                 .url(apkUrl)
-                .header("User-Agent", "OneCraft-Updater/2.1")
+                .header("Accept", "application/octet-stream")
+                .header("User-Agent", "OneCraft-Updater/3.0")
                 .header("Range", "bytes=0-0")
                 .build()
             httpClient.newCall(req).execute().use { resp ->
@@ -1000,13 +1007,14 @@ class AppUpdateManager(private val context: Context) {
                                 val range = queue.poll() ?: break
                                 val req = Request.Builder()
                                     .url(finalUrl)
-                                    .header("User-Agent", "OneCraft-Updater/2.1")
+                                    .header("Accept", "application/octet-stream")
+                                    .header("User-Agent", "OneCraft-Updater/3.0")
                                     .header("Range", "bytes=${range.first}-${range.last}")
                                     .build()
                                 httpClient.newCall(req).execute().use { resp ->
-                                    if (resp.code != 206 && resp.code != 200) {
+                                    if (resp.code != 206) {
                                         failed.set(true)
-                                        error("HTTP ${resp.code}")
+                                        error("Expected HTTP 206 for range ${range.first}-${range.last}, got HTTP ${resp.code}")
                                     }
                                     val body = resp.body ?: error("Empty APK range")
                                     var pos = range.first
@@ -1030,6 +1038,14 @@ class AppUpdateManager(private val context: Context) {
                 }
             }
             !failed.get() && destFile.length() >= totalBytes
+        }.onFailure { err ->
+            Log.w(TAG, "Parallel APK download failed; falling back to single stream: ${err.message}")
+            com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                context,
+                "AppUpdateManager.downloadApkParallel",
+                "Parallel download fell back to single stream for $finalUrl: ${err.message}",
+                err
+            )
         }.getOrDefault(false)
     }
 
@@ -1040,11 +1056,12 @@ class AppUpdateManager(private val context: Context) {
     ) {
         val req = Request.Builder()
             .url(apkUrl)
-            .header("User-Agent", "OneCraft-Updater/2.1")
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "OneCraft-Updater/3.0")
             .build()
         httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                error("Download failed (HTTP ${resp.code})")
+                error("Download failed (HTTP ${resp.code} ${resp.message})")
             }
             val body = resp.body ?: error("Empty APK response")
             val totalBytes = body.contentLength().coerceAtLeast(1L)

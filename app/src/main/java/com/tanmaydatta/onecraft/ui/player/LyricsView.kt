@@ -145,6 +145,7 @@ fun LyricsView(
     shareOffsetMs: Long = 0,
     /** Told whether a swipe down on the lines is the player's, and where they are (see [LyricsReach]). */
     reach: LyricsReach? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     // The song and its lines as they were when sharing began, so a song
     // change while the sheet is open can't mix one song's words with another's.
@@ -172,7 +173,21 @@ fun LyricsView(
                 }
             }
             is LyricsState.NotFound -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                MessageState(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lyrics), "No lyrics for this one", message = "None of your lyrics sources has this track yet. You can change them in Settings › Lyrics sources.")
+                MessageState(
+                    com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lyrics),
+                    "No lyrics found",
+                    message = "Check your connection or tap Retry to search again.",
+                    action = onRetry?.let { retry ->
+                        {
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = retry,
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    },
+                )
             }
             is LyricsState.Found -> when (val lyrics = state.lyrics) {
                 is Lyrics.Synced ->

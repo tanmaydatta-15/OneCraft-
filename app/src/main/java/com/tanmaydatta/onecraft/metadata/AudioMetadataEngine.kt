@@ -629,14 +629,49 @@ object AudioMetadataEngine {
                             fileToWrite.inputStream().use { input -> input.copyTo(out) }
                         } ?: return@withContext TagSaveResult.Error("Storage denied write stream for this track.")
 
+                        val cleanTitle = sanitizeFileNameSegment(tags.title)
+                        val cleanArtist = sanitizeFileNameSegment(tags.artist)
+                        val desiredDisplayName = if (cleanTitle.isNotBlank()) {
+                            val base = if (cleanArtist.isNotBlank()) "$cleanArtist - $cleanTitle" else cleanTitle
+                            "$base.$ext"
+                        } else null
+
                         runCatching {
                             val cv = ContentValues().apply {
                                 put(MediaStore.Audio.Media.TITLE, tags.title.trim())
                                 if (tags.artist.isNotBlank()) put(MediaStore.Audio.Media.ARTIST, tags.artist.trim())
                                 if (tags.album.isNotBlank()) put(MediaStore.Audio.Media.ALBUM, tags.album.trim())
+                                if (desiredDisplayName != null) {
+                                    put(MediaStore.MediaColumns.DISPLAY_NAME, desiredDisplayName)
+                                }
                                 put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                             }
                             context.contentResolver.update(trackUri, cv, null, null)
+                        }
+
+                        // Query resolved file path for MediaScanner & sidecar .lrc
+                        runCatching {
+                            context.contentResolver.query(
+                                trackUri,
+                                arrayOf(MediaStore.MediaColumns.DATA),
+                                null,
+                                null,
+                                null
+                            )?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val dataPath = cursor.getString(0)
+                                    if (!dataPath.isNullOrBlank()) {
+                                        renamedPath = dataPath
+                                        val f = File(dataPath)
+                                        if (tags.embeddedLyrics.isNotBlank() && f.parentFile?.canWrite() == true) {
+                                            runCatching {
+                                                File(f.parentFile, "${f.nameWithoutExtension}.lrc").writeText(tags.embeddedLyrics)
+                                            }
+                                        }
+                                        MediaScannerConnection.scanFile(context, arrayOf(dataPath), null, null)
+                                    }
+                                }
+                            }
                         }
                     } catch (sec: SecurityException) {
                         val intentSender = when {

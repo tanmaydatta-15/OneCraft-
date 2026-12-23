@@ -346,6 +346,16 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     init {
         playbackController.connect()
         viewModelScope.launch {
+            playbackState
+                .map { it.currentTrack }
+                .distinctUntilChangedBy { it?.id }
+                .collect { track ->
+                    if (track != null) {
+                        loadLyricsForTrack(track)
+                    }
+                }
+        }
+        viewModelScope.launch {
             repository.initializeSeedData()
             val initialSettings = preferences.settings.first()
             if (initialSettings.autoScanOnLaunch) {
@@ -1127,12 +1137,31 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         track: MediaTrack,
         tags: EditableAudioTags,
         updatedArtworkUri: String?,
-        writtenToFile: Boolean
+        writtenToFile: Boolean,
+        renamedFilePath: String? = null,
     ) {
         viewModelScope.launch {
-            val updated = repository.updateTrackMetadata(track.id, tags, updatedArtworkUri)
+            val updatedUriString = if (!renamedFilePath.isNullOrBlank() && Uri.parse(track.uriString).scheme == "file") {
+                Uri.fromFile(File(renamedFilePath)).toString()
+            } else null
+
+            // Evict Coil memory and disk cache for old and new artwork so Player & lists refresh immediately
+            runCatching {
+                val loader = coil.Coil.imageLoader(getApplication())
+                listOfNotNull(track.artworkUriString, updatedArtworkUri, track.uriString, updatedUriString)
+                    .distinct()
+                    .forEach { key ->
+                        loader.memoryCache?.remove(coil.memory.MemoryCache.Key(key))
+                        loader.diskCache?.remove(key)
+                    }
+            }
+
+            val updated = repository.updateTrackMetadata(track.id, tags, updatedArtworkUri, updatedUriString)
             if (updated != null) {
                 playbackController.updateCurrentTrackMetadata(updated)
+                if (tags.embeddedLyrics.isNotBlank() || playbackState.value.currentTrack?.id == updated.id) {
+                    loadLyricsForTrack(updated, forceRefresh = true)
+                }
             }
             _uiState.update {
                 it.copy(
@@ -1304,6 +1333,12 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 triggerApkInstall(apkFile, release)
             }.onFailure { err ->
                 if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                    getApplication(),
+                    "Updater",
+                    "Update download failed for ${release.tagName}: ${err.message}",
+                    err
+                )
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,
@@ -2295,7 +2330,14 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 onCompleted = { title ->
                     viewModelScope.launch { showStatus("Downloaded: $title") }
                 },
-                onError = { msg -> viewModelScope.launch { showStatus(msg) } }
+                onError = { msg ->
+                    com.tanmaydatta.onecraft.OneCraftApplication.appendErrorLog(
+                        getApplication(),
+                        "MediaDownload",
+                        "Download error for $singleUrl: $msg"
+                    )
+                    viewModelScope.launch { showStatus(msg) }
+                }
             )
             result.onSuccess { startedCount++ }.onFailure { lastError = it.message }
         }
@@ -2631,12 +2673,12 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun loadLyricsForTrack(track: MediaTrack) {
-        if (_lyricsState.value.trackId == track.id && _lyricsState.value.results.isNotEmpty()) {
+    fun loadLyricsForTrack(track: MediaTrack, forceRefresh: Boolean = false) {
+        if (!forceRefresh && _lyricsState.value.trackId == track.id && _lyricsState.value.results.isNotEmpty()) {
             return
         }
         lyricsJob?.cancel()
-        val ordered = lyricsRepository.orderedProviders(settings.value.lyricsPriority)
+        val ordered = listOf(LyricsProvider.EMBEDDED, LyricsProvider.LRCLIB, LyricsProvider.GENIUS)
         val initialProvider = ordered.first()
         _lyricsState.value = LyricsUiState(
             trackId = track.id,
@@ -2648,8 +2690,26 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         lyricsJob = viewModelScope.launch {
             var foundAny = false
             for (provider in ordered) {
-                val res = lyricsRepository.fetchFromProvider(track, provider)
+                val res = lyricsRepository.fetchFromProvider(
+                    track = track,
+                    provider = provider,
+                    bypassCache = forceRefresh
+                )
                 if (res != null && res.hasLyrics) {
+                    if (provider == LyricsProvider.LRCLIB) {
+                        val rawToCache = if (res.isSynced && res.lines.isNotEmpty()) {
+                            res.lines.joinToString("\n") { line ->
+                                val totalSec = (line.timeMs / 1000L).coerceAtLeast(0L)
+                                val min = totalSec / 60L
+                                val sec = totalSec % 60L
+                                val cs = ((line.timeMs % 1000L) / 10L).coerceIn(0L, 99L)
+                                String.format(java.util.Locale.US, "[%02d:%02d.%02d]%s", min, sec, cs, line.text)
+                            }
+                        } else {
+                            res.plainText
+                        }
+                        repository.cacheTrackLyrics(track.id, rawToCache)
+                    }
                     _lyricsState.update { state ->
                         if (state.trackId != track.id) state
                         else state.copy(
@@ -2660,6 +2720,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                     foundAny = true
+                    if (res.isSynced) break
                 }
             }
             if (!foundAny) {
@@ -2667,7 +2728,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                     if (state.trackId != track.id) state
                     else state.copy(
                         isLoading = false,
-                        errorMessage = "No lyrics found on LrcLib, Genius, or embedded tags. Try manual search."
+                        errorMessage = "No lyrics found on LrcLib, Genius, or embedded tags."
                     )
                 }
             }

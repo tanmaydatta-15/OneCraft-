@@ -1301,7 +1301,7 @@ fun PlayerLayout(
                 // The player draws its own dark surface, so it sets its own text and
                 // icon color rather than inheriting the app's (light in light theme).
                 CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    LocalContentColor provides Color.White,
                     LocalBackdrop provides backdrop,
                     LocalHazeState provides null,
                 ) {
@@ -1330,6 +1330,7 @@ fun PlayerLayout(
                                         state.lyrics,
                                         lyricsPosition,
                                         onSeek = { actions.seekTo((it - offsetMs).coerceAtLeast(0)) },
+                                        onRetry = { com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.playerViewModel.retryLyrics() },
                                         modifier = Modifier.fillMaxSize().nestedScroll(lyricsScroll)
                                             .swipeRegion(swipeRegions, "lyrics")
                                             .focusIn(!state.ui.reduceAnimation),
@@ -1558,6 +1559,7 @@ fun PlayerLayout(
                                         playing = lyricsPlaying,
                                         seeks = lyricsSeeks,
                                         controlsVisible = !controlsHidden,
+                                        onRetry = { com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.playerViewModel.retryLyrics() },
                                     )
                                 } else if (p == Pane.COVER) {
                                     // The cover's gestures, whatever the design: pointed out the first time the
@@ -1943,6 +1945,7 @@ fun PlayerLayout(
                                                         playing = lyricsPlaying,
                                                         seeks = lyricsSeeks,
                                                         controlsVisible = !controlsHidden,
+                                                        onRetry = { com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.playerViewModel.retryLyrics() },
                                                     )
                                                 } else {
                                                     Text(
@@ -2509,7 +2512,7 @@ fun PlayerLayout(
                             // The same glass as the buttons at rest, bending the player's own backdrop: given
                             // the page's instead, the star and more buttons showed the app's accent as they flew.
                             bigTitle?.let { title -> CompositionLocalProvider(
-                                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                                LocalContentColor provides Color.White,
                                 LocalBackdrop provides backdrop,
                                 LocalHazeState provides null,
                             ) {
@@ -2658,6 +2661,54 @@ fun PlayerLayout(
                 val autoTagContext = androidx.compose.ui.platform.LocalContext.current
                 val autoTagScope = rememberCoroutineScope()
                 var autoTagStatus by remember(current.videoId) { mutableStateOf<String?>(null) }
+                var pendingAutoTagTrack by remember(current.videoId) { mutableStateOf<com.tanmaydatta.onecraft.data.model.MediaTrack?>(null) }
+                val runAutoTag: (com.tanmaydatta.onecraft.data.model.MediaTrack, ((android.content.IntentSender) -> Unit)) -> Unit = { match, launchPermission ->
+                    autoTagScope.launch {
+                        val outcome = com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.autoTagTrack(
+                            context = autoTagContext,
+                            track = match,
+                            onStatus = { status -> autoTagStatus = status },
+                        )
+                        val sender = outcome.needsWritePermission
+                        if (sender != null) {
+                            pendingAutoTagTrack = match
+                            launchPermission(sender)
+                        } else {
+                            android.widget.Toast.makeText(
+                                autoTagContext,
+                                outcome.summary,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                val writePermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+                ) { res ->
+                    val target = pendingAutoTagTrack
+                    pendingAutoTagTrack = null
+                    if (res.resultCode == android.app.Activity.RESULT_OK && target != null) {
+                        autoTagScope.launch {
+                            val outcome = com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.autoTagTrack(
+                                context = autoTagContext,
+                                track = target,
+                                onStatus = { status -> autoTagStatus = status },
+                            )
+                            android.widget.Toast.makeText(
+                                autoTagContext,
+                                outcome.summary,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    } else if (target != null) {
+                        autoTagStatus = "Write permission denied"
+                        android.widget.Toast.makeText(
+                            autoTagContext,
+                            "Write permission denied — audio file unchanged",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
                 SongMenuSheet(
                     current,
                     onDismiss = { showMenu = false },
@@ -2669,12 +2720,14 @@ fun PlayerLayout(
                             if (autoTagStatus == "Searching…" || autoTagStatus == "Writing tags…") return@MenuRow
                             val match = com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.currentTrackFor(current.videoId)
                             if (match != null) {
-                                autoTagScope.launch {
-                                    com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.autoTagTrack(
-                                        context = autoTagContext,
-                                        track = match,
-                                        onStatus = { status -> autoTagStatus = status },
-                                    )
+                                runAutoTag(match) { sender ->
+                                    runCatching {
+                                        writePermLauncher.launch(
+                                            androidx.activity.result.IntentSenderRequest.Builder(sender).build()
+                                        )
+                                    }.onFailure { err ->
+                                        autoTagStatus = "Failed: ${err.message}"
+                                    }
                                 }
                             } else {
                                 autoTagStatus = "Local tracks only"
@@ -2913,7 +2966,7 @@ private fun RowScope.TitleRow(
         if (wrapTitle) Text(
             song.title,
             titleTap,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, color = Color.White),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         ) else MarqueeText(
@@ -2922,12 +2975,13 @@ private fun RowScope.TitleRow(
             style = when {
                 poster && !compact -> MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.3).sp
+                    letterSpacing = (-0.3).sp,
+                    color = Color.White,
                 )
 
-                apple -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                compact -> MaterialTheme.typography.titleLarge
-                else -> MaterialTheme.typography.headlineSmall
+                apple -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = Color.White)
+                compact -> MaterialTheme.typography.titleLarge.copy(color = Color.White)
+                else -> MaterialTheme.typography.headlineSmall.copy(color = Color.White)
             },
         )
         // Each artist's name opens their own page; in the player, the whole line opens the song sheet.
@@ -2952,7 +3006,7 @@ private fun RowScope.TitleRow(
                 style = MaterialTheme.typography.titleSmall.copy(
                     letterSpacing = 2.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color.White.copy(alpha = 0.72f)
                 ),
                 modifier = Modifier.padding(top = 4.dp).then(sheetTap),
             )
@@ -2960,8 +3014,8 @@ private fun RowScope.TitleRow(
             song.artist,
             onArtist = named?.let { open -> { name: String -> open(song, name) } },
             explicit = song.isExplicit == true,
-            style = if (apple) MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else MaterialTheme.typography.titleMedium,
+            style = if (apple) MaterialTheme.typography.titleLarge.copy(color = Color.White.copy(alpha = 0.72f))
+            else MaterialTheme.typography.titleMedium.copy(color = Color.White.copy(alpha = 0.72f)),
             modifier = sheetTap,
         )
     }

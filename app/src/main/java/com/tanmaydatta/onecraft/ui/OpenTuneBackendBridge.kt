@@ -86,12 +86,13 @@ object OpenTuneBackendBridge {
             onStatus = onStatus,
         )
         val vm = attachedViewModel
-        if (vm != null && outcome.needsWritePermission == null) {
+        if (vm != null && outcome.needsWritePermission == null && outcome.writtenToFile) {
             vm.onTagEditorSaved(
                 track = track,
                 tags = outcome.tags,
                 updatedArtworkUri = outcome.artworkUri,
-                writtenToFile = outcome.writtenToFile,
+                writtenToFile = true,
+                renamedFilePath = outcome.renamedFilePath,
             )
         }
         return outcome
@@ -174,6 +175,11 @@ object OpenTuneBackendBridge {
             if (match != null) viewModel.playbackController.playNextInQueue(match)
         }
         playerViewModel.onDismiss = { viewModel.dismissPlayback() }
+        playerViewModel.onRetryLyrics = {
+            viewModel.playbackState.value.currentTrack?.let { current ->
+                viewModel.loadLyricsForTrack(current, forceRefresh = true)
+            }
+        }
 
         // 2. DSP / Equalizer hook
         SoundEffects.onApply = { sound ->

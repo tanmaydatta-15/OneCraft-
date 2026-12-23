@@ -46,6 +46,7 @@ class MainActivity : FragmentActivity() {
             val settings by echoViewModel.settings.collectAsStateWithLifecycle()
             val settingsLoaded by echoViewModel.settingsLoaded.collectAsStateWithLifecycle()
             val playbackState by echoViewModel.playbackState.collectAsStateWithLifecycle()
+            val uiState by echoViewModel.uiState.collectAsStateWithLifecycle()
             val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsStateWithLifecycle()
             val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsStateWithLifecycle()
             var themeSeeded by remember { mutableStateOf(false) }
@@ -133,11 +134,12 @@ class MainActivity : FragmentActivity() {
             }
 
             val view = LocalView.current
+            val isPlayerExpanded = uiState.isPlayerExpanded
             if (!view.isInEditMode) {
                 SideEffect {
                     val controller = WindowCompat.getInsetsController(window, view)
-                    controller.isAppearanceLightStatusBars = !useDarkTheme
-                    controller.isAppearanceLightNavigationBars = !useDarkTheme
+                    controller.isAppearanceLightStatusBars = !useDarkTheme && !isPlayerExpanded
+                    controller.isAppearanceLightNavigationBars = !useDarkTheme && !isPlayerExpanded
                 }
             }
 

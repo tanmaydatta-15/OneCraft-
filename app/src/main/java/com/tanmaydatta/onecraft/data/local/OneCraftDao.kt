@@ -72,6 +72,12 @@ interface OneCraftDao {
         dateModified: Long
     )
 
+    @Query("UPDATE track_records SET uriString = :uriString, dateModified = :dateModified WHERE trackId = :trackId")
+    suspend fun updateTrackUri(trackId: String, uriString: String, dateModified: Long)
+
+    @Query("UPDATE track_records SET embeddedLyrics = :lyrics WHERE trackId = :trackId")
+    suspend fun updateTrackLyrics(trackId: String, lyrics: String)
+
     @Query("SELECT * FROM artist_artwork")
     fun observeArtistArtworks(): Flow<List<ArtistArtworkEntity>>
 

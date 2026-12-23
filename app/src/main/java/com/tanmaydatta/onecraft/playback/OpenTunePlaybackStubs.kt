@@ -156,7 +156,7 @@ object SleepTimer {
     private val _state = MutableStateFlow<State>(State.Off)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val _windDown = MutableStateFlow(1f)
+    private val _windDown = MutableStateFlow(0f)
     val windDown: StateFlow<Float> = _windDown.asStateFlow()
 
     private val _endsAtMs = MutableStateFlow<Long?>(null)
@@ -168,6 +168,7 @@ object SleepTimer {
     fun startMinutes(minutes: Int) {
         val now = System.currentTimeMillis()
         val end = now + minutes * 60_000L
+        _windDown.value = 0f
         _startedAtMs.value = now
         _endsAtMs.value = end
         _state.value = State.At(now, end)
@@ -181,12 +182,14 @@ object SleepTimer {
     }
 
     fun endOfTrack() {
+        _windDown.value = 0f
         _endsAtMs.value = null
         _startedAtMs.value = null
         _state.value = State.EndOfTrack
     }
 
     fun cancel() {
+        _windDown.value = 0f
         _endsAtMs.value = null
         _startedAtMs.value = null
         _state.value = State.Off

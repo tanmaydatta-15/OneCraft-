@@ -32,21 +32,34 @@ import kotlin.math.min
 @Immutable
 internal class CoverTones(val deep: Color, val second: Color, val base: Color, val lights: List<Color>)
 
+internal fun clampCoverSwatch(color: Color, minLightness: Float = 0.22f, maxLightness: Float = 0.38f, minSaturation: Float = 0.35f): Color {
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(color.toArgb(), hsl)
+    if (hsl[1] > 0.08f) {
+        hsl[1] = hsl[1].coerceAtLeast(minSaturation).coerceAtMost(0.85f)
+    }
+    hsl[2] = hsl[2].coerceIn(minLightness, maxLightness)
+    return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+}
+
 internal fun coverTones(palette: List<Color>, scheme: ColorScheme): CoverTones {
     if (palette.isEmpty()) {
-        return CoverTones(scheme.primaryContainer, scheme.secondaryContainer, scheme.surface,
-            listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.inversePrimary))
+        return CoverTones(
+            deep = clampCoverSwatch(scheme.primaryContainer, 0.24f, 0.38f),
+            second = clampCoverSwatch(scheme.secondaryContainer, 0.22f, 0.34f),
+            base = clampCoverSwatch(scheme.surface, 0.22f, 0.28f),
+            lights = listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.inversePrimary),
+        )
     }
     val hct = palette.map { Hct.fromInt(it.toArgb()) }
+    val vibrant = palette.firstOrNull { Hct.fromInt(it.toArgb()).chroma >= LIKE_MIN_SOURCE_CHROMA } ?: palette.first()
+    val secondRaw = palette.getOrNull(1) ?: Color(Hct.from((Hct.fromInt(vibrant.toArgb()).hue + 28) % 360, Hct.fromInt(vibrant.toArgb()).chroma, 35.0).toInt())
     fun at(c: Hct, tone: Double, maxChroma: Double) = Color(Hct.from(c.hue, min(c.chroma, maxChroma), tone).toInt())
-    val first = hct[0]
-    // A cover of one colour: its second is the same hue a little turned, so the two still differ.
-    val other = hct.getOrNull(1) ?: Hct.from((first.hue + 28) % 360, first.chroma, first.tone)
     val lights = List(4) { i -> at(hct[i % hct.size], LIGHT_TONE, 90.0) }
     return CoverTones(
-        deep = at(first, DEEP_TONE, 80.0),
-        second = at(other, SECOND_TONE, 80.0),
-        base = at(first, BASE_TONE, 12.0),
+        deep = clampCoverSwatch(vibrant, minLightness = 0.26f, maxLightness = 0.38f),
+        second = clampCoverSwatch(secondRaw, minLightness = 0.22f, maxLightness = 0.34f),
+        base = clampCoverSwatch(vibrant, minLightness = 0.22f, maxLightness = 0.26f),
         lights = lights,
     )
 }
@@ -171,12 +184,22 @@ internal fun sheetTint(palette: List<Color>, dark: Boolean, black: Boolean = fal
     fun on(tone: Double) = if (colourful != null) accent(tone) else Color(Hct.from(LIKE_RED_HUE, LIKE_MIN_CHROMA + 20.0, tone).toInt())
     return if (dark) {
         val accent = accent(ACCENT_TONE_ON_DARK)
+        val vibrantColor = colourful?.let { Color(it.toInt()) } ?: main?.let { Color(it.toInt()) }
+        val tintedFill = if (black) Color.Black
+        else if (plain || vibrantColor == null) surface(SHEET_TONE_DARK, 16.0)
+        else clampCoverSwatch(vibrantColor, minLightness = 0.22f, maxLightness = 0.28f, minSaturation = 0.35f)
+        val tintedCard = if (black) surface(9.0, 0.0)
+        else if (plain || vibrantColor == null) surface(SHEET_TONE_DARK + 6.0, 18.0)
+        else clampCoverSwatch(vibrantColor, minLightness = 0.26f, maxLightness = 0.33f, minSaturation = 0.35f)
+        val tintedRaised = if (black) surface(16.0, 0.0)
+        else if (plain || vibrantColor == null) surface(SHEET_TONE_DARK + 12.0, 20.0)
+        else clampCoverSwatch(vibrantColor, minLightness = 0.31f, maxLightness = 0.38f, minSaturation = 0.35f)
         SheetTint(
-            fill = if (black) Color.Black else surface(SHEET_TONE_DARK, 16.0),
-            card = surface(if (black) 9.0 else SHEET_TONE_DARK + 6.0, 18.0),
-            raised = surface(if (black) 16.0 else SHEET_TONE_DARK + 12.0, 20.0),
-            ink = surface(97.0, 4.0),
-            inkSoft = surface(78.0, 10.0),
+            fill = tintedFill,
+            card = tintedCard,
+            raised = tintedRaised,
+            ink = Color.White,
+            inkSoft = Color.White.copy(alpha = 0.72f),
             accent = accent,
             onAccent = colourful?.let { Color(Hct.from(it.hue, min(it.chroma, 24.0), 14.0).toInt()) } ?: Color(Hct.from(hue, 0.0, 12.0).toInt()),
             on = on(if (colourful != null) ACCENT_TONE_ON_DARK else 60.0),
