@@ -4,6 +4,8 @@
  */
 package com.kyant.backdrop
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader
 import android.os.Build
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -81,7 +84,17 @@ fun Modifier.drawBackdrop(
     val blurLayer = if (canBlur) rememberGraphicsLayer() else null
     val myPos = remember { arrayOf(Offset.Zero) }
 
-    val base = this
+    val shadowed = if (hasShadow) {
+        this.shadow(
+            elevation = 10.dp,
+            shape = resolvedShape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.22f),
+            spotColor = Color.Black.copy(alpha = 0.28f),
+        )
+    } else this
+
+    val base = shadowed
         .onGloballyPositioned { coords ->
             if (coords.isAttached) myPos[0] = coords.positionInRoot()
         }
@@ -89,11 +102,32 @@ fun Modifier.drawBackdrop(
         .drawWithContent {
             val effectScope = BackdropEffectScope(size, this).apply(effects)
             val source = layerBackdrop?.layer
-            if (canBlur && blurLayer != null && source != null && layerBackdrop.hasRecorded) {
-                val r = effectScope.blurPx.coerceIn(6f, 72f)
-                blurLayer.renderEffect = AndroidRenderEffect
-                    .createBlurEffect(r, r, Shader.TileMode.CLAMP)
-                    .asComposeRenderEffect()
+            if (canBlur && blurLayer != null && source != null && layerBackdrop.hasRecorded && !layerBackdrop.isRecording) {
+                val r = effectScope.blurPx.coerceIn(4f, 72f)
+                val blurEffect = AndroidRenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
+                val sat = effectScope.saturation
+                val bri = effectScope.brightness
+                val finalEffect = if (sat != 1f || bri != 0f) {
+                    val matrix = ColorMatrix().apply { setSaturation(sat) }
+                    if (bri != 0f) {
+                        val b = bri * 255f
+                        matrix.postConcat(
+                            ColorMatrix(
+                                floatArrayOf(
+                                    1f, 0f, 0f, 0f, b,
+                                    0f, 1f, 0f, 0f, b,
+                                    0f, 0f, 1f, 0f, b,
+                                    0f, 0f, 0f, 1f, 0f,
+                                )
+                            )
+                        )
+                    }
+                    val colorEffect = AndroidRenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
+                    AndroidRenderEffect.createChainEffect(colorEffect, blurEffect)
+                } else {
+                    blurEffect
+                }
+                blurLayer.renderEffect = finalEffect.asComposeRenderEffect()
                 val dx = layerBackdrop.rootPosition.x - myPos[0].x
                 val dy = layerBackdrop.rootPosition.y - myPos[0].y
                 clipRect {

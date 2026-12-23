@@ -20,6 +20,7 @@ class LayerBackdrop : Backdrop() {
     internal var layer: GraphicsLayer? = null
     internal var rootPosition: Offset = Offset.Zero
     internal var hasRecorded: Boolean = false
+    internal var isRecording: Boolean = false
 }
 
 @Composable
@@ -42,8 +43,13 @@ fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier = composed {
             if (coords.isAttached) backdrop.rootPosition = coords.positionInRoot()
         }
         .drawWithContent {
-            layer.record {
-                this@drawWithContent.drawContent()
+            backdrop.isRecording = true
+            try {
+                layer.record {
+                    this@drawWithContent.drawContent()
+                }
+            } finally {
+                backdrop.isRecording = false
             }
             backdrop.hasRecorded = true
             drawLayer(layer)

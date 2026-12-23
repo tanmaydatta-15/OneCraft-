@@ -28,32 +28,25 @@ internal val FOLDED_GROUPS = mapOf(
 internal val UNLABELLED_GROUPS = setOf("Updates")
 
 /** Subsections whose settings sit side by side in one row instead of stacked. */
-internal val SIDE_BY_SIDE_GROUPS = setOf("Developer")
+internal val SIDE_BY_SIDE_GROUPS = emptySet<String>()
 
 /** Settings shown as a row on the main Settings page instead of on their category's page; search still finds them. */
-internal val MAIN_PAGE_ONLY = setOf("Audio sources")
+internal val MAIN_PAGE_ONLY = emptySet<String>()
 
 /** A short line under a subsection's card, saying what it's for. */
 internal val GROUP_NOTES = mapOf(
-    "OneCraft" to "100% offline-first media, PDF, and browser toolkit with zero accounts and zero telemetry.",
+    "Project" to "100% offline-first media, PDF, and browser toolkit with zero accounts and zero telemetry.",
 )
 
 internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
-        "onecraft", "OneCraft suite & tools", "PDF Studio, Browser, yt-dlp, App Lock, Codec Radar and Auto-Update", AppIcons.Tune,
-        listOf(
-            "Productivity & web" to listOf("PDF Studio", "Browser & Search Engine", "yt-dlp Pro Engine", "Downloads manager"),
-            "System & security" to listOf("App Lock", "Codec Radar", "Storage analytics", "Auto-Update & crash log", "About OneCraft"),
-        ),
-    ),
-    SettingsCategory(
-        "audio", "Sound and quality", "Audio quality, lossless, loudness, effects and bit-perfect output", AppIcons.GraphicEq,
+        "audio", "Sound and quality", "Audio quality, lossless, loudness, effects, Codec Radar and bit-perfect output", AppIcons.GraphicEq,
         listOf(
             "Streaming quality" to listOf("On Wi-Fi", "On mobile data"),
-            "Lossless" to listOf("Lossless streaming", "Audio sources", "Unmetered networks only", "Not on the phone's speaker"),
+            "Lossless" to listOf("Lossless streaming", "Unmetered networks only", "Not on the phone's speaker"),
             "Loudness" to listOf("Loudness normalization", "Volume level", "Normalize on the phone speaker"),
             "Effects" to listOf("Equalizer", "Clarity", "Spatial audio", "System audio effects"),
-            "Output and bit-perfect" to listOf("Bit-perfect output", "Output precision", "Prefer USB DAC"),
+            "Output and bit-perfect" to listOf("Bit-perfect output", "Output precision", "Prefer USB DAC", "Codec Radar"),
         ),
     ),
     SettingsCategory(
@@ -61,7 +54,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         listOf(
             "Between songs" to listOf("Automix", "Automix performance", "Automix length", "Tempo match", "Always mix", "Crossfade", "Keep albums gapless", "Fade on pause and skip", "Fade length", "Skip silence"),
             "Loading ahead" to listOf("Data saver", "Preload upcoming songs", "Preload whole lossless songs", "Boost preloading on Wi-Fi"),
-            "Autoplay and suggestions" to listOf("Autoplay", "Recommendations", "Smart shuffle", "Songs, not music videos", "Don't repeat songs in current session"),
+            "Autoplay and suggestions" to listOf("Autoplay", "Smart shuffle", "Songs, not music videos", "Don't repeat songs in current session"),
             "Headphones and background" to listOf("Resume when headphones connect", "Resume after other apps", "Pause at zero volume", "Background playback", "Stop music on close from recents"),
             "Music videos" to listOf("Video mode", "Grow video while playing", "Video takes the screen", "Lyrics line stays", "Video quality on Wi-Fi", "Video quality on mobile data", "SponsorBlock", "SponsorBlock categories"),
             "What's this song?" to listOf("Listen over other apps"),
@@ -111,24 +104,26 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "library", "Home and Library", "Tabs, Home, Library, new releases and what's hidden", AppIcons.LibraryMusic,
+        "library", "Home, PDF and Browser", "Home, Library, PDF Studio, Browser and what's hidden", AppIcons.LibraryMusic,
         listOf(
+            "Productivity & Workspace" to listOf("PDF Studio", "Browser & Search Engine"),
             "Home and tabs" to listOf("Speed dial", "Streaks on Home", "Daylist on Home", "Wide-screen layout"),
-            "Library" to listOf("Playlists in Library", "Import a playlist", "Swipe songs to queue them"),
+            "Library" to listOf("Playlists in Library", "Swipe songs to queue them"),
             "New releases" to listOf("New-release alerts", "Followed artists"),
             "What's hidden" to listOf("Hide explicit content", "Hidden songs and artists"),
         ),
     ),
     SettingsCategory(
-        "data", "Downloads and storage", "Download quality, offline songs, music on this phone, space used and backups", AppIcons.Storage,
+        "data", "Downloads, storage and security", "yt-dlp, Downloads, local music, storage analytics and App Lock", AppIcons.Storage,
         listOf(
             "Downloads" to listOf(
-                "Downloaded songs", "Download quality", "Download on Wi-Fi only", "Stream downloaded songs",
-                "Prefer the download when it's as good", "Export compatible downloads",
+                "yt-dlp Pro Engine", "Downloads manager", "Downloaded songs", "Download quality", "Download on Wi-Fi only",
+                "Stream downloaded songs", "Prefer the download when it's as good", "Export compatible downloads",
             ),
             "Smart downloads" to listOf("Smart downloads", "Keep today's mixes offline", "Smart download limit", "Smart download battery"),
             "Music on this phone" to listOf("Local music folder", "Filter non-music audio"),
-            "Space used" to listOf("Song cache limit", "Clear song cache", "Cache playlists", "Clear playlist cache", "Clear image cache", "Delete downloaded updates"),
+            "Space used" to listOf("Storage analytics", "Song cache limit", "Clear song cache", "Cache playlists", "Clear playlist cache", "Clear image cache", "Delete downloaded updates"),
+            "Security" to listOf("App Lock"),
             "Backup" to listOf("Export data", "Import data"),
         ),
     ),
@@ -140,16 +135,15 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "updates", "Updates", "What's new and checking for new versions", AppIcons.Update,
+        "updates", "Updates", "What's new, GitHub releases and crash diagnostics", AppIcons.Update,
         listOf(
-            "Updates" to listOf("What's new", "Check for updates", "Check for updates automatically"),
+            "Updates" to listOf("What's new", "Check for updates", "Check for updates automatically", "Auto-Update & crash log"),
         ),
     ),
     SettingsCategory(
-        "about", "About", "Developer, source code, credits and help", AppIcons.Info,
+        "about", "About", "About OneCraft, source code, credits and diagnostics", AppIcons.Info,
         listOf(
-            "Developer" to listOf("Tanmay Datta"),
-            "Project" to listOf("Source code", "Star on GitHub", "Support OneCraft", "Open-source credits"),
+            "Project" to listOf("About OneCraft", "Source code", "Star on GitHub", "Open-source credits"),
             "Help" to listOf("Show the welcome again", "Export diagnostics"),
         ),
     ),
@@ -157,16 +151,14 @@ internal val SETTINGS_CATEGORIES = listOf(
 
 /** How the main Settings page groups its pages. */
 internal val SETTINGS_HOME = listOf(
-    "OneCraft" to listOf("onecraft"),
     "Listening" to listOf("audio", "playback", "lyrics"),
     "Look and feel" to listOf("look", "player", "motion"),
-    "Your music" to listOf("library", "data", "history"),
+    "Library & tools" to listOf("library", "data", "history"),
     "App" to listOf("updates", "about"),
 )
 
 /** For a setting no category names: the page its old section belongs on. */
 internal val SECTION_HOME = mapOf(
-    "OneCraft suite & tools" to "onecraft",
     "Audio quality" to "audio",
     "Playback" to "playback",
     "Appearance" to "look",
@@ -177,7 +169,6 @@ internal val SECTION_HOME = mapOf(
     "Local music" to "data",
     "Storage" to "data",
     "Your data" to "data",
-    "Import" to "library",
     "Miscellaneous" to "player",
     "Advanced" to "about",
 )

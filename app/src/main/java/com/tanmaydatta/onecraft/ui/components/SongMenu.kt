@@ -252,15 +252,6 @@ fun SongMenuSheet(
                     }
                 }
             }
-            if (!local) {
-                val watches by com.tanmaydatta.onecraft.data.connect.Connect.watches.collectAsState()
-                watches.forEach { w ->
-                    MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Watch), com.tanmaydatta.onecraft.ui.connect.SendToWatch.label(w, watches)) {
-                        com.tanmaydatta.onecraft.ui.connect.SendToWatch.song(context, w, song)
-                        close()
-                    }
-                }
-            }
             if (actions != null) {
                 MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistPlay), "Play next") { actions.playNext(song); close() }
                 MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic), "Add to queue") { actions.addToQueue(song); close() }
@@ -586,30 +577,6 @@ fun AddToPlaylistDialog(song: Song, onDone: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val allPlaylists by LibraryStore.playlists.collectAsState()
     val playlists = remember(allPlaylists) { allPlaylists.filter { it.spotifyId == null } }
-    val signedIn by com.tanmaydatta.onecraft.data.account.AccountStore.signedIn.collectAsState()
-    val account by com.tanmaydatta.onecraft.data.library.LibraryCache.playlists.collectAsState()
-    val owned by com.tanmaydatta.onecraft.data.library.LibraryCache.owned.collectAsState()
-    // A file on this phone can't go on YouTube Music.
-    val online = signedIn && isYouTubeId(song.videoId)
-    val accountPlaylists = if (online) remember(account, owned, playlists) { PlaylistLinks.pickable(account, owned, playlists) } else emptyList()
-    // Which of the account's playlists already have the song, looked up as the sheet opens.
-    val inAccount = remember(song.videoId) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    LaunchedEffect(accountPlaylists, song.videoId) {
-        val gate = kotlinx.coroutines.sync.Semaphore(ACCOUNT_LOOKUPS)
-        kotlinx.coroutines.coroutineScope {
-            accountPlaylists.take(MAX_ACCOUNT_CHECKED).filter { it.playlistId !in inAccount }.forEach { p ->
-                launch {
-                    gate.acquire()
-                    try {
-                        runCatching { com.tanmaydatta.onecraft.data.MusicRepository.collection(p.browseId) }.getOrNull()
-                            ?.let { c -> inAccount[p.playlistId] = c.songs.any { it.videoId == song.videoId } }
-                    } finally {
-                        gate.release()
-                    }
-                }
-            }
-        }
-    }
     PlaylistPicker(
         songs = listOf(song),
         local = playlists.map { p ->
@@ -617,22 +584,8 @@ fun AddToPlaylistDialog(song: Song, onDone: () -> Unit, onDismiss: () -> Unit) {
                 add = { LibraryStore.addToPlaylist(p.id, song) },
                 remove = { LibraryStore.removeSongsFromPlaylist(p.id, listOf(song.videoId)) })
         },
-        account = accountPlaylists.map { p ->
-            accountTarget(p, inAccount[p.playlistId]?.let { if (it) 1 else 0 },
-                add = {
-                    inAccount[p.playlistId] = true
-                    PlaylistSync.addToAccountPlaylist(p.playlistId, song) { ok ->
-                        if (!ok) { inAccount[p.playlistId] = false; com.tanmaydatta.onecraft.data.Pills.error(com.tanmaydatta.onecraft.i18n.Tr.f("Couldn't add it to {0}", p.title), context) }
-                    }
-                },
-                remove = {
-                    inAccount[p.playlistId] = false
-                    PlaylistSync.removeFromAccountPlaylist(p.playlistId, listOf(song)) { ok ->
-                        if (!ok) { inAccount[p.playlistId] = true; com.tanmaydatta.onecraft.data.Pills.error(com.tanmaydatta.onecraft.i18n.Tr.f("Couldn't take it out of {0}", p.title), context) }
-                    }
-                })
-        },
-        online = online,
+        account = emptyList(),
+        online = false,
         onCreate = { name, privacy ->
             LibraryStore.createPlaylist(name, song, privacy)
             com.tanmaydatta.onecraft.data.Pills.done(com.tanmaydatta.onecraft.i18n.Tr.f("Added to {0}", name), context)

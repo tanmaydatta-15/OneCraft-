@@ -34,7 +34,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -95,10 +94,6 @@ private enum class AboutModalType(val title: String, val body: String) {
             "• AndroidX Media3 ExoPlayer + Transformer + NextLib FFmpeg + MediaSessionService\n" +
             "• NewPipeExtractor + yt-dlp-android universal extractor + bundled FFmpeg\n" +
             "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR"
-    ),
-    DONATE(
-        title = "Support OneCraft",
-        body = "OneCraft is 100% ad-free, account-free, and built with passion by Tanmay Datta for offline media playback, downloading, and local creative editing."
     ),
     FEEDBACK(
         title = "Provide Feedback",
@@ -547,11 +542,6 @@ fun AboutScreen(
                                 title = "What's New / Changelog",
                                 onClick = onOpenWhatsNew,
                                 testTag = "about_whats_new_row"
-                            )
-                            AboutSupportRow(
-                                icon = Icons.Rounded.FavoriteBorder,
-                                title = "Donate",
-                                onClick = { activeModal = AboutModalType.DONATE }
                             )
                             AboutSupportRow(
                                 icon = Icons.Rounded.Info,

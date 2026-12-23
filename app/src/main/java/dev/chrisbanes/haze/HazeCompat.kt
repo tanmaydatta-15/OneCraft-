@@ -36,6 +36,7 @@ class HazeState {
     internal var layer: GraphicsLayer? = null
     internal var rootPosition: Offset = Offset.Zero
     internal var hasRecorded: Boolean = false
+    internal var isRecording: Boolean = false
 }
 
 @Composable
@@ -96,8 +97,13 @@ fun Modifier.hazeSource(state: HazeState): Modifier = composed {
             if (coords.isAttached) state.rootPosition = coords.positionInRoot()
         }
         .drawWithContent {
-            layer.record {
-                this@drawWithContent.drawContent()
+            state.isRecording = true
+            try {
+                layer.record {
+                    this@drawWithContent.drawContent()
+                }
+            } finally {
+                state.isRecording = false
             }
             state.hasRecorded = true
             drawLayer(layer)
@@ -136,7 +142,7 @@ fun Modifier.hazeEffect(
         }
         .drawWithContent {
             val sourceLayer = state.layer
-            if (canBlur && blurLayer != null && sourceLayer != null && state.hasRecorded) {
+            if (canBlur && blurLayer != null && sourceLayer != null && state.hasRecorded && !state.isRecording) {
                 val radiusPx = scope.blurRadius.toPx().coerceIn(2f, 96f)
                 blurLayer.renderEffect = AndroidRenderEffect
                     .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)

@@ -69,9 +69,6 @@ fun FollowedArtistsDialog(onDismiss: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val c = MaterialTheme.colorScheme
-    // Opening the page reads the account's YouTube Music subscriptions again (ArtistSync).
-    val sync by com.tanmaydatta.onecraft.data.releases.ArtistSync.status.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { com.tanmaydatta.onecraft.data.releases.ArtistSync.sync() }
     FloatingCard(
         onDismiss = onDismiss,
         title = "Followed artists",
@@ -114,16 +111,6 @@ fun FollowedArtistsDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (sync.signedIn) Text(
-                when {
-                    sync.running -> com.tanmaydatta.onecraft.i18n.Tr.t("Reading your YouTube Music subscriptions…")
-                    sync.failed -> com.tanmaydatta.onecraft.i18n.Tr.t("Couldn't reach YouTube Music; tried again next time")
-                    else -> com.tanmaydatta.onecraft.i18n.Tr.t("In step with the artists you subscribe to on YouTube Music")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 28.dp).padding(bottom = 8.dp),
-            )
             if (shown.size > SEARCH_FROM) Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp).height(48.dp).clip(AppShapes.medium)
                     .background(c.onSurface.copy(alpha = FIELD_TINT)).padding(start = 14.dp, end = 4.dp),

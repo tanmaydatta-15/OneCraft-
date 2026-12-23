@@ -57,6 +57,9 @@ object OpenTuneBackendBridge {
     @Volatile
     private var attachedViewModel: OneCraftViewModel? = null
 
+    private val _tracksRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val tracksRevision: kotlinx.coroutines.flow.StateFlow<Int> = _tracksRevision
+
     val playerViewModel: PlayerViewModel = PlayerViewModel()
 
     fun MediaTrack.toOpenTuneSong(): Song = Song(
@@ -574,6 +577,7 @@ object OpenTuneBackendBridge {
 
         // Keep LibraryStore synced with Room tracks & playlists
         LaunchedEffect(viewModel) {
+            var lastTrackSignature: List<String>? = null
             kotlinx.coroutines.flow.combine(viewModel.allTracks, viewModel.playlists) { tracks, playlists ->
                 tracks to playlists
             }.collectLatest { (tracks, playlists) ->
@@ -588,6 +592,13 @@ object OpenTuneBackendBridge {
                     )
                 }
                 LibraryStore.syncFromOneCraft(liked, mappedPlaylists)
+                val sig = tracks.map { "${it.id}:${it.lastPlayedAt}:${it.title}:${it.isLiked}" }
+                if (sig != lastTrackSignature) {
+                    lastTrackSignature = sig
+                    ScreenCache.invalidatePrefix("home:")
+                    ScreenCache.invalidatePrefix("explore:")
+                    _tracksRevision.value += 1
+                }
             }
         }
 

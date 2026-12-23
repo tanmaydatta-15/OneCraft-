@@ -172,7 +172,12 @@ fun BottomChrome(
                                     }
                                     alpha = (1f - foldProgress * 0.9f).coerceIn(0f, 1f)
                                 }
-                                .glass(CircleShape, touchResponse = true, swell = false)
+                                .glass(
+                                    shape = CircleShape,
+                                    tint = if (dark) Color(0xFF12151C).copy(alpha = 0.34f) else Color.White.copy(alpha = 0.24f),
+                                    touchResponse = true,
+                                    swell = false,
+                                )
                                 .lensSource(lensSrc)
                                 .padding(DOCK_INSET),
                         ) {
@@ -200,7 +205,7 @@ fun BottomChrome(
                                             .fillMaxHeight()
                                             .raisedLens(lensSrc, CircleShape, dark)
                                             .background(
-                                                color = cs.primaryContainer.copy(alpha = if (dark) 0.38f else 0.72f),
+                                                color = cs.primaryContainer.copy(alpha = if (dark) 0.42f else 0.56f),
                                                 shape = CircleShape,
                                             )
                                     )
@@ -272,6 +277,7 @@ fun SearchOrb(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val dark = cs.surface.luminance() <= 0.5f
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -281,7 +287,11 @@ fun SearchOrb(
             .size(CHROME_TAB_HEIGHT)
             .glass(
                 shape = CircleShape,
-                tint = if (selected) cs.primaryContainer.copy(alpha = 0.85f) else cs.surfaceContainerHigh,
+                tint = when {
+                    selected -> cs.primaryContainer.copy(alpha = 0.68f)
+                    dark -> Color(0xFF12151C).copy(alpha = 0.34f)
+                    else -> Color.White.copy(alpha = 0.24f)
+                },
             )
             .semantics { contentDescription = "Search" }
             .testTag("nav_tab_search"),

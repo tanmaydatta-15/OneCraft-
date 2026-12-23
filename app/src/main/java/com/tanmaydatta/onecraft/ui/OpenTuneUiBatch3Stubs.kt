@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.tanmaydatta.onecraft.data.model.BrowseItem
@@ -61,19 +64,65 @@ fun pageBox(
 
 fun pageBox(@Suppress("UNUSED_PARAMETER") bleed: PageBleed?): Pair<Float, Float> = 0f to 1f
 
-class Loader<T>(initial: UiState<T> = UiState.Loading) {
+class Loader<T>(
+    private val cacheKey: String? = null,
+    initial: UiState<T> = UiState.Loading,
+) {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<UiState<T>> = _state.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
-    fun reload(@Suppress("UNUSED_PARAMETER") keepContent: Boolean = false) = Unit
+    private val _reloadNonce = MutableStateFlow(0)
+    internal val reloadNonce: StateFlow<Int> = _reloadNonce.asStateFlow()
+    private var keepContentOnReload = false
+
+    fun reload(keepContent: Boolean = false) {
+        keepContentOnReload = keepContent && _state.value is UiState.Success
+        if (cacheKey != null && !keepContentOnReload) ScreenCache.invalidate(cacheKey)
+        _reloadNonce.value += 1
+    }
+
+    internal suspend fun execute(load: suspend () -> T) {
+        val cached = if (!keepContentOnReload && _reloadNonce.value == 0) cacheKey?.let { ScreenCache.get(it) } else null
+        if (cached != null) {
+            @Suppress("UNCHECKED_CAST")
+            _state.value = UiState.Success(cached as T)
+            return
+        }
+        val hasContent = _state.value is UiState.Success
+        if (keepContentOnReload || hasContent) {
+            _refreshing.value = true
+        } else {
+            _state.value = UiState.Loading
+        }
+        keepContentOnReload = false
+        try {
+            val result = load()
+            if (cacheKey != null) ScreenCache.put(cacheKey, result)
+            _state.value = UiState.Success(result)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            if (!hasContent) _state.value = UiState.Error(friendlyError(t))
+        } finally {
+            _refreshing.value = false
+        }
+    }
 }
 
 @Composable
 fun <T> rememberLoader(
-    @Suppress("UNUSED_PARAMETER") key: Any? = null,
-    @Suppress("UNUSED_PARAMETER") load: suspend () -> T,
-): Loader<T> = remember(key) { Loader() }
+    key: Any? = null,
+    load: suspend () -> T,
+): Loader<T> {
+    val cacheKey = key?.toString()
+    val loader = remember(cacheKey) { Loader<T>(cacheKey = cacheKey) }
+    val nonce by loader.reloadNonce.collectAsState()
+    LaunchedEffect(loader, nonce) {
+        loader.execute(load)
+    }
+    return loader
+}
 
 fun opens(@Suppress("UNUSED_PARAMETER") item: Any?): Boolean = false
 
@@ -81,8 +130,19 @@ fun type(@Suppress("UNUSED_PARAMETER") item: Any?): String = ""
 
 object ScreenCache {
     const val SAVING_FRESH_MS = 30_000L
-    fun invalidate(@Suppress("UNUSED_PARAMETER") key: String? = null) = Unit
-    fun clear() = Unit
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    fun get(key: String): Any? = entries[key]
+    fun put(key: String, value: Any?) {
+        if (value == null) entries.remove(key) else entries[key] = value
+    }
+    fun invalidate(key: String? = null) {
+        if (key == null) entries.clear() else entries.remove(key)
+    }
+    fun invalidatePrefix(prefix: String) {
+        entries.keys.removeIf { it.startsWith(prefix) }
+    }
+    fun clear() = entries.clear()
 }
 
 object TabEvents {

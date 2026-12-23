@@ -242,17 +242,15 @@ fun OneCraftApp(
         }
     }
 
-    LaunchedEffect(settings.reduceDynamicBlur, settings.reduceAnimation, settings.liquidGlass) {
-        AppSettings.applyReduceBlur(settings.reduceDynamicBlur)
-        AppSettings.applyReduceAnimation(settings.reduceAnimation)
-        AppSettings.applyLiquidGlass(settings.liquidGlass)
-        com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi {
-            it.copy(
-                reduceBlur = settings.reduceDynamicBlur,
-                reduceAnimation = settings.reduceAnimation,
-                materialLook = false,
-            )
-        }
+    val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(openTuneUi.reduceBlur, openTuneUi.reduceAnimation, openTuneUi.glassStyle, openTuneUi.materialLook) {
+        AppSettings.applyReduceBlur(openTuneUi.reduceBlur)
+        AppSettings.applyReduceAnimation(openTuneUi.reduceAnimation)
+        AppSettings.applyLiquidGlass(
+            !openTuneUi.materialLook &&
+                !openTuneUi.reduceBlur &&
+                openTuneUi.glassStyle != com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED
+        )
     }
 
     LaunchedEffect(activeDownloadsCount) {
@@ -526,6 +524,8 @@ fun OneCraftApp(
                                             },
                                             onOpenSettings = { viewModel.openSettings(true) },
                                             covered = uiState.isPlayerExpanded,
+                                            onScanLocalMedia = { viewModel.rescanMediaStore() },
+                                            onOpenBrowser = { currentTab = OneCraftTab.BROWSER },
                                         )
                                     }
 

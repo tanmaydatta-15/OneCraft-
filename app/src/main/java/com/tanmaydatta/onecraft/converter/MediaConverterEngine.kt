@@ -351,6 +351,7 @@ class MediaConverterEngine(
                     val targetBitrateBps = (bitrateMbps * 1_000_000f).roundToInt().coerceIn(500_000, 20_000_000)
                     val transformerResult = runCatching {
                         runTransformerOnMain(
+                            jobId = jobId,
                             inputUri = uri,
                             outputFile = tempOutput,
                             removeVideo = false,
@@ -476,6 +477,7 @@ class MediaConverterEngine(
             if (effectiveFormat == AudioTargetFormat.M4A) {
                 val hwResult = runCatching {
                     runTransformerOnMain(
+                        jobId = jobId,
                         inputUri = uri,
                         outputFile = tempOut,
                         removeVideo = true,
@@ -530,6 +532,7 @@ class MediaConverterEngine(
                         )
                     )
                     runTransformerOnMain(
+                        jobId = jobId,
                         inputUri = uri,
                         outputFile = tempOut,
                         removeVideo = true,
@@ -595,6 +598,7 @@ class MediaConverterEngine(
 
     @OptIn(UnstableApi::class)
     private suspend fun runTransformerOnMain(
+        jobId: String,
         inputUri: Uri,
         outputFile: File,
         removeVideo: Boolean,
@@ -653,18 +657,23 @@ class MediaConverterEngine(
             })
             .build()
 
-        transformer.start(editedMediaItem, outputFile.absolutePath)
-        val progressHolder = ProgressHolder()
-        while (!finished) {
-            val state = transformer.getProgress(progressHolder)
-            if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                withContext(Dispatchers.IO) {
-                    onProgress(progressHolder.progress / 100f)
+        activeTransformers[jobId] = transformer
+        try {
+            transformer.start(editedMediaItem, outputFile.absolutePath)
+            val progressHolder = ProgressHolder()
+            while (!finished) {
+                val state = transformer.getProgress(progressHolder)
+                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    withContext(Dispatchers.IO) {
+                        onProgress(progressHolder.progress / 100f)
+                    }
                 }
+                delay(250L)
             }
-            delay(250L)
+            exportError?.let { throw it }
+        } finally {
+            activeTransformers.remove(jobId, transformer)
         }
-        exportError?.let { throw it }
     }
 
     private fun saveBytesToMediaStoreImages(filename: String, mimeType: String, bytes: ByteArray): Uri {

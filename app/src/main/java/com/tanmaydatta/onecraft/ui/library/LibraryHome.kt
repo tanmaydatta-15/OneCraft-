@@ -85,26 +85,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanmaydatta.onecraft.data.MusicRepository
-import com.tanmaydatta.onecraft.data.account.AccountStore
 import com.tanmaydatta.onecraft.data.download.DownloadState
 import com.tanmaydatta.onecraft.data.download.Downloads
 import com.tanmaydatta.onecraft.data.history.History
 import com.tanmaydatta.onecraft.data.library.LibraryStore
-import com.tanmaydatta.onecraft.data.library.PlaylistLinks
-import com.tanmaydatta.onecraft.data.library.PlaylistSync
-import com.tanmaydatta.onecraft.data.library.LikedSync
-import com.tanmaydatta.onecraft.data.library.YtmSync
 import com.tanmaydatta.onecraft.data.model.CARD_ART_PX
 import com.tanmaydatta.onecraft.data.model.PlaylistPrivacy
 import com.tanmaydatta.onecraft.data.model.ShelfItem
 import com.tanmaydatta.onecraft.data.model.Song
 import com.tanmaydatta.onecraft.data.model.artworkAt
 import com.tanmaydatta.onecraft.data.model.HEADER_ART_PX
-import com.tanmaydatta.onecraft.data.subsonic.Subsonic
 import com.tanmaydatta.onecraft.ui.ScreenCache
 import com.tanmaydatta.onecraft.ui.browse.SongActions
-import com.tanmaydatta.onecraft.ui.components.AccountCopyOptions
 import com.tanmaydatta.onecraft.ui.components.Artwork
 import com.tanmaydatta.onecraft.ui.components.coverMorphCard
 import com.tanmaydatta.onecraft.ui.components.FloatingDialog
@@ -113,7 +105,6 @@ import com.tanmaydatta.onecraft.ui.components.MessageState
 import com.tanmaydatta.onecraft.ui.components.NowPlayingBars
 import com.tanmaydatta.onecraft.ui.components.PageHeader
 import com.tanmaydatta.onecraft.ui.components.PrivacySheet
-import com.tanmaydatta.onecraft.ui.components.PrivateShareDialog
 import com.tanmaydatta.onecraft.ui.components.SectionHeader
 import com.tanmaydatta.onecraft.ui.components.SheetButton
 import com.tanmaydatta.onecraft.ui.components.SheetTone
@@ -224,22 +215,12 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
     val playlists by LibraryStore.playlists.collectAsState()
     val downloadEntries by Downloads.entries.collectAsState()
     val hearted by LibraryStore.savedLists.collectAsState()
-    val signedIn by AccountStore.signedIn.collectAsState()
     val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists
-    val cachedPlaylists by com.tanmaydatta.onecraft.data.library.LibraryCache.playlists.collectAsState()
-    val spotifyConnected by com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.connected.collectAsState()
-    // One linked to a playlist here is listed once, as that one.
-    val ytPlaylists = if (signedIn) remember(cachedPlaylists, playlists) { PlaylistLinks.unlinked(cachedPlaylists, playlists) } else emptyList()
-    // Counted over the whole history, so off the main thread and kept as Home keeps its own
-    // (see HomeDerived): coming back to Library shows the last count at once.
     val playCounts = com.tanmaydatta.onecraft.ui.home.rememberHomeDerived("library:plays", records, initial = emptyMap<String, Int>()) {
         records.groupingBy { it.videoId }.eachCount()
     }
-    // Kept until what they're made from changes: made afresh on every recomposition of Library
-    // (a swipe between its faces, a refresh), each row a new one, so everything sorted or
-    // filtered from them below was worked out again each time too.
-    return remember(playlists, downloadEntries, hearted, ytPlaylists, pinned, playCounts, spotifyConnected, nav) {
-        playlistRows(nav, playlists, downloadEntries, hearted, ytPlaylists, pinned, playCounts, spotifyConnected)
+    return remember(playlists, downloadEntries, hearted, pinned, playCounts, nav) {
+        playlistRows(nav, playlists, downloadEntries, hearted, pinned, playCounts)
     }
 }
 
@@ -248,102 +229,38 @@ private fun playlistRows(
     playlists: List<com.tanmaydatta.onecraft.data.library.LocalPlaylist>,
     downloadEntries: Map<String, com.tanmaydatta.onecraft.data.download.DownloadEntry>,
     hearted: List<com.tanmaydatta.onecraft.data.library.SavedList>,
-    ytPlaylists: List<ShelfItem>,
     pinned: List<String>,
     playCounts: Map<String, Int>,
-    spotifyConnected: Boolean,
 ): List<LibraryPlaylistRow> {
     val rows = mutableListOf<LibraryPlaylistRow>()
     for (p in playlists.filterNot { isYouTubeLikes(it.remoteId) || isYouTubeLikes(it.id) }) {
-        val source = when {
-            p.spotifyId != null && spotifyConnected -> "Spotify"
-            p.spotifyId == null && p.synced -> "YouTube Music"
-            else -> "On this phone"
-        }
         val saved = p.songs.count { downloadEntries[it.videoId]?.state == DownloadState.DONE }
         rows += LibraryPlaylistRow(p.id, p.name,
             (if (p.songs.size == 1) "1 song" else com.tanmaydatta.onecraft.i18n.Tr.f("{0} songs", p.songs.size)) + if (saved > 0) com.tanmaydatta.onecraft.i18n.Tr.f(" · {0} downloaded", saved) else "",
-            p.coverUrl, p, pin = p.id, source = source,
+            p.coverUrl, p, pin = p.id, source = "On this phone",
             plays = p.songs.sumOf { playCounts[it.videoId] ?: 0 }, onClick = { nav.playlist(p.id) })
     }
-    // YouTube Music's own Liked Music is the app's Liked tile (which opens it too), so it isn't listed twice.
     for (h in hearted.filterNot { isYouTubeLikes(it.browseId) }) {
-        rows += LibraryPlaylistRow("saved:${h.browseId}", h.title, h.subtitle, h.thumbnailUrl, pin = h.browseId, source = "YouTube Music", onClick = { nav.browse(h.browseId) })
+        rows += LibraryPlaylistRow("saved:${h.browseId}", h.title, h.subtitle, h.thumbnailUrl, pin = h.browseId, source = "On this phone", onClick = { nav.browse(h.browseId) })
     }
-    for (p in ytPlaylists.filter { p -> hearted.none { it.browseId == p.browseId } && !isYouTubeLikes(p.browseId) }) {
-        val browseId = p.browseId ?: continue
-        rows += LibraryPlaylistRow("yt:$browseId", p.title, p.subtitle, p.thumbnailUrl, pin = browseId, source = "YouTube Music", onClick = { nav.browse(browseId) })
-    }
-    val order = listOf("Spotify", "YouTube Music", "On this phone")
     val pinnedRows = pinned.mapNotNull { key -> rows.firstOrNull { it.pin == key } }
-    return pinnedRows + rows.filter { it !in pinnedRows }.sortedBy { order.indexOf(it.source) }
+    return pinnedRows + rows.filter { it !in pinnedRows }
 }
 
 @Composable
 fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: LibraryNav) {
     val liked by LibraryStore.liked.collectAsState()
     val finished by Downloads.done.collectAsState(Downloads.doneNow())
-    val signedIn by AccountStore.signedIn.collectAsState()
-    val account by AccountStore.account.collectAsState()
     val libraryUi by AppSettings.ui.collectAsState()
-    LaunchedEffect(signedIn, account?.email) {
-        if (signedIn) runCatching { MusicRepository.libraryPlaylists() }
-    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(false) }
-    // The mark at the top shows only for a pull: started from the button further down the
-    // page, it sat over the tiles while the button showed its own spinner.
-    var pulled by remember { mutableStateOf(false) }
-    // Playlists made on YouTube Music since, and changes to linked ones both ways.
-    val refresh: () -> Unit = {
-        if (!refreshing) {
-            refreshing = true
-            scope.launch {
-                try {
-                    val sync = PlaylistSync.refresh()
-                    runCatching { MusicRepository.libraryPlaylists() }.onFailure {
-                        if (it is kotlinx.coroutines.CancellationException) throw it
-                        com.tanmaydatta.onecraft.data.Pills.error(
-                            if (it is com.tanmaydatta.onecraft.data.LibrarySignedOut) "YouTube Music says this phone isn't signed in. Sign in again from Settings"
-                            else "Couldn't refresh your YouTube Music playlists",
-                            context,
-                        )
-                    }
-                    sync.join()
-                } finally {
-                    refreshing = false
-                    pulled = false
-                }
-            }
-        }
-    }
     var naming by remember { mutableStateOf(false) }
-    if (naming) NewPlaylistDialog(signedIn, onDismiss = { naming = false }) { name, privacy -> naming = false; nav.playlist(LibraryStore.createPlaylist(name, privacy = privacy)) }
-    // The page's faces: the page itself, its playlists, its artists, its smart playlists, and Spotify's own.
+    if (naming) NewPlaylistDialog(onDismiss = { naming = false }) { name, privacy -> naming = false; nav.playlist(LibraryStore.createPlaylist(name, privacy = privacy)) }
     var tab by remember { mutableStateOf(0) }
-    // A tapped pill speaks for the switch until the pager settles: the highlight is
-    // the tap's target while a tap's ride runs, and the pager's own page otherwise,
-    // so a drag never moves the highlight before the page itself has changed.
     var tappedTab by remember { mutableStateOf<Int?>(null) }
-    val spotifyOn by com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.connected.collectAsState()
-    val spotifySync by com.tanmaydatta.onecraft.data.spotify.SpotifySync.status.collectAsState()
-    // Opening Spotify's face asks Spotify what changed, behind the list already here.
-    LaunchedEffect(tab, spotifyOn) {
-        if (tab == 4 && spotifyOn) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.checkPlaylists()
-        }
-    }
     val doneCount = finished.size
-    // How many songs the phone itself holds, for the On this phone tile: read
-    // while the permission is there (without it the count can't be known, and
-    // the tile keeps its plain label). Follows the Local music settings, so
-    // the count matches the page the tile opens.
     val librarySettings by AppSettings.library.collectAsState()
-    // Every audio file, or the one folder picked instead.
     val localGranted = com.tanmaydatta.onecraft.data.local.LocalMusic.canRead(context, librarySettings)
-    // Seeded from the last scan's count, so a return visit paints the number
-    // at once; the scan below still runs and only moves it if it changed.
     var localCount by remember { mutableStateOf(if (localGranted) com.tanmaydatta.onecraft.data.local.LocalMusic.cachedCount(librarySettings) else null) }
     LaunchedEffect(librarySettings.localTree, librarySettings.localFolder, librarySettings.filterNonMusic) {
         localCount = if (localGranted) {
@@ -355,12 +272,11 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     // One scroll state per face, so each face keeps its place while the faces swipe.
     val libraryListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val playlistsListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val spotifyListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val artistsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val smartListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // The faces live in a pager: a swipe turns between them, and the pills animate to them.
     val switchState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = tab) { 5 }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = tab) { 4 }
     LaunchedEffect(pagerState) { androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { tab = it } }
     val still = libraryUi.reduceAnimation
     // Fingers on the page, counted before anything in it sees them: nothing below settles
@@ -408,47 +324,30 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     val showAllPlaylists: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1, animationSpec = androidx.compose.animation.core.tween(450, easing = androidx.compose.animation.core.FastOutSlowInEasing)); playlistsListState.scrollToItem(0) } }
     val showAllArtists: () -> Unit = { scope.launch { pagerState.scrollToPage(2); artistsListState.scrollToItem(0) } }
     val rows = rememberPlaylistRows(nav)
-    var spotifyOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlaylistOrder.LIBRARY) }
-    var spotifySorting by remember { mutableStateOf(false) }
-    val spotifyRows = remember(rows) { rows.filter { it.source == "Spotify" } }
     var playlistsOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlaylistOrder.LIBRARY) }
     var playlistsSorting by remember { mutableStateOf(false) }
     var smartOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SmartOrder.NEWEST) }
     var smartSorting by remember { mutableStateOf(false) }
-    val allRows = remember(rows) { rows.filter { it.source != "Spotify" } }
-    val shownPlaylists = remember(allRows, playlistsOrder, libraryUi.pinnedPlaylists) {
-        val pinned = allRows.filter { it.pin in libraryUi.pinnedPlaylists }
-        pinned + playlistsOrder.sort(allRows.filter { it !in pinned })
+    val shownPlaylists = remember(rows, playlistsOrder, libraryUi.pinnedPlaylists) {
+        val pinned = rows.filter { it.pin in libraryUi.pinnedPlaylists }
+        pinned + playlistsOrder.sort(rows.filter { it !in pinned })
     }
-    val ytmSync by YtmSync.status.collectAsState()
     val records by History.records.collectAsState()
     val followed by com.tanmaydatta.onecraft.data.releases.NewReleases.followed.collectAsState()
-    // Your Artists: the followed ones, newest follow first.
     val followedArtists = remember(followed) { followed.sortedByDescending { it.followedAt } }
     val smartPlaylists by LibraryStore.smartPlaylists.collectAsState()
     val shownSmart = remember(smartPlaylists, smartOrder) { smartOrder.sort(smartPlaylists) }
-    // Library's Recently played shelf: the merged history — this app's
-    // own listens and the ones synced in from the account together, each
-    // track once, latest first.
     val recentSongs = remember(records) { History.recents(records, 12) }
-    LaunchedEffect(tab) { if (tab == 1) YtmSync.check(); if (tab == 2) com.tanmaydatta.onecraft.data.releases.ArtistSync.sync() }
-    // In the list, which sources show all their playlists rather than the first few.
     val openGroups = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    // The pinned ones, then the most played; Show all has the rest. Spotify's have their own
-    // page (the Spotify row above), so they show here only when pinned.
-    val shownRows = remember(rows, libraryUi.pinnedPlaylists) { rows.filter { it.source != "Spotify" || it.pin in libraryUi.pinnedPlaylists } }
-    val top = remember(shownRows, libraryUi.pinnedPlaylists) {
-        val pinned = shownRows.filter { it.pin in libraryUi.pinnedPlaylists }
-        (pinned + shownRows.filter { it !in pinned }.sortedByDescending { it.plays }).take(5)
+    val top = remember(rows, libraryUi.pinnedPlaylists) {
+        val pinned = rows.filter { it.pin in libraryUi.pinnedPlaylists }
+        (pinned + rows.filter { it !in pinned }.sortedByDescending { it.plays }).take(5)
     }
 
-    // History and the account side by side in the tab pill. On the playlists, smart and Spotify
-    // faces it sorts instead, as on their old pages; the button crossfades as the face changes.
-    val tabPill = com.tanmaydatta.onecraft.ui.components.rememberTabPill(key = if (pillFace == 1 || pillFace == 3 || pillFace == 4) "sort" else "history") {
+    val tabPill = com.tanmaydatta.onecraft.ui.components.rememberTabPill(key = if (pillFace == 1 || pillFace == 3) "sort" else "history") {
         when (pillFace) {
             1 -> SortPill(playlistsOrder, playlistsSorting, { playlistsSorting = it }, { playlistsOrder = it })
             3 -> SmartSortPill(smartOrder, smartSorting, { smartSorting = it }, { smartOrder = it })
-            4 -> SortPill(spotifyOrder, spotifySorting, { spotifySorting = it }, { spotifyOrder = it })
             else -> IconButton(onClick = nav.history) { Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History), "Listening history") }
         }
     }
@@ -538,15 +437,7 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
         }
         item {
             SectionHeader("Playlists", action = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (signedIn) {
-                        IconButton(onClick = { pulled = false; refresh() }, enabled = !refreshing) {
-                            if (refreshing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Refresh), "Refresh YouTube Music playlists", Modifier.size(20.dp))
-                        }
-                    }
-                    TextButton(onClick = showAllPlaylists) { Text(if (libraryUi.playlistList) "View all" else "Show all", style = MaterialTheme.typography.labelLarge) }
-                }
+                TextButton(onClick = showAllPlaylists) { Text(if (libraryUi.playlistList) "View all" else "Show all", style = MaterialTheme.typography.labelLarge) }
             })
         }
         if (rows.isEmpty()) item(key = "playlists-empty") {
@@ -558,9 +449,7 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
             )
         }
         if (libraryUi.playlistList) {
-            // The list, as Library had it before the tiles: the pinned ones and each
-            // source's own, five of each until "Show more".
-            playlistGroups(shownRows, libraryUi.pinnedPlaylists).forEach { (group, inGroup) ->
+            playlistGroups(rows, libraryUi.pinnedPlaylists).forEach { (group, inGroup) ->
                 item(key = "group:$group") { GroupLabel(group) }
                 val open = group == PINNED || openGroups[group] == true
                 val visible = if (open) inGroup else inGroup.take(LIST_FOLD)
@@ -602,37 +491,14 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     } }
 
     val playlistsFace: @Composable () -> Unit = { LazyColumn(state = playlistsListState, contentPadding = facePadding, modifier = Modifier.fillMaxSize()) {
-        // YouTube Music's sync pill, general here: the whole check, as Spotify's face carries its own.
-        item(key = "tab-yt-sync") { YtmSyncPill(ytmSync) }
-        if (signedIn && !ytmSync.running) {
-            val ytRows = shownPlaylists.count { it.source == "YouTube Music" }
-            val signedOut = ytmSync.error?.contains("signed in") == true
-            val problem = when {
-                signedOut -> ytmSync.error
-                ytRows == 0 && ytmSync.lastSynced > 0 && ytmSync.error == null -> "No YouTube Music playlists were found on this account."
-                else -> null
-            }
-            if (problem != null) item(key = "tab-yt-problem") {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(AppShapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(problem, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    androidx.compose.material3.TextButton(onClick = {
-                        if (signedOut) nav.settings() else YtmSync.check(force = true)
-                    }) { Text(if (signedOut) "Settings" else "Try again") }
-                }
-            }
-        }
         if (libraryUi.playlistList) {
-            item(key = "tab-new") { ActionLine(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Add), "New playlist", if (signedIn) "Here and on YouTube Music" else "On this phone") { naming = true } }
+            item(key = "tab-new") { ActionLine(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Add), "New playlist", "On this phone") { naming = true } }
             item(key = "tab-liked") { ActionLine(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite), "Liked songs", com.tanmaydatta.onecraft.i18n.Tr.f("{0} songs", liked.size), onClick = nav.liked) }
             items(shownPlaylists, key = { it.key }) { row -> PlaylistLine(row, Modifier.animateItem()) }
         } else {
             item(key = "tab-tiles-head") {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NewPlaylistTile(signedIn, { naming = true }, Modifier.weight(1f))
+                    NewPlaylistTile({ naming = true }, Modifier.weight(1f))
                     LikedTile(liked.size, nav.liked, Modifier.weight(1f))
                 }
             }
@@ -640,58 +506,6 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 Row(Modifier.animateItem().padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { row -> PlaylistTile(row, Modifier.weight(1f)) }
                     if (pair.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-        }
-    } }
-
-    val spotifyFace: @Composable () -> Unit = { LazyColumn(state = spotifyListState, contentPadding = facePadding, modifier = Modifier.fillMaxSize()) {
-        if (!spotifyOn) item(key = "spotify-connect") {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                androidx.compose.material3.Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicNote), null, Modifier.size(72.dp), tint = Color(0xFF1DB954))
-                Text(
-                    "Connect Spotify to bring your playlists here, or import one from a link.",
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                androidx.compose.material3.Button(onClick = nav.importPlaylist) { Text("Connect or import") }
-            }
-        } else {
-            item(key = "spotify-sync") { com.tanmaydatta.onecraft.ui.spotify.SpotifySyncPill(spotifySync) }
-            // Under the sync pill: bringing a playlist over from a link.
-            if (libraryUi.playlistList) item(key = "spotify-import") {
-                ActionLine(null, "Import a playlist", "From a Spotify or YouTube Music link", onClick = nav.importPlaylist, picture = {
-                    androidx.compose.material3.Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicNote), null, Modifier.size(30.dp), tint = Color(0xFF1DB954))
-                })
-            }
-            val pinnedSpotify = spotifyRows.filter { it.pin in libraryUi.pinnedPlaylists }
-            val shownSpotify = pinnedSpotify + spotifyOrder.sort(spotifyRows.filter { it !in pinnedSpotify })
-            if (shownSpotify.isEmpty()) item(key = "spotify-waiting") {
-                Text(
-                    "Your Spotify playlists appear here after the next sync.",
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-            if (libraryUi.playlistList) {
-                items(shownSpotify, key = { it.key }) { row -> PlaylistLine(row, Modifier.animateItem()) }
-            } else {
-                // The import card is the grid's first cell, flowing with the playlists.
-                val cells = listOf<LibraryPlaylistRow?>(null) + shownSpotify
-                items(cells.chunked(2), key = { it.first()?.key ?: "spotify-import" }) { pair ->
-                    Row(Modifier.animateItem().padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { row ->
-                            if (row == null) {
-                                ActionTile("Import Spotify", "From a playlist link", nav.importPlaylist, Modifier.weight(1f)) {
-                                    androidx.compose.material3.Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicNote), null, Modifier.size(64.dp), tint = Color(0xFF1DB954))
-                                }
-                            } else {
-                                PlaylistTile(row, Modifier.weight(1f))
-                            }
-                        }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
-                    }
                 }
             }
         }
@@ -735,12 +549,8 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
         }
     } }
 
-    // Behind the faces, each washed face's cover colours, sliding with its face. They sit
-    // behind the pull to refresh too, so pulling the page down opens no plain band above it.
-    // Composed from the start, so the covers are read as Library opens, not when a face first shows.
     val washes: @Composable () -> Unit = {
         FaceWash(1, pagerState) { TabWash(1, shownPlaylists, playlistsListState, still) }
-        if (spotifyOn) FaceWash(4, pagerState) { TabWash(4, spotifyRows, spotifyListState, still) }
     }
     val framed: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
@@ -753,11 +563,9 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                     0 -> libraryFace()
                     1 -> playlistsFace()
                     2 -> artistsFace()
-                    3 -> smartFace()
-                    else -> spotifyFace()
+                    else -> smartFace()
                 }
             }
-            // The header floats over the faces, transparent: their content scrolls under its glass.
             header()
         }
     }
@@ -775,18 +583,8 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
             }
         },
     ) {
-        // Pull to refresh only when there's an account to refresh from.
-        if (signedIn) {
-            com.tanmaydatta.onecraft.ui.components.MarkRefreshBox(
-                isRefreshing = refreshing && pulled,
-                onRefresh = { pulled = true; refresh() },
-                modifier = Modifier.fillMaxSize(),
-                backdrop = { washes() },
-            ) { framed() }
-        } else {
-            washes()
-            framed()
-        }
+        washes()
+        framed()
     }
 }
 
@@ -922,8 +720,7 @@ internal const val LIBRARY_FACES_TAG = "library-faces"
 /** The pills where Library's title was: the page itself, its playlists, and Spotify's own face. */
 @Composable
 private fun LibrarySwitch(tab: Int, rowState: androidx.compose.foundation.lazy.LazyListState, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    // The selected pill is always kept in sight: the row scrolls it into view on its own.
-    LaunchedEffect(tab) { rowState.animateScrollToItem(tab) }
+    LaunchedEffect(tab) { rowState.animateScrollToItem(tab.coerceIn(0, 3)) }
     androidx.compose.foundation.lazy.LazyRow(
         state = rowState,
         modifier = modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(50)),
@@ -934,11 +731,6 @@ private fun LibrarySwitch(tab: Int, rowState: androidx.compose.foundation.lazy.L
         item { SwitchPill("Playlists", selected = tab == 1, glyph = { tint -> Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistPlay), null, Modifier.size(20.dp), tint = tint) }) { onSelect(1) } }
         item { SwitchPill("Artists", selected = tab == 2, glyph = { tint -> Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Person), null, Modifier.size(20.dp), tint = tint) }) { onSelect(2) } }
         item { SwitchPill("Smart playlists", selected = tab == 3, glyph = { tint -> Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.AutoAwesome), null, Modifier.size(20.dp), tint = tint) }) { onSelect(3) } }
-        item {
-            SwitchPill("Spotify", selected = tab == 4, glyph = {
-                androidx.compose.material3.Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicNote), null, Modifier.size(20.dp), tint = Color(0xFF1DB954))
-            }) { onSelect(4) }
-        }
     }
 }
 
@@ -1055,8 +847,8 @@ private fun ActionTile(
 }
 
 @Composable
-private fun NewPlaylistTile(signedIn: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ActionTile("New playlist", if (signedIn) "Saved to YouTube Music" else "On this phone", onClick, modifier, tone = 1) {
+private fun NewPlaylistTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ActionTile("New playlist", "On this phone", onClick, modifier, tone = 1) {
         Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Add), null, Modifier.size(44.dp))
     }
 }
@@ -1091,8 +883,6 @@ private fun PlaylistRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     cover: (@Composable () -> Unit)? = null,
-    /** Where the playlist comes from, as a small tag before [subtitle]. */
-    from: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -1110,10 +900,7 @@ private fun PlaylistRow(
         }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (from != null) SourceTag(from, Modifier.padding(end = 6.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1124,7 +911,6 @@ private fun PlaylistLine(row: LibraryPlaylistRow, modifier: Modifier = Modifier)
     PinnableRow(row.pin, modifier) { onLongClick ->
         PlaylistRow(
             row.url, row.title, row.subtitle, row.onClick,
-            from = row.source.takeIf { it == "Spotify" },
             onLongClick = onLongClick,
             cover = if (row.local != null && row.url == null) ({
                 com.tanmaydatta.onecraft.ui.components.PlaylistCover(row.local.name, row.local.songs.map { it.thumbnailUrl }, Modifier.size(56.dp))
@@ -1153,15 +939,13 @@ private fun GroupLabel(name: String) {
     )
 }
 
-/** Playlists in the list's groups: the pinned ones first, in the order pinned, then each source's, in [rows]' order. */
+/** Playlists in the list's groups: the pinned ones first, in the order pinned, then local playlists. */
 private fun playlistGroups(rows: List<LibraryPlaylistRow>, pinned: List<String>): List<Pair<String, List<LibraryPlaylistRow>>> {
     val pins = pinned.mapNotNull { key -> rows.firstOrNull { it.pin == key } }
     val rest = rows.filter { it !in pins }
     return buildList {
         if (pins.isNotEmpty()) add(PINNED to pins)
-        listOf("Spotify", "YouTube Music", "On this phone").forEach { source ->
-            rest.filter { it.source == source }.takeIf { it.isNotEmpty() }?.let { add(source to it) }
-        }
+        if (rest.isNotEmpty()) add("On this phone" to rest)
     }
 }
 
@@ -1247,24 +1031,6 @@ private fun PinnableRow(pin: String, modifier: Modifier = Modifier, content: @Co
     }
 }
 
-/** Spotify's green, for the tag on playlists brought over from it. */
-private val SpotifyGreen = androidx.compose.ui.graphics.Color(0xFF1DB954)
-
-/** A small tag naming where a playlist comes from: "Spotify" in Spotify's green. */
-@Composable
-internal fun SourceTag(name: String, modifier: Modifier = Modifier) {
-    Text(
-        name,
-        style = MaterialTheme.typography.labelMedium,
-        color = SpotifyGreen,
-        maxLines = 1,
-        modifier = modifier
-            .clip(AppShapes.extraSmall)
-            .background(SpotifyGreen.copy(alpha = 0.16f))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
 @Composable
 internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
@@ -1277,45 +1043,16 @@ internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, o
     )
 }
 
-/**
- * Names a new playlist. Signed in, it can go on YouTube Music too (on unless
- * turned off), with a choice of who can see it there; [onCreate] gets that
- * privacy, or null for a playlist on this phone only.
- */
 @Composable
-internal fun NewPlaylistDialog(signedIn: Boolean, onDismiss: () -> Unit, onCreate: (String, PlaylistPrivacy?) -> Unit) {
+internal fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String, PlaylistPrivacy?) -> Unit) {
     var name by remember { mutableStateOf("") }
-    var online by remember { mutableStateOf(true) }
-    var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
     FloatingDialog(
         onDismissRequest = onDismiss,
         title = { Text("New playlist") },
         text = {
-            Column {
-                OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") })
-                if (signedIn) AccountCopyOptions(online, { online = it }, privacy, { privacy = it }, Modifier.padding(top = 12.dp))
-            }
+            OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") })
         },
-        confirmButton = { SheetButton("Save", onClick = { onCreate(name, privacy.takeIf { signedIn && online }) }) },
-        dismissButton = { SheetButton("Cancel", onClick = onDismiss, closes = true) },
-    )
-}
-
-/** Puts a playlist that so far lives only on this phone on YouTube Music too, with who can see it there. */
-@Composable
-private fun SaveToAccountDialog(name: String, onDismiss: () -> Unit, onSave: (PlaylistPrivacy) -> Unit) {
-    var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
-    FloatingDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Save to YouTube Music") },
-        text = {
-            Column {
-                Text(com.tanmaydatta.onecraft.i18n.Tr.f("Makes a copy of {0} on YouTube Music, songs and all. Changes you make here go there too.", name))
-                com.tanmaydatta.onecraft.ui.components.PillSegmented(PlaylistPrivacy.entries, privacy, { it.label }, { privacy = it }, Modifier.padding(top = 16.dp))
-                Text(privacy.meaning, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-            }
-        },
-        confirmButton = { SheetButton("Save", onClick = { onSave(privacy) }) },
+        confirmButton = { SheetButton("Save", onClick = { onCreate(name, null) }) },
         dismissButton = { SheetButton("Cancel", onClick = onDismiss, closes = true) },
     )
 }
@@ -1642,8 +1379,6 @@ internal val LocalNavFrostBelow = androidx.compose.runtime.compositionLocalOf { 
 fun LikedScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit) {
     val liked by LibraryStore.liked.collectAsState()
     val storeReady by LibraryStore.ready.collectAsState()
-    val signedIn by AccountStore.signedIn.collectAsState()
-    LaunchedEffect(signedIn) { if (signedIn) LikedSync.sync() }
     val songs = remember(liked) { liked.map { it.toSong() } }
     // The library's whole length, from the same durations the rows show.
     val totalSeconds = remember(songs) {
@@ -2018,30 +1753,17 @@ private fun PlaylistHero(
 @Composable
 fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val playlists by LibraryStore.playlists.collectAsState()
-    val signedIn by AccountStore.signedIn.collectAsState()
-    val pending by PlaylistSync.pending.collectAsState()
     val playlist = playlists.firstOrNull { it.id == id }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var savingOnline by remember { mutableStateOf(false) }
-    var choosingPrivacy by remember { mutableStateOf(false) }
-    var privateShare by remember { mutableStateOf(false) }
-    if (adding && playlist != null && playlist.spotifyId == null) AddSongsSheet(id, onDismiss = { adding = false })
-    // Changes made on YouTube Music since, once this page's own have gone.
-    val remoteId = playlist?.remoteId
-    LaunchedEffect(id, signedIn, remoteId) {
-        if (signedIn && remoteId != null) PlaylistSync.refresh(id)
-    }
+    if (adding && playlist != null) AddSongsSheet(id, onDismiss = { adding = false })
     if (playlist == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    // Tagged with the playlist, so smart shuffle can offer to keep a song it mixed in.
     val songs = remember(playlist) { playlist.songs.map { it.toSong().copy(playbackSourceId = playlist.id) } }
-    // The rows' keys, worked out once per change of the list rather than on every pass over it.
     val songRowKeys = remember(songs) { songKeys(songs) }
     val search = remember(id) { com.tanmaydatta.onecraft.ui.browse.PlaylistSearch() }
     val query = search.query
@@ -2059,76 +1781,30 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
         val found = songs.indices.filter { songs[it].title.contains(query.trim(), true) || songs[it].artist.contains(query.trim(), true) }
         when (order) {
             com.tanmaydatta.onecraft.ui.browse.ListOrder.DEFAULT -> found
-            // A Spotify list's songs carry when they were added there: newest first by that stamp.
-            // A local playlist's songs join at the end: newest first is the list from the bottom up.
-            com.tanmaydatta.onecraft.ui.browse.ListOrder.RECENT ->
-                if (playlist.spotifyId != null) found.sortedByDescending { playlist.songs[it].addedAt }
-                else found.asReversed()
+            com.tanmaydatta.onecraft.ui.browse.ListOrder.RECENT -> found.asReversed()
             com.tanmaydatta.onecraft.ui.browse.ListOrder.A_TO_Z -> found.sortedBy { songs[it].title.lowercase() }
             com.tanmaydatta.onecraft.ui.browse.ListOrder.Z_TO_A -> found.sortedByDescending { songs[it].title.lowercase() }
             else -> order.grouped(found, years) { songs[it] }
         }
     }
     val shown = matching.map(songs::get)
-    val online = signedIn && playlist.synced
     if (renaming) NameDialog("Rename playlist", playlist.name, onDismiss = { renaming = false }) { LibraryStore.renamePlaylist(id, it); renaming = false }
     if (deleting) {
-        // Signed out, the copy on YouTube Music can't be reached, so it's left as it is.
-        val linked = signedIn && remoteId != null
-        var everywhere by remember { mutableStateOf(false) }
         FloatingDialog(
             onDismissRequest = { deleting = false },
             title = { Text(com.tanmaydatta.onecraft.i18n.Tr.f("Delete \"{0}\"?", playlist.name)) },
-            text = {
-                Column {
-                    Text("The songs stay where they are; only this list goes.")
-                    if (linked) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.medium).clickable { everywhere = !everywhere }.padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Also delete it on YouTube Music", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                            com.tanmaydatta.onecraft.ui.components.AppSwitch(everywhere, { everywhere = it })
-                        }
-                    }
-                }
-            },
-            confirmButton = { SheetButton("Delete", tone = SheetTone.Danger, onClick = { deleting = false; LibraryStore.deletePlaylist(id, alsoOnAccount = linked && everywhere) }) },
+            text = { Text("The songs stay where they are; only this list goes.") },
+            confirmButton = { SheetButton("Delete", tone = SheetTone.Danger, onClick = { deleting = false; LibraryStore.deletePlaylist(id, alsoOnAccount = false) }) },
             dismissButton = { SheetButton("Cancel", onClick = { deleting = false }, closes = true) },
         )
     }
-    if (savingOnline) SaveToAccountDialog(playlist.name, onDismiss = { savingOnline = false }) { privacy ->
-        savingOnline = false
-        LibraryStore.saveToAccount(id, privacy)
-    }
-    if (choosingPrivacy) PrivacySheet(playlist.privacy, { LibraryStore.setPlaylistPrivacy(id, it) }, onDismiss = { choosingPrivacy = false })
-    if (privateShare && remoteId != null) PrivateShareDialog(
-        onMakePublic = {
-            privateShare = false
-            LibraryStore.setPlaylistPrivacy(id, PlaylistPrivacy.PUBLIC)
-            com.tanmaydatta.onecraft.ui.share.ListShare.sharePlaylist(context, playlist.name, remoteId, com.tanmaydatta.onecraft.ui.share.ListShare.coversFor(null, songs), com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size))
-        },
-        onShareAnyway = {
-            privateShare = false
-            com.tanmaydatta.onecraft.ui.share.ListShare.sharePlaylist(context, playlist.name, remoteId, com.tanmaydatta.onecraft.ui.share.ListShare.coversFor(null, songs), com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size))
-        },
-        onDismiss = { privateShare = false },
-    )
-    // From Spotify, its Spotify link; on YouTube Music, that link; otherwise (or signed out, or not made there yet) the songs themselves.
     val share: () -> Unit = {
-        val spotifyId = playlist.spotifyId
-        when {
-            spotifyId != null -> com.tanmaydatta.onecraft.ui.share.ListShare.shareSpotify(context, playlist.name, spotifyId,
-                com.tanmaydatta.onecraft.ui.share.ListShare.coversFor(playlist.coverUrl, songs), com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size))
-            !signedIn || remoteId == null -> com.tanmaydatta.onecraft.ui.share.ListShare.shareLocal(context, playlist.name, songs)
-            playlist.privacy?.linkWorks == true -> com.tanmaydatta.onecraft.ui.share.ListShare.sharePlaylist(context, playlist.name, remoteId, com.tanmaydatta.onecraft.ui.share.ListShare.coversFor(null, songs), com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size))
-            else -> privateShare = true
-        }
+        com.tanmaydatta.onecraft.ui.share.ListShare.shareLocal(context, playlist.name, songs)
     }
     val tools: @Composable (Modifier) -> Unit = { modifier ->
         ListTools(
             songs,
-            onAddSongs = if (playlist.spotifyId == null) ({ adding = true }) else null,
+            onAddSongs = { adding = true },
             onShare = null,
             modifier = modifier,
             showDownload = false,
@@ -2137,63 +1813,14 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
         )
     }
 
-    // Where the playlist stands with YouTube Music, under its cover.
-    val status: (@Composable () -> Unit)? = when {
-        // A copy of a Spotify playlist: it follows Spotify, not YouTube Music.
-        playlist.spotifyId != null -> ({
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SourceTag("Spotify", Modifier.padding(end = 8.dp))
-                Text(
-                    "Kept in step with your Spotify library",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        })
-        !signedIn -> null
-        !playlist.synced -> ({
-            TextButton(onClick = { savingOnline = true }) {
-                Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.CloudUpload), null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Save to YouTube Music")
-            }
-        })
-        else -> ({
-            val waiting = pending.count { it.playlist == id }
-            Text(
-                when {
-                    pending.any { it.playlist == id && it.kind == com.tanmaydatta.onecraft.data.library.PlaylistEdit.Kind.CREATE } -> "Saving to YouTube Music…"
-                    waiting > 0 -> com.tanmaydatta.onecraft.i18n.Tr.f("On YouTube Music · {0} to send", if (waiting == 1) "1 change" else "$waiting changes")
-                    else -> "On YouTube Music"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        })
-    }
-    // Songs picked together (long press, then Select): the bar over the top acts on them.
     val selection = com.tanmaydatta.onecraft.ui.components.rememberSongSelection()
-    // The Liked cover setting covers Spotify's Liked Songs too: with it on, the page is
-    // covered by the newest song added there (the latest added stamp), not Spotify's heart cover.
-    val pageCoverUrl = if (playlist.spotifyId == com.tanmaydatta.onecraft.data.spotify.SpotifyLibrary.LIKED_ID && AppSettings.ui.collectAsState().value.likedCoverFromLatest) {
-        playlist.songs.maxByOrNull { it.addedAt }?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: playlist.coverUrl
-    } else {
-        playlist.coverUrl
-    }
-    // The page's background as Settings ask for it, from the playlist's cover or its first song's.
-    // Songs downloaded from this playlist are kept under it in Downloads (whole, or past five one by one).
+    val pageCoverUrl = playlist.coverUrl
     androidx.compose.runtime.CompositionLocalProvider(LocalDownloadList provides remember(playlist.id, playlist.name, pageCoverUrl, songs) { DownloadedListInfo(playlist.id, playlist.name, "", pageCoverUrl ?: songs.firstOrNull()?.thumbnailUrl, songs.map { it.videoId }) }) {
         com.tanmaydatta.onecraft.ui.browse.ListPageTint(coverUrl = pageCoverUrl ?: playlist.songs.firstOrNull()?.thumbnailUrl) {
-            // The page's menu is composed inside the tint, so its sheet wears the page's colours.
             if (moreOpen) LocalListMoreSheet(playlist, songs, actions,
-                onRefresh = {
-                    // Reading the cookie starts the WebView engine: off the main thread.
-                    if (playlist.spotifyId != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.checkPlaylists() }
-                    else if (signedIn && remoteId != null) PlaylistSync.refresh(id)
-                },
+                onRefresh = {},
                 onAddSongs = { adding = true }, onRename = { renaming = true }, onDelete = { deleting = true },
-                onShare = share, onPrivacy = if (online) ({ choosingPrivacy = true }) else null, onDismiss = { moreOpen = false })
-            // The page's wash is recorded for the glass buttons in its header.
+                onShare = share, onPrivacy = null, onDismiss = { moreOpen = false })
             androidx.compose.runtime.CompositionLocalProvider(com.tanmaydatta.onecraft.ui.components.LocalSongSelection provides selection) { com.tanmaydatta.onecraft.ui.components.PageBackdropScope {
                 com.tanmaydatta.onecraft.ui.components.GlassPage(Modifier.fillMaxSize().dismissPlaylistSearch(search), overlay = {
                     com.tanmaydatta.onecraft.ui.browse.PlaylistSearchHeader(search) {
@@ -2225,16 +1852,14 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
                         rows = shown.indices.map { i -> selectKeys[matching[i]] to shown[i] },
                         onAddToQueue = { picked -> picked.forEach(actions.addToQueue) },
                         modifier = Modifier.align(Alignment.TopCenter),
-                        // Out of this playlist, from the bottom up so each place still points at its song.
-                        onRemove = if (playlist.spotifyId == null) ({ keys ->
+                        onRemove = { keys ->
                             val at = songs.indices.filter { selectKeys[it] in keys }.sortedDescending()
                             at.forEach { LibraryStore.removeFromPlaylist(id, it) }
                             com.tanmaydatta.onecraft.data.Pills.done(com.tanmaydatta.onecraft.i18n.Tr.f("Removed {0} from {1}", at.size, playlist.name), context)
-                        }) else null,
+                        },
                         removeLabel = "Remove",
                     )
                 }) {
-                    // The cover's blur and fade behind the songs, when Settings ask for the cover-coloured page.
                     com.tanmaydatta.onecraft.ui.browse.ListPageWash()
                     var shownCount by remember { androidx.compose.runtime.mutableIntStateOf(PAGE_SIZE) }
                     val paged = shown.take(shownCount)
@@ -2247,8 +1872,8 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
                         header = {
                             PlaylistHero(
                                 name = playlist.name,
-                                source = if (playlist.spotifyId != null) "" else if (playlist.synced) "YouTube Music" else "On this phone",
-                                meta = (if (playlist.spotifyId != null) "Spotify · " else "") + com.tanmaydatta.onecraft.ui.browse.playlistMeta(songs),
+                                source = "On this phone",
+                                meta = com.tanmaydatta.onecraft.ui.browse.playlistMeta(songs),
                                 coverUrl = pageCoverUrl,
                                 songs = songs,
                                 buttons = {
@@ -2261,13 +1886,13 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
                                         showPause = actions.queueSource == playlist.name && actions.currentVideoId != null && actions.isSounding,
                                         onToggle = if (actions.queueSource == playlist.name && actions.currentVideoId != null) actions.togglePlayPause else null,
                                         busy = actions.queueSource == playlist.name && actions.currentVideoId != null && actions.isPlaying && !actions.isSounding,
-                                        onSave = if (playlist.spotifyId == null) ({ adding = true }) else null,
+                                        onSave = { adding = true },
                                         modifier = Modifier.fillMaxWidth(),
                                         actionLabel = "Add songs",
                                     )
                                 },
                                 tools = tools,
-                                status = if (playlist.spotifyId == null) status else null,
+                                status = null,
                                 band = band,
                                 listState = listState,
                             )
@@ -2275,12 +1900,10 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
                     ) {
                         if (songs.isEmpty()) {
                             item {
-                                MessageState(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic), "Nothing here yet", Modifier.padding(top = 32.dp), message = if (playlist.spotifyId != null) "Songs added in Spotify appear after the next sync." else "Add songs here, or use Add to playlist in any song's menu.")
+                                MessageState(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic), "Nothing here yet", Modifier.padding(top = 32.dp), message = "Add songs here, or use Add to playlist in any song's menu.")
                             }
                             return@ListPageList
                         }
-                        // Keyed by the song (and which copy of it), not its place, so a row taken out pops
-                        // alone and the rows below slide up rather than every row after it being redrawn.
                         if (shown.isEmpty()) item { Text(com.tanmaydatta.onecraft.ui.theme.tr("No matching songs"), Modifier.padding(24.dp)) }
                         val keys = songRowKeys
                         itemsIndexed(paged, key = { i, _ -> keys[matching[i]] }) { i, song ->
@@ -2292,9 +1915,8 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
                                 isPlaying = actions.isPlaying,
                                 onPlayNext = { actions.playNext(song) },
                                 onAddToQueue = { actions.addToQueue(song) },
-                                onRemoveFromPlaylist = if (playlist.spotifyId == null) ({ removeWithUndo(id, matching[i]) }) else null,
-                                // Swipe right to add to the queue, left to take it out of the playlist.
-                                onSwipeRemove = if (playlist.spotifyId == null) ({ removeWithUndo(id, matching[i]) }) else null,
+                                onRemoveFromPlaylist = { removeWithUndo(id, matching[i]) },
+                                onSwipeRemove = { removeWithUndo(id, matching[i]) },
                                 selectKey = keys[matching[i]],
                             )
                         }
@@ -2314,11 +1936,6 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
     }
 }
 
-/**
- * A playlist page's own menu, as a YouTube Music playlist's has it: the list's cover and
- * name, then what can be done with it. A Spotify copy follows Spotify, so it can't be
- * added to, renamed or deleted here.
- */
 @Composable
 private fun LocalListMoreSheet(
     playlist: com.tanmaydatta.onecraft.data.library.LocalPlaylist,
@@ -2334,9 +1951,7 @@ private fun LocalListMoreSheet(
 ) {
     val fromList = com.tanmaydatta.onecraft.ui.library.LocalDownloadList.current
     val context = LocalContext.current
-    val spotify = playlist.spotifyId != null
     val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists.contains(playlist.id)
-    // Every song of the playlist into another playlist at once, from the same picker as one song.
     var adding by remember { mutableStateOf(false) }
     if (adding) {
         com.tanmaydatta.onecraft.ui.components.AddAllToPlaylistDialog(songs, onDismiss = { adding = false; onDismiss() }, onDone = { adding = false; onDismiss() })
@@ -2355,7 +1970,7 @@ private fun LocalListMoreSheet(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(playlist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((if (spotify) "Spotify · " else "") + com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size),
+                    Text(com.tanmaydatta.onecraft.ui.share.ListShare.countLine(songs.size),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
@@ -2365,7 +1980,6 @@ private fun LocalListMoreSheet(
         val card = com.tanmaydatta.onecraft.ui.components.LocalFloatingCard.current
         val close: () -> Unit = { card?.close() ?: onDismiss() }
         Column {
-            com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Refresh), "Refresh") { close(); onRefresh() }
             com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistPlay), "Play next") { close(); songs.asReversed().forEach(actions.playNext) }
             com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic), "Add to queue") { close(); songs.forEach(actions.addToQueue) }
             com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download), "Download all") {
@@ -2376,17 +1990,11 @@ private fun LocalListMoreSheet(
                 com.tanmaydatta.onecraft.data.Pills.done(com.tanmaydatta.onecraft.i18n.Tr.f("Downloading {0} songs", songs.size), context)
             }
             if (songs.isNotEmpty()) com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistAdd), "Add all to playlist") { adding = true }
-            if (!spotify) {
-                com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Add), "Add songs") { close(); onAddSongs() }
-                com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Edit), "Rename") { close(); onRename() }
-            }
+            com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Add), "Add songs") { close(); onAddSongs() }
+            com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Edit), "Rename") { close(); onRename() }
             com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Share), "Share") { close(); onShare() }
-            val privacyTap = onPrivacy
-            if (privacyTap != null) {
-                com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes((playlist.privacy ?: com.tanmaydatta.onecraft.data.model.PlaylistPrivacy.PRIVATE).iconRes), (playlist.privacy ?: com.tanmaydatta.onecraft.data.model.PlaylistPrivacy.PRIVATE).meaning) { close(); privacyTap() }
-            }
             com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PushPin), if (pinned) "Unpin from Library" else "Pin to the top of Library") { close(); LibraryPins.toggle(playlist.id) }
-            if (!spotify) com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DeleteOutline), "Delete") { close(); onDelete() }
+            com.tanmaydatta.onecraft.ui.components.MenuRow(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DeleteOutline), "Delete") { close(); onDelete() }
             Spacer(Modifier.height(8.dp))
         }
     }

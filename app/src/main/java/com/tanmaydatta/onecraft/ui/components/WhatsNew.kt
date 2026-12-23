@@ -131,13 +131,13 @@ fun WhatsNewSheet(notes: List<Pair<String, List<WhatsNew.Note>>>, version: Strin
         expandable = true,
         fullFraction = 1f,
         actions = {
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) { Text("Start listening") }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) { Text("Continue") }
         },
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
             .padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReleaseHero(version, "Installed · ready to listen")
-            if (notes.isEmpty()) Text("You're up to date. Enjoy your music.", Modifier.padding(16.dp))
+            ReleaseHero(version, "Installed · ready to craft")
+            if (notes.isEmpty()) Text("You're up to date.", Modifier.padding(16.dp))
             notes.forEachIndexed { group, (releaseVersion, list) ->
                 if (group == 0) {
                     Text(if (ownNotes) "The highlights" else com.tanmaydatta.onecraft.i18n.Tr.f("In {0}", releaseVersion),

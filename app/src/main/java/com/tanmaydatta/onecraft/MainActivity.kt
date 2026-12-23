@@ -11,8 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -40,16 +44,71 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
         setContent {
             val settings by echoViewModel.settings.collectAsStateWithLifecycle()
+            val settingsLoaded by echoViewModel.settingsLoaded.collectAsStateWithLifecycle()
             val playbackState by echoViewModel.playbackState.collectAsStateWithLifecycle()
             val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                val seededMode = when (settings.themeMode) {
-                    ThemeModePref.SYSTEM -> com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM
-                    ThemeModePref.DARK -> com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK
-                    ThemeModePref.LIGHT -> com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT
+            val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsStateWithLifecycle()
+            var themeSeeded by remember { mutableStateOf(false) }
+
+            LaunchedEffect(settingsLoaded) {
+                if (settingsLoaded && !themeSeeded) {
+                    val s = echoViewModel.settings.value
+                    val seededMode = when (s.themeMode) {
+                        ThemeModePref.SYSTEM -> com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM
+                        ThemeModePref.DARK -> com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK
+                        ThemeModePref.LIGHT -> com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT
+                    }
+                    com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { current ->
+                        current.copy(
+                            mode = seededMode,
+                            pureBlack = s.pureBlackAmoled,
+                            dynamicColor = s.dynamicColor,
+                            colorFromArtwork = s.useCoverArtAccent,
+                            seedColor = if (s.customAccentColorArgb != 0L) s.customAccentColorArgb.toInt() else current.seedColor,
+                        )
+                    }
+                    com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi { current ->
+                        current.copy(
+                            reduceBlur = s.reduceDynamicBlur,
+                            reduceAnimation = s.reduceAnimation,
+                            glassStyle = if (s.liquidGlass) com.tanmaydatta.onecraft.data.settings.GlassStyle.LIQUID else com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED,
+                            materialLook = false,
+                        )
+                    }
+                    themeSeeded = true
                 }
-                com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { it.copy(mode = seededMode) }
             }
+
+            LaunchedEffect(
+                themeSeeded,
+                openTuneTheme.mode,
+                openTuneTheme.pureBlack,
+                openTuneTheme.dynamicColor,
+                openTuneTheme.colorFromArtwork,
+                openTuneTheme.seedColor,
+                openTuneUi.reduceBlur,
+                openTuneUi.reduceAnimation,
+                openTuneUi.glassStyle,
+            ) {
+                if (!themeSeeded) return@LaunchedEffect
+                val mappedMode = when (openTuneTheme.mode) {
+                    com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM -> ThemeModePref.SYSTEM
+                    com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK -> ThemeModePref.DARK
+                    com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT -> ThemeModePref.LIGHT
+                }
+                val current = echoViewModel.settings.value
+                if (current.themeMode != mappedMode) echoViewModel.setThemeMode(mappedMode)
+                if (current.pureBlackAmoled != openTuneTheme.pureBlack) echoViewModel.setPureBlackAmoled(openTuneTheme.pureBlack)
+                if (current.dynamicColor != openTuneTheme.dynamicColor) echoViewModel.setDynamicColor(openTuneTheme.dynamicColor)
+                if (current.useCoverArtAccent != openTuneTheme.colorFromArtwork) echoViewModel.setUseCoverArtAccent(openTuneTheme.colorFromArtwork)
+                val wantedSeedArgb = openTuneTheme.seedColor.toLong() and 0xFFFFFFFFL
+                if (current.customAccentColorArgb != wantedSeedArgb) echoViewModel.setCustomAccentColorArgb(wantedSeedArgb)
+                if (current.reduceDynamicBlur != openTuneUi.reduceBlur) echoViewModel.setReduceDynamicBlur(openTuneUi.reduceBlur)
+                if (current.reduceAnimation != openTuneUi.reduceAnimation) echoViewModel.setReduceAnimation(openTuneUi.reduceAnimation)
+                val wantLiquid = openTuneUi.glassStyle != com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED
+                if (current.liquidGlass != wantLiquid) echoViewModel.setLiquidGlass(wantLiquid)
+            }
+
             val systemInDark = isSystemInDarkTheme()
             val useDarkTheme = when (openTuneTheme.mode) {
                 com.tanmaydatta.onecraft.data.settings.ThemeMode.SYSTEM -> systemInDark
@@ -68,16 +127,16 @@ class MainActivity : FragmentActivity() {
 
             OneCraftTheme(
                 darkTheme = useDarkTheme,
-                pureBlackAmoled = settings.pureBlackAmoled,
-                dynamicColor = settings.dynamicColor,
-                useCoverArtAccent = settings.useCoverArtAccent,
-                customAccentColorArgb = settings.customAccentColorArgb,
+                pureBlackAmoled = openTuneTheme.pureBlack,
+                dynamicColor = openTuneTheme.dynamicColor,
+                useCoverArtAccent = openTuneTheme.colorFromArtwork,
+                customAccentColorArgb = openTuneTheme.seedColor.toLong(),
                 activeArtworkUri = playbackState.currentTrack?.artworkUriString,
                 activeArtworkResId = playbackState.currentTrack?.artworkResId,
-                reduceDynamicBlur = settings.reduceDynamicBlur,
-                reduceAnimation = settings.reduceAnimation,
+                reduceDynamicBlur = openTuneUi.reduceBlur,
+                reduceAnimation = openTuneUi.reduceAnimation,
                 disableBlendEffects = settings.disableBlendEffects,
-                liquidGlass = settings.liquidGlass,
+                liquidGlass = openTuneUi.glassStyle != com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED,
                 glassMode = settings.glassMode,
                 springMotion = settings.springMotion,
                 adaptiveGlassLuminance = settings.adaptiveGlassLuminance,

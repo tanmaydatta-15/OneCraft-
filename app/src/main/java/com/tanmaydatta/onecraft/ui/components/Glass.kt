@@ -129,8 +129,8 @@ private val FROSTED_LIQUID_BLUR = 18.dp
 
 /** Glass with no lens (Android 12, or nothing recorded to bend): the clearest frost, for both styles. */
 private val FROST_BLUR = 20.dp
-private const val FROST_FILM = 0.30f
-private const val FROST_SATURATION = 2.0f
+private const val FROST_FILM = 0.24f
+private const val FROST_SATURATION = 1.85f
 
 /**
  * Glass for floating controls, as Settings › Glass style asks, in three grades:
@@ -194,7 +194,7 @@ fun Modifier.glass(
         // bends it and splits the light into a colour fringe; vibrancy so the
         // colours glow through; a bright specular rim and a soft inner shade
         // that give the glass depth.
-        val film = if (tint.alpha < 1f) tint else (if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.2f))
+        val film = if (tint.alpha < 1f) tint else (if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f))
         return body.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
@@ -217,13 +217,13 @@ fun Modifier.glass(
                 // Light falling across the top of the glass, fading out by its middle: the
                 // sheen that makes Apple's glass read as a solid, curved piece.
                 drawRect(Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = if (dark) 0.10f else 0.18f),
+                    0f to Color.White.copy(alpha = if (dark) 0.08f else 0.12f),
                     0.5f to Color.Transparent,
                 ))
                 // And light gathering at the lower edge, where a thick piece of glass catches it.
                 drawRect(Brush.verticalGradient(
                     0.72f to Color.Transparent,
-                    1f to Color.White.copy(alpha = if (dark) 0.07f else 0.12f),
+                    1f to Color.White.copy(alpha = if (dark) 0.05f else 0.07f),
                 ))
                 touchLight(touch, press, dark)
             },

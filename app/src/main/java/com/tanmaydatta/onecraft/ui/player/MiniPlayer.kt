@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -56,14 +58,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import com.tanmaydatta.onecraft.data.settings.AppSettings
 import com.tanmaydatta.onecraft.playback.PlaybackUiState
 import com.tanmaydatta.onecraft.ui.component.TrackArtwork
 import com.tanmaydatta.onecraft.ui.component.cleanArtistLabel
 import com.tanmaydatta.onecraft.ui.component.rememberVideoFrameImageRequest
+import com.tanmaydatta.onecraft.ui.components.glass
 import com.tanmaydatta.onecraft.ui.theme.GlassFeel
 import com.tanmaydatta.onecraft.ui.theme.LocalOneCraftHaptics
 import com.tanmaydatta.onecraft.ui.theme.glassPressScale
-import com.tanmaydatta.onecraft.ui.theme.oneCraftGlassSurface
 
 @Composable
 fun OpenTuneMiniPlayer(
@@ -88,21 +91,27 @@ fun OpenTuneMiniPlayer(
         0f
     }
 
+    val ui by AppSettings.ui.collectAsState()
+    val dark = cs.surface.luminance() <= 0.5f
     val buttonBg = accentColor
     val buttonFg = if (accentColor.luminance() > 0.52f) Color(0xFF101218) else Color.White
+    val baseGlass = if (dark) Color(0xFF141822) else Color(0xFFF6F7FB)
+    val glassTint = if (ui.miniPlayerTint) {
+        lerp(baseGlass, accentColor, 0.24f).copy(alpha = if (dark) 0.58f else 0.62f)
+    } else {
+        baseGlass.copy(alpha = if (dark) 0.48f else 0.52f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 500.dp)
             .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(cs.surfaceContainerHigh.copy(alpha = 0.96f))
-            .oneCraftGlassSurface(
+            .glass(
                 shape = RoundedCornerShape(22.dp),
-                elevated = true,
-                backdropTint = accentColor.copy(alpha = 0.16f),
-                shadowElevation = 12.dp
+                tint = glassTint,
+                touchResponse = true,
+                swell = false,
             )
             .pointerInput(track.id) {
                 detectHorizontalDragGestures(
@@ -157,15 +166,28 @@ fun OpenTuneMiniPlayer(
                     )
                 }
 
-                OpenTuneWavyPlayPauseButton(
-                    isPlaying = playbackState.isPlaying,
-                    onClick = onTogglePlayPause,
-                    containerColor = buttonBg,
+                Surface(
+                    onClick = {
+                        haptics.play(GlassFeel.Tick)
+                        onTogglePlayPause()
+                    },
+                    shape = CircleShape,
+                    color = buttonBg,
                     contentColor = buttonFg,
-                    sizeDp = 44.dp,
-                    iconSizeDp = 22.dp,
-                    testTag = "miniplayer_play_pause_btn"
-                )
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(44.dp)
+                        .testTag("miniplayer_play_pause_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PlayPauseGlyph(
+                            playing = playbackState.isPlaying,
+                            color = buttonFg,
+                            animate = !ui.reduceAnimation,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
 
                 IconButton(
                     onClick = {

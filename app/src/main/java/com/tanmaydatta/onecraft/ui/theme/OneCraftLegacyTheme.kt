@@ -364,41 +364,16 @@ fun OneCraftTheme(
     showTotalDuration: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val baseScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> OpenTuneDarkScheme
-        else -> OpenTuneLightScheme
-    }
-    val amoledScheme = if (darkTheme && pureBlackAmoled) {
-        baseScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceDim = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0E0E12),
-            surfaceContainer = Color(0xFF15151B),
-            surfaceContainerHigh = Color(0xFF1E1E26),
-            surfaceContainerHighest = Color(0xFF282832),
-            outlineVariant = Color(0xFF23232C)
-        )
-    } else baseScheme
+    val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsState()
+    val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsState()
 
-    val artworkPalette = if (useCoverArtAccent && (!activeArtworkUri.isNullOrBlank() || (activeArtworkResId != null && activeArtworkResId != 0))) {
+    val artworkPalette = if (openTuneTheme.colorFromArtwork && (!activeArtworkUri.isNullOrBlank() || (activeArtworkResId != null && activeArtworkResId != 0))) {
         rememberArtworkPalette(
             artworkUri = activeArtworkUri,
             artworkResId = activeArtworkResId,
-            fallbackAccent = amoledScheme.primary
+            fallbackAccent = OpenTuneDarkScheme.primary
         )
     } else null
-
-    val finalScheme = when {
-        customAccentColorArgb != 0L -> amoledScheme.withOpenTuneAccentSeed(Color(customAccentColorArgb.toInt()), darkTheme)
-        artworkPalette != null -> amoledScheme.withOpenTuneAccentSeed(artworkPalette.vibrant, darkTheme)
-        else -> amoledScheme
-    }
 
     val effectiveGlassMode = if (!liquidGlass) GlassModePref.AMOLED_OFF else glassMode
     val glassConfig = OpenTuneGlassConfig(
@@ -406,37 +381,14 @@ fun OneCraftTheme(
         springPreset = springMotion,
         adaptiveLuminance = adaptiveGlassLuminance,
         hapticsEnabled = glassHapticsEnabled,
-        reduceDynamicBlur = reduceDynamicBlur,
-        reduceAnimation = reduceAnimation
+        reduceDynamicBlur = openTuneUi.reduceBlur,
+        reduceAnimation = openTuneUi.reduceAnimation,
     )
 
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val haptics = remember(view, glassHapticsEnabled, scope) {
         OpenTuneHaptics(view = view, enabled = glassHapticsEnabled, scope = scope)
-    }
-
-    val openTuneTheme by com.tanmaydatta.onecraft.data.settings.AppSettings.theme.collectAsState()
-    val openTuneUi by com.tanmaydatta.onecraft.data.settings.AppSettings.ui.collectAsState()
-
-    // Seed data.settings.AppSettings once from persisted OneCraft settings without overriding subsequent live toggles.
-    LaunchedEffect(Unit) {
-        com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { current ->
-            current.copy(
-                pureBlack = pureBlackAmoled,
-                dynamicColor = dynamicColor,
-                colorFromArtwork = useCoverArtAccent,
-                seedColor = if (customAccentColorArgb != 0L) customAccentColorArgb.toInt() else current.seedColor,
-                mode = if (darkTheme) com.tanmaydatta.onecraft.data.settings.ThemeMode.DARK else current.mode,
-            )
-        }
-        com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi { current ->
-            current.copy(
-                reduceBlur = reduceDynamicBlur,
-                reduceAnimation = reduceAnimation,
-                glassStyle = if (liquidGlass) com.tanmaydatta.onecraft.data.settings.GlassStyle.LIQUID else com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED,
-            )
-        }
     }
 
     val liveArtworkSeed = artworkPalette?.vibrant
@@ -447,10 +399,7 @@ fun OneCraftTheme(
         LocalDisableBlendEffects provides disableBlendEffects,
         LocalLiquidGlass provides !openTuneUi.materialLook,
         LocalShowTotalDuration provides showTotalDuration,
-        LocalOpenTuneGlassConfig provides glassConfig.copy(
-            reduceDynamicBlur = openTuneUi.reduceBlur,
-            reduceAnimation = openTuneUi.reduceAnimation,
-        ),
+        LocalOpenTuneGlassConfig provides glassConfig,
         LocalOneCraftHaptics provides haptics,
     ) {
         OpenTuneTheme(

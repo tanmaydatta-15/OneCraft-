@@ -51,7 +51,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import com.tanmaydatta.onecraft.data.account.AccountStore
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -116,13 +115,13 @@ fun HomeScreen(
     covered: Boolean = false,
     /** Opens every Speed dial pick on a page of its own. */
     onOpenSpeedDial: () -> Unit = {},
+    /** Triggers a local media rescan when the library is empty. */
+    onScanLocalMedia: () -> Unit = {},
+    /** Opens the built-in browser from the empty-state card. */
+    onOpenBrowser: () -> Unit = {},
 ) {
-    val platform = "android"
-    val runtime by com.tanmaydatta.onecraft.data.config.RemoteConfig.state.collectAsState()
-    val closedBanners by com.tanmaydatta.onecraft.data.config.HomeDismissals.banners.collectAsState()
-    val festival = rememberFestivalPrompt()
-    val closedPlaylists by com.tanmaydatta.onecraft.data.config.HomeDismissals.playlists.collectAsState()
     val playback by AppSettings.playback.collectAsState()
+    val tracksRevision by com.tanmaydatta.onecraft.ui.OpenTuneBackendBridge.tracksRevision.collectAsState()
     val loader = rememberLoader(homeCacheKey(playback.recommender)) { MusicRepository.home() }
     val state by loader.state.collectAsState()
     val refreshing by loader.refreshing.collectAsState()
@@ -142,10 +141,15 @@ fun HomeScreen(
         fresh.refresh(MusicRepository.refreshPicks())
         loader.reload(keepContent = true)
     }
+    var lastLoadedRevision by remember { androidx.compose.runtime.mutableIntStateOf(tracksRevision) }
+    LaunchedEffect(tracksRevision) {
+        if (tracksRevision != lastLoadedRevision) {
+            lastLoadedRevision = tracksRevision
+            reloadHome(false)
+        }
+    }
     val refreshHome: () -> Unit = {
         reloadHome(true)
-        // A pull also asks the dashboard again, so a banner just published shows at once.
-        pickScope.launch { com.tanmaydatta.onecraft.data.config.RemoteConfig.refresh(force = true) }
     }
     val moreAll by MusicRepository.homeMore.collectAsState()
     val library by AppSettings.library.collectAsState()
@@ -285,31 +289,6 @@ fun HomeScreen(
         discoverMixes.mapNotNull { m -> hidden.songs(m.songs).takeIf { it.size >= 6 }?.let { m.copy(songs = it) } }
     }
     val badges = rememberHomeDerived("badges", records, initial = emptyList()) { com.tanmaydatta.onecraft.data.history.Streaks.badges(records) }
-    // Spotify's own mixes for the listener, when Spotify is connected (see SpotifySync).
-    val spotifyConnected by com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.connected.collectAsState()
-    val spotifyMixesAll by com.tanmaydatta.onecraft.data.spotify.SpotifySync.mixes.collectAsState()
-    val spotifyMixes = remember(spotifyMixesAll, hidden, spotifyConnected, ui.spotifyMixes) {
-        if (!spotifyConnected || !ui.spotifyMixes) emptyList()
-        else spotifyMixesAll.mapNotNull { m ->
-            val songs = hidden.songs(m.songs.map { it.toSong() })
-            if (songs.size < 6) null else com.tanmaydatta.onecraft.data.history.DailyMixes.Mix("spotify:${m.id}", m.name, m.readableDescription, songs)
-        }
-    }
-    val signedIn by AccountStore.signedIn.collectAsState()
-    val account by AccountStore.account.collectAsState()
-    val savedAccounts by AccountStore.accounts.collectAsState()
-    val listeningAs by AccountStore.listeningAs.collectAsState()
-    // Each profile an account listens as (Settings › Listen as) has its own recommendations too.
-    val homeAccount = Triple(signedIn, savedAccounts.firstOrNull { it.active }?.id, listeningAs)
-    // Switching between two signed-in accounts must refresh recommendations too.
-    var seenAccount by remember { mutableStateOf(homeAccount) }
-    LaunchedEffect(homeAccount) {
-        if (homeAccount != seenAccount) {
-            seenAccount = homeAccount
-            MusicRepository.refreshHomeRecommendations()
-            loader.reload(keepContent = true)
-        }
-    }
 
     val page = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val app = LocalActivityLifecycle()
@@ -361,18 +340,12 @@ fun HomeScreen(
         }
     }
 
-    // Which rows are on, and the order of the ones below Home's top (see homeOrder).
-    val on = runtime.sections.filter { it.enabled }.associateBy { it.id }
-    val showsCommunity = "featured-playlists" in on &&
-            com.tanmaydatta.onecraft.data.config.HomeDismissals.showsPlaylists(runtime.playlists.map { it.id }, closedPlaylists)
     val personal = buildList {
-        if ("mixes" in on && mixes.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("mixes", 1.0))
-        if ("mixes" in on && genreMixes.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("genres", 0.9))
-        if ("mixes" in on && discover.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("discover", 0.8))
-        if ("spotify-mixes" in on && spotifyMixes.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("spotify", 0.7))
-        if (showsCommunity) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("community", 0.3))
+        if (mixes.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("mixes", 1.0))
+        if (genreMixes.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("genres", 0.9))
+        if (discover.isNotEmpty()) add(com.tanmaydatta.onecraft.data.reco.HomeLayout.Personal("discover", 0.8))
     }
-    val shelves = if ("recommendations" in on && state is UiState.Success) (if (ui.liteMode) feed.cards.take(LITE_SHELVES) else feed.cards) else emptyList()
+    val shelves = if (state is UiState.Success) (if (ui.liteMode) feed.cards.take(LITE_SHELVES) else feed.cards) else emptyList()
     val order = homeOrder(personal, shelves, shuffleTurn)
     // Shelves without repeats, in the order they're shown: a card already higher up is left off.
     val shownShelves = remember(order, shelves) {
@@ -387,10 +360,6 @@ fun HomeScreen(
     ) {
         LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize().nestedScroll(covers.scrollWatch)) {
             item(key = "top") {
-                // A greeting for the time of day, by name when signed in, with the
-                // account (and settings) one tap away on the right.
-                // Read again each time Home comes back into view: kept from the morning,
-                // it still said good morning at night.
                 val shownAt by page.currentStateFlow.collectAsState()
                 val hour = remember(shownAt.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                     java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -401,112 +370,68 @@ fun HomeScreen(
                     in 17..21 -> "Good evening"
                     else -> "Late night"
                 }
-                // A name only when there really is one: the signed-in account's. The name typed
-                // for Listen together is how friends in a room see you; it isn't a profile name and
-                // has no setting of its own, so it stays in the room (issue 45).
-                val firstName = account?.name
-                    ?.substringBefore(' ')?.trim()?.takeIf { it.isNotBlank() }
                 Column(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
                         .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
                 ) {
-                    // The greeting sits right over the name, the buttons beside the pair.
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             if (com.tanmaydatta.onecraft.ui.components.posterLayout()) {
-                                // The Poster layout: the greeting in spaced capitals over the name, heavy and large.
-                                if (firstName != null) com.tanmaydatta.onecraft.ui.components.PosterCaps(com.tanmaydatta.onecraft.ui.theme.tr(greeting), style = MaterialTheme.typography.labelLarge,
+                                com.tanmaydatta.onecraft.ui.components.PosterCaps(com.tanmaydatta.onecraft.ui.theme.tr(greeting), style = MaterialTheme.typography.labelLarge,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Start)
                                 Text(
-                                    firstName ?: com.tanmaydatta.onecraft.ui.theme.tr(greeting),
+                                    com.tanmaydatta.onecraft.ui.theme.tr(greeting),
                                     style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = (-0.5).sp),
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = if (firstName != null) 6.dp else 0.dp),
-                                )
-                            } else if (firstName != null) {
-                                Text(com.tanmaydatta.onecraft.ui.theme.tr(greeting), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(
-                                    firstName,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    maxLines = 2,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
                                 )
                             } else {
                                 Text(com.tanmaydatta.onecraft.ui.theme.tr(greeting), style = MaterialTheme.typography.displaySmall, maxLines = 2)
                             }
                         }
-                        // The recogniser and the account share the tab pages' top-right pill, which
-                        // the app holds still over the pages; its room is kept here.
                         com.tanmaydatta.onecraft.ui.components.TabPillSlot(tabPill, onOpenSettings, buttons = if (onRecognize != null) 1 else 0)
                     }
                 }
             }
             if (ui.homeStreaks && badges.isNotEmpty()) item(key = "streaks") { StreakPills(badges) }
-            // One card at a time above the music, so it starts on the first screen: the festival
-            // corner first, then the dashboard's banners (Discord's last), once the corner is known empty.
-            item(key = "festival") { FestivalCard(festival) }
-            val banner = if (festival.showing || !festival.loaded) null
-                else homeBanner(runtime.banners.filter { platform in it.platforms && it.id !in closedBanners }, runtime.discord)
-            if (banner != null) item(key = "remote-banner:${banner.id}") { RemoteBannerCard(banner) }
-            // Home's top stays put: Speed dial, the daylist, Quick picks. Under it, the rows made
-            // for you and YouTube Music's shelves in an order of their own (see HomeLayout).
-            if ("speed-dial" in on && ui.speedDial && speedDial.size >= SPEED_DIAL_MIN) item(key = "speed-dial") {
+            if (ui.speedDial && speedDial.size >= SPEED_DIAL_MIN) item(key = "speed-dial") {
                 SpeedDialSection(speedDial,
-                    strapline = feed.speedDial?.subtitle?.takeIf { it.isNotBlank() } ?: account?.name?.substringBefore(' ').orEmpty(),
-                    avatarUrl = account?.thumbnailUrl, onItemClick = onItemClick, onOpenAll = onOpenSpeedDial,
-                    title = runtime.title("speed-dial", "Speed dial"))
+                    strapline = feed.speedDial?.subtitle?.takeIf { it.isNotBlank() }.orEmpty(),
+                    avatarUrl = null, onItemClick = onItemClick, onOpenAll = onOpenSpeedDial,
+                    title = "Speed dial")
             }
-            if ("mixes" in on && ui.homeDaylist && daylist != null) item(key = "daylist") {
+            if (ui.homeDaylist && daylist != null) item(key = "daylist") {
                 DaylistHero(daylist) {
                     com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("daylist")
                     actions.playAll(daylist.songs, 0, false, daylist.title)
                 }
             }
-            if ("quick-picks" in on) item(key = "quick-picks") {
-                val historyAction: @Composable () -> Unit = {
-                    IconButton(onClick = { historyOpen = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History), "Recently played", Modifier.size(22.dp))
+            val picks = freshPicks ?: feed.quickPicks
+            val hasAnyContent = picks != null || mixes.isNotEmpty() || genreMixes.isNotEmpty() || discover.isNotEmpty() || shownShelves.isNotEmpty() || daylist != null || speedDial.size >= SPEED_DIAL_MIN
+            if (picks != null || refreshing || picksPending || state is UiState.Loading) {
+                item(key = "quick-picks") {
+                    val historyAction: @Composable () -> Unit = {
+                        IconButton(onClick = { historyOpen = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History), "Recently played", Modifier.size(22.dp))
+                        }
                     }
+                    if (picks == null && (refreshing || picksPending || state is UiState.Loading)) SongRowPlaceholder()
+                    else if (picks != null) QuickPicks(picks.copy(title = "Quick picks", subtitle = ""), onItemClick, historyAction, rule = false)
                 }
-                val title = runtime.title("quick-picks", "Quick picks")
-                val picks = freshPicks ?: feed.quickPicks
-                // Quick picks sits at Home's top: no Poster hairline above it.
-                // A loading row only when there's nothing to show yet: the picks on hand stay up
-                // while Home refreshes behind them (on opening, after a listen, on a pull).
-                if (picks == null && (refreshing || picksPending)) SongRowPlaceholder()
-                else if (picks != null) QuickPicks(picks.copy(title = title, subtitle = ""), onItemClick, historyAction, rule = false)
-                else SectionHeader(title, action = historyAction, rule = false)
             }
             order.forEach { id ->
                 when {
                     id == "mixes" -> item(key = "mixes") {
                         val seededOnly = mixes.all { it.id.startsWith("seed:") }
                         MixesShelf(mixes, actions, if (seededOnly) "From the artists you follow, until you've played more" else MIXES_LINE,
-                            title = runtime.title("mixes", "Made for you today"), onPlay = { com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("mixes") })
+                            title = "Made for you today", onPlay = { com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("mixes") })
                     }
                     id == "genres" -> item(key = "genre-mixes") {
                         MixesShelf(genreMixes, actions, GENRE_MIXES_LINE, title = "Your genres", onPlay = { com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("genres") })
                     }
                     id == "discover" -> item(key = "discover-mixes") {
                         MixesShelf(discover, actions, DISCOVER_LINE, title = "Discover by genre", onPlay = { com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("discover") })
-                    }
-                    id == "spotify" -> item(key = "spotifyMixes") {
-                        MixesShelf(spotifyMixes, actions, "Spotify's mixes for you, from your likes and listening there",
-                            title = runtime.title("spotify-mixes", "Made for you on Spotify"), onPlay = { com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("spotify") })
-                    }
-                    id == "community" -> item(key = "featured-playlists") {
-                        HomeShelfView(HomeShelf(runtime.title("featured-playlists", "From the community"), runtime.playlists.map {
-                            ShelfItem(it.title, "OneCraft picks", it.artwork, null, it.browseId)
-                        }), { item -> com.tanmaydatta.onecraft.data.reco.HomeEngagement.record("community"); onItemClick(item) },
-                            songRows = false, covers = covers, coverKey = "featured-playlists", action = {
-                                // Closed until a playlist is added that wasn't there now.
-                                IconButton(onClick = { com.tanmaydatta.onecraft.data.config.HomeDismissals.dismissPlaylists(runtime.playlists.map { it.id }) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Close), "Dismiss", Modifier.size(22.dp))
-                                }
-                            })
                     }
                     id.startsWith(SHELF_ID) -> {
                         val i = id.removePrefix(SHELF_ID).toIntOrNull() ?: return@forEach
@@ -520,12 +445,44 @@ fun HomeScreen(
                     }
                 }
             }
-            if ("recommendations" in on) when (val st = state) {
+            when (val st = state) {
                 is UiState.Loading -> items(3) { ShelfPlaceholder() }
                 is UiState.Error -> item(key = "error") {
                     ErrorState(st.message, onRetry = { loader.reload() }, modifier = Modifier.padding(top = 24.dp))
                 }
-                else -> Unit
+                is UiState.Success -> if (!hasAnyContent) {
+                    item(key = "empty-offline-library") {
+                        androidx.compose.material3.Surface(
+                            shape = AppShapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    "Your offline music & media hub is ready",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    "Scan local audio & video files on this device or download media with the built-in browser.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    androidx.compose.material3.Button(onClick = onScanLocalMedia) {
+                                        Text("Scan local media")
+                                    }
+                                    androidx.compose.material3.OutlinedButton(onClick = onOpenBrowser) {
+                                        Text("Open Browser")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

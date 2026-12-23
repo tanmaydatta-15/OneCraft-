@@ -78,15 +78,12 @@ import com.tanmaydatta.onecraft.BuildConfig
 import com.tanmaydatta.onecraft.data.LogExport
 import com.tanmaydatta.onecraft.data.UpdateCheck
 import com.tanmaydatta.onecraft.data.Updater
-import com.tanmaydatta.onecraft.data.account.AccountStore
 import com.tanmaydatta.onecraft.data.download.DownloadState
 import com.tanmaydatta.onecraft.data.download.Downloads
 import com.tanmaydatta.onecraft.data.download.downloadedPlayback
 import com.tanmaydatta.onecraft.data.download.withDownloadedPlayback
 import com.tanmaydatta.onecraft.data.history.History
-import com.tanmaydatta.onecraft.data.lastfm.LastFm
 import com.tanmaydatta.onecraft.data.library.LibraryStore
-import com.tanmaydatta.onecraft.data.listenbrainz.ListenBrainz
 import com.tanmaydatta.onecraft.data.local.LocalMusic
 import com.tanmaydatta.onecraft.data.releases.NewReleases
 import com.tanmaydatta.onecraft.data.settings.AppSettings
@@ -103,12 +100,10 @@ import com.tanmaydatta.onecraft.data.settings.PageTransition
 import com.tanmaydatta.onecraft.data.settings.PaletteStyleOption
 import com.tanmaydatta.onecraft.data.settings.PlayerBackground
 import com.tanmaydatta.onecraft.data.settings.PlayerStyle
-import com.tanmaydatta.onecraft.data.settings.Recommender
 import com.tanmaydatta.onecraft.data.settings.SEED_COLORS
 import com.tanmaydatta.onecraft.data.settings.ThemeMode
 import com.tanmaydatta.onecraft.data.settings.VolumeLevel
 import com.tanmaydatta.onecraft.data.sponsorblock.SponsorBlock
-import com.tanmaydatta.onecraft.data.subsonic.Subsonic
 import com.tanmaydatta.onecraft.playback.AudioCache
 import com.tanmaydatta.onecraft.playback.BitPerfectUsb
 import com.tanmaydatta.onecraft.ui.components.AppSwitch
@@ -182,17 +177,12 @@ fun SettingsScreen(
     val motion by AppSettings.ui.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var openKey by rememberSaveable { mutableStateOf(startPage) }
-    // Amazon Music's instructions, over the account page rather than in its animated content.
-    var amazonImportHelp by rememberSaveable { mutableStateOf(false) }
-    // The songs an import couldn't find, for matching by hand.
-    var amazonMatches by rememberSaveable { mutableStateOf(false) }
-    val signedIn by AccountStore.signedIn.collectAsState()
-    val account by AccountStore.account.collectAsState()
     val updatePending = com.tanmaydatta.onecraft.ui.components.updatePending()
     val sections = settingsSections(
-        onOpenEqualizer, onOpenReplay, onOpenWrapped, onSignIn, onOpenDownloads,
-        onOpenSpotify, onOpenDevices, onOpenDiscord, onOpenConnect, onOpenTelegram,
-        onOpenAmazonImport = { amazonImportHelp = true },
+        onOpenEqualizer = onOpenEqualizer,
+        onOpenReplay = onOpenReplay,
+        onOpenWrapped = onOpenWrapped,
+        onOpenDownloads = onOpenDownloads,
         onOpenDocs = onOpenDocs,
         onOpenBrowser = onOpenBrowser,
         onOpenYtDlp = onOpenYtDlp,
@@ -205,8 +195,6 @@ fun SettingsScreen(
         onOpenAbout = onOpenAbout,
     )
     val placed = remember(sections) { place(sections) }
-    var sourcesOpen by rememberSaveable { mutableStateOf(false) }
-    if (sourcesOpen) AudioAddonsSheet { sourcesOpen = false }
     val open = SETTINGS_CATEGORIES.firstOrNull { it.key == openKey }
     androidx.activity.compose.BackHandler(enabled = open != null) { openKey = null }
     val q = query.trim()
@@ -215,18 +203,6 @@ fun SettingsScreen(
     val mainList = androidx.compose.foundation.lazy.rememberLazyListState()
     // Which folded subsections have been opened with "See more".
     var unfolded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    if (amazonMatches) {
-        AmazonMusicMatchesScreen(contentPadding, onBack = { amazonMatches = false })
-        return
-    }
-    if (amazonImportHelp) {
-        AmazonMusicImportScreen(
-            contentPadding,
-            onBack = { amazonImportHelp = false },
-            onOpenMatches = { amazonMatches = true },
-        )
-        return
-    }
 
     androidx.compose.animation.AnimatedContent(
         open,
@@ -351,26 +327,13 @@ fun SettingsScreen(
                             GroupCard {
                                 cats.forEachIndexed { i, c ->
                                     if (i > 0) RowDivider()
-                                    // Audio sources sits on the main page, just above the sound settings.
-                                    if (c.key == "audio") {
-                                        NavRow("Audio sources", { sourcesOpen = true }, summary = audioSourcesSummary(), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Extension), titleMaxLines = 2, summaryMaxLines = 2)
-                                        RowDivider()
-                                    }
-                                    val summary = if (c.key == "account") {
-                                        if (signedIn) account?.name ?: "Signed in to YouTube Music" else "Not signed in"
-                                    } else {
-                                        c.summary
-                                    }
-                                    // The account row wears the signed-in Google photo in place of the icon.
-                                    val avatar = account?.thumbnailUrl?.takeIf { c.key == "account" && signedIn }
                                     NavRow(
                                         c.title,
                                         { openKey = c.key },
-                                        summary = summary,
-                                        icon = if (avatar == null) com.tanmaydatta.onecraft.ui.theme.vectorRes(c.iconRes) else null,
+                                        summary = c.summary,
+                                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(c.iconRes),
                                         dot = c.key == "updates" && updatePending,
                                         badge = if (c.key == "updates") BuildConfig.VERSION_NAME else null,
-                                        leading = avatar?.let { url -> { Artwork(url, Modifier.size(28.dp), CircleShape) } },
                                         titleMaxLines = 2,
                                         summaryMaxLines = 2,
                                     )
@@ -387,101 +350,6 @@ fun SettingsScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(28.dp),
                     )
-                }
-            }
-        }
-    }
-}
-
-/** What the Audio sources row says: how many lossless sources are on, or that there are none yet. */
-@Composable
-private fun audioSourcesSummary(): String {
-    val addons by com.tanmaydatta.onecraft.data.addons.AddonStore.addons.collectAsState()
-    val on = addons.count { it.enabled && !it.ownerOff }
-    return when {
-        addons.isEmpty() -> com.tanmaydatta.onecraft.i18n.Tr.t("Add lossless sources and choose their order")
-        on == 1 -> com.tanmaydatta.onecraft.i18n.Tr.t("1 lossless source on · choose the order")
-        else -> com.tanmaydatta.onecraft.i18n.Tr.f("{0} lossless sources on · choose the order", on)
-    }
-}
-
-/** One developer on the About page: the photo, the name under it, and a GitHub badge on the photo's corner — the badge alone is the button, and it opens the profile. */
-@Composable
-private fun DeveloperCard(name: String, avatarUrl: String, profileUrl: String) {
-    val context = LocalContext.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(vertical = 8.dp),
-    ) {
-        Box {
-            Artwork(avatarUrl, Modifier.size(64.dp), CircleShape)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
-                    .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, profileUrl.toUri())) } },
-            ) {
-                Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code), "GitHub", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-/**
- * The About page's Contributors sheet: the repo's contributors, read from
- * GitHub as the sheet opens (see [com.tanmaydatta.onecraft.data.Contributors]), one row
- * per person, a tap opening their GitHub profile.
- */
-@Composable
-private fun ContributorsSheet(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var people by remember { mutableStateOf<List<com.tanmaydatta.onecraft.data.Contributors.Person>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val loaded = com.tanmaydatta.onecraft.data.Contributors.people()
-        if (loaded == null) failed = true else people = loaded
-    }
-    com.tanmaydatta.onecraft.ui.components.FloatingCard(onDismiss = onDismiss, title = "Contributors", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People)) {
-        val list = people
-        when {
-            failed -> Text(
-                com.tanmaydatta.onecraft.i18n.Tr.f("Couldn't load the contributors. Check your connection and try again."),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
-            )
-            list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
-            }
-            list.isEmpty() -> Text(
-                com.tanmaydatta.onecraft.i18n.Tr.f("No contributors yet."),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
-            )
-            else -> list.forEach { person ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Artwork(person.avatarUrl, Modifier.size(44.dp), CircleShape)
-                    Text(person.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp).weight(1f))
-                    // Only the GitHub badge is the button, as on the developers' cards above.
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                            .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, person.profileUrl.toUri())) } },
-                    ) {
-                        Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code), "GitHub", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
-                    }
                 }
             }
         }
@@ -536,14 +404,7 @@ private fun settingsSections(
     onOpenEqualizer: () -> Unit,
     onOpenReplay: () -> Unit,
     onOpenWrapped: () -> Unit,
-    onSignIn: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onOpenSpotify: () -> Unit,
-    onOpenDevices: () -> Unit,
-    onOpenDiscord: () -> Unit,
-    onOpenConnect: () -> Unit,
-    onOpenTelegram: () -> Unit,
-    onOpenAmazonImport: () -> Unit,
     onOpenDocs: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenYtDlp: () -> Unit,
@@ -555,30 +416,15 @@ private fun settingsSections(
     onOpenAutoUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
 ): List<Section> {
-    // Read so a configuration pushed from the dashboard redraws the links below.
-    com.tanmaydatta.onecraft.data.config.RemoteConfig.state.collectAsState().value
-    val links = com.tanmaydatta.onecraft.data.config.RemoteConfig.current
-    val discord by com.tanmaydatta.onecraft.data.discord.DiscordRpc.account.collectAsState()
-    val discordOn by com.tanmaydatta.onecraft.data.discord.DiscordRpc.enabled.collectAsState()
-    val discordStatus by com.tanmaydatta.onecraft.data.discord.DiscordRpc.status.collectAsState()
-    val discordProblem by com.tanmaydatta.onecraft.data.discord.DiscordRpc.problem.collectAsState()
-    val signedIn by AccountStore.signedIn.collectAsState()
-    val account by AccountStore.account.collectAsState()
-    val accounts by AccountStore.accounts.collectAsState()
     val done by Downloads.done.collectAsState(Downloads.doneNow())
     var downloadQualityDialog by remember { mutableStateOf(false) }
     var downloadedPlaybackDialog by remember { mutableStateOf(false) }
     var lyricsSourcesDialog by remember { mutableStateOf(false) }
     var bitPerfectSheet by remember { mutableStateOf(false) }
-    var lastFmDialog by remember { mutableStateOf(false) }
-    var serverDialog by remember { mutableStateOf(false) }
-    var listenBrainzDialog by remember { mutableStateOf(false) }
     var sponsorBlockDialog by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateCheck.Release?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var checkingUpdates by remember { mutableStateOf(false) }
-    var supportDialog by remember { mutableStateOf(false) }
-    var contributorsOpen by remember { mutableStateOf(false) }
     val pendingUpdate by UpdateCheck.pending.collectAsState()
     var updateBytes by remember { mutableStateOf(0L) }
     var playerStyleDialog by remember { mutableStateOf(false) }
@@ -587,17 +433,10 @@ private fun settingsSections(
     var appIconDialog by remember { mutableStateOf(false) }
     var fontDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
-    var recommenderDialog by remember { mutableStateOf(false) }
-    var historyTargetDialog by remember { mutableStateOf(false) }
     var followedDialog by remember { mutableStateOf(false) }
     var hiddenDialog by remember { mutableStateOf(false) }
     val hidden by LibraryStore.hidden.collectAsState()
     val followedArtists by NewReleases.followed.collectAsState()
-    val listenBrainz by ListenBrainz.account.collectAsState()
-    val listensWaiting by ListenBrainz.queued.collectAsState()
-    val musicServer by Subsonic.server.collectAsState()
-    val telegram by com.tanmaydatta.onecraft.data.telegram.Telegram.state.collectAsState()
-    val telegramLibrary by com.tanmaydatta.onecraft.data.telegram.Telegram.library.collectAsState()
     var lyricsAnimationDialog by remember { mutableStateOf(false) }
     var dockMotionDialog by remember { mutableStateOf(false) }
     var dockLensDialog by remember { mutableStateOf(false) }
@@ -611,16 +450,7 @@ private fun settingsSections(
     var pageTransitionDialog by remember { mutableStateOf(false) }
     var coverChangeDialog by remember { mutableStateOf(false) }
     var controlStyleDialog by remember { mutableStateOf(false) }
-    val lastFm by LastFm.account.collectAsState()
-    val scrobblesWaiting by LastFm.queued.collectAsState()
     val lyricsSettings by AppSettings.lyrics.collectAsState()
-    var confirmSignOut by remember { mutableStateOf(false) }
-    var listenAsOpen by remember { mutableStateOf(false) }
-    if (listenAsOpen) ListenAsSheet(
-        onDismiss = { listenAsOpen = false },
-        onAddAccount = { listenAsOpen = false; onSignIn() },
-        onSignOutActive = { confirmSignOut = true },
-    )
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(update) { updateBytes = withContext(Dispatchers.IO) { Updater.cachedBytes(context) } }
@@ -628,26 +458,17 @@ private fun settingsSections(
     val pb by AppSettings.playback.collectAsState()
     val ui by AppSettings.ui.collectAsState()
     val lib by AppSettings.library.collectAsState()
-    // What other settings decide, for the rows they make do nothing: those are shown greyed out,
-    // with what turns them on, and keep what they're set to for when it does.
     val poster = ui.pageLayout == com.tanmaydatta.onecraft.data.settings.PageLayout.POSTER
     val reduced = ui.reduceAnimation
     val appleStyle = ui.playerStyle == PlayerStyle.APPLE_MUSIC
     val amoledPlayer = theme.playerBackground == PlayerBackground.AMOLED
-    // The tabs are in a rail down the side in this window (AppRoot picks it the same way), not the dock.
     val railShown = with(androidx.compose.ui.platform.LocalDensity.current) {
         val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
         com.tanmaydatta.onecraft.ui.appLayout(window.width.toDp().value.toInt(), window.height.toDp().value.toInt(), hasSong = false, wideLayout = ui.wideLayout).nav == com.tanmaydatta.onecraft.ui.NavChrome.RAIL
     }
     val metered = remember { AppSettings.onMeteredNetwork() }
     val savingData by com.tanmaydatta.onecraft.data.DataPolicy.now.collectAsState()
-    val spotifyConnected by com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.connected.collectAsState()
-    val spotifyProblem by com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.problem.collectAsState()
-    val spotifySync by com.tanmaydatta.onecraft.data.spotify.SpotifySync.status.collectAsState()
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.refresh() } }
     var qualityDialog by remember { mutableStateOf<Boolean?>(null) } // true = Wi-Fi, false = mobile
-    var audioAddons by remember { mutableStateOf(false) }
-    if (audioAddons) AudioAddonsSheet { audioAddons = false }
     var folderDialog by remember { mutableStateOf(false) }
     // Outside the sheet: the sheet closes as the picker opens, and the picker's answer still lands.
     val pickMusicFolder = com.tanmaydatta.onecraft.ui.library.rememberMusicFolderPicker()
@@ -714,17 +535,12 @@ private fun settingsSections(
         )
     }
     if (lyricsSourcesDialog) LyricsSourcesDialog(onDismiss = { lyricsSourcesDialog = false })
-    if (lastFmDialog) LastFmDialog(onDismiss = { lastFmDialog = false })
-    if (serverDialog) ServerDialog(onDismiss = { serverDialog = false })
-    if (listenBrainzDialog) ListenBrainzDialog(onDismiss = { listenBrainzDialog = false })
     if (sponsorBlockDialog) SponsorBlockDialog(onDismiss = { sponsorBlockDialog = false })
     update?.let { UpdateDialog(it, onDismiss = { update = null }) }
     if (showWhatsNew) com.tanmaydatta.onecraft.ui.components.WhatsNewSheet(
         com.tanmaydatta.onecraft.ui.components.WhatsNew.since(null, BuildConfig.VERSION_NAME, ""),
         BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false },
     )
-    if (supportDialog) com.tanmaydatta.onecraft.ui.components.SupportDialog(onDismiss = { supportDialog = false })
-    if (contributorsOpen) ContributorsSheet { contributorsOpen = false }
     if (followedDialog) FollowedArtistsDialog(onDismiss = { followedDialog = false })
     if (hiddenDialog) HiddenDialog(onDismiss = { hiddenDialog = false })
     if (appIconDialog) AppIconDialog { appIconDialog = false }
@@ -778,30 +594,6 @@ private fun settingsSections(
             label = { it.label },
             onSelect = { language -> languageDialog = false; com.tanmaydatta.onecraft.ui.theme.AppLanguages.select(context, language) },
             onDismiss = { languageDialog = false },
-        )
-    }
-    if (historyTargetDialog) {
-        ChoiceSheet(
-            title = "Sync listening history",
-            options = com.tanmaydatta.onecraft.data.history.ListeningHistoryTarget.entries,
-            selected = pb.listeningHistoryTarget,
-            label = { "${it.label} · ${it.summary}" },
-            onSelect = { target -> AppSettings.updatePlayback { it.copy(listeningHistoryTarget = target) } },
-            onDismiss = { historyTargetDialog = false },
-        )
-    }
-    if (recommenderDialog) {
-        ChoiceSheet(
-            title = "Recommendations",
-            options = Recommender.entries,
-            selected = pb.recommender,
-            label = { "${it.label} · ${it.summary}" },
-            onSelect = { r ->
-                com.tanmaydatta.onecraft.data.MusicRepository.refreshHomeRecommendations()
-                com.tanmaydatta.onecraft.ui.ScreenCache.invalidate(com.tanmaydatta.onecraft.ui.home.homeCacheKey(r))
-                AppSettings.updatePlayback { it.copy(recommender = r) }
-            },
-            onDismiss = { recommenderDialog = false },
         )
     }
     if (controlStyleDialog && ui.playerStyle != PlayerStyle.APPLE_MUSIC) {
@@ -955,22 +747,6 @@ private fun settingsSections(
             onDismiss = { downloadedPlaybackDialog = false },
         )
     }
-    if (confirmSignOut) {
-        FloatingDialog(
-            onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out?") },
-            text = { Text("Your likes and playlists on this device stay. YouTube Music stops seeing what you play here.") },
-            confirmButton = {
-                SheetButton("Sign out", tone = SheetTone.Danger, onClick = {
-                    confirmSignOut = false
-                    AccountStore.signOut()
-                    // Every cookie goes, so Spotify's sign-in is put back afterwards.
-                    com.tanmaydatta.onecraft.ui.spotify.SpotifyConnection.keepingSpotify { android.webkit.CookieManager.getInstance().removeAllCookies(it) }
-                })
-            },
-            dismissButton = { SheetButton("Cancel", onClick = { confirmSignOut = false }, closes = true) },
-        )
-    }
     if (folderDialog) {
         var folders by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
         LaunchedEffect(Unit) { folders = runCatching { LocalMusic.folders(context) }.getOrDefault(emptyList()) }
@@ -1043,10 +819,6 @@ private fun settingsSections(
                 Entry("Not on the phone's speaker", "flac lossless speaker headphones bluetooth output") {
                     ToggleRow("Not on the phone's speaker", pb.losslessOffSpeaker, { v -> AppSettings.updatePlayback { it.copy(losslessOffSpeaker = v) } }, summary = "When on, the phone's own speaker plays YouTube even with Lossless selected. Headphones, Bluetooth, USB and other outputs still get FLAC", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality))
                 },
-                // On the main Settings page; here only so searching finds it.
-                Entry("Audio sources", "audio add-ons addons source URL manifest order priority lossless flac high res") {
-                    NavRow("Audio sources", { audioAddons = true }, summary = audioSourcesSummary(), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Extension))
-                },
                 Entry("Bit-perfect output", "dac exclusive mode usb audio player pro hiby passthrough hi-fi audiophile mixer bypass sample rate switching direct driver aaudio built-in") {
                     val usb by BitPerfectUsb.status.collectAsState()
                     val direct by com.tanmaydatta.onecraft.playback.nativeout.UsbDirect.status.collectAsState()
@@ -1083,6 +855,9 @@ private fun settingsSections(
                 },
                 Entry("Prefer USB DAC", "external dac usb audio") {
                     ToggleRow("Prefer USB DAC", pb.preferUsbDac, { v -> AppSettings.updatePlayback { it.copy(preferUsbDac = v) } }, summary = "Send audio to a USB DAC whenever one is plugged in", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Usb), beta = true)
+                },
+                Entry("Codec Radar", "codec diagnostics hardware decoder av1 opus flac") {
+                    NavRow("Codec Radar", onOpenCodecRadar, summary = "Inspect hardware audio and video codecs", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
                 },
             ),
         ),
@@ -1277,32 +1052,7 @@ private fun settingsSections(
                 Entry("Autoplay", "radio continue") {
                     ToggleRow("Autoplay", pb.autoplay, AppSettings::setAutoplay, summary = "Keep playing similar songs when the queue ends", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistPlay))
                 },
-                Entry("Recommendations", "recommendation engine spotify jiosaavn saavn youtube music radio suggestions similar songs") {
-                    NavRow(
-                        "Recommendations",
-                        { recommenderDialog = true },
-                        summary = "Whose picks autoplay and Home recommendations use",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.AutoAwesome),
-                        value = pb.recommender.label,
-                    )
-                },
-                Entry("Sync listening history", "youtube account privacy sync spotify history") {
-                    NavRow("Sync listening history", { historyTargetDialog = true },
-                        summary = "YouTube Music needs sign-in. Spotify doesn't accept outside plays",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History), value = pb.listeningHistoryTarget.label)
-                },
-                Entry("Pause account sync", "private pause youtube spotify history recommendations") {
-                    ToggleRow("Pause account sync", pb.pauseListeningHistory,
-                        { v -> AppSettings.updatePlayback { it.copy(pauseListeningHistory = v) } },
-                        summary = "Pauses sharing your listens with YouTube Music",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History))
-                },
-                Entry("Listens from YouTube Music", "import sync history youtube music other apps outside recents") {
-                    ToggleRow("Listens from YouTube Music", pb.importAccountHistory,
-                        { v -> AppSettings.updatePlayback { it.copy(importAccountHistory = v) }; if (v) com.tanmaydatta.onecraft.data.history.AccountHistory.syncSoon(force = true) },
-                        summary = "Shows plays from your account's other apps in your history",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History))
-                },
+
                 Entry("Don't repeat songs in current session", "autoplay duplicates") {
                     ToggleRow("Don't repeat songs in current session", pb.noRepeatInSession, { v -> AppSettings.updatePlayback { it.copy(noRepeatInSession = v) } }, summary = "Autoplay won't add a song already played or queued this session", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.History))
                 },
@@ -1408,7 +1158,7 @@ private fun settingsSections(
                                 Box(
                                     Modifier.size(38.dp).clip(CircleShape).background(Color(argb))
                                         .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        .clickable { AppSettings.updateTheme { it.copy(seedColor = argb) } },
+                                        .clickable { AppSettings.updateTheme { it.copy(seedColor = argb, dynamicColor = false) } },
                                     contentAlignment = Alignment.Center,
                                 ) { if (selected) Icon(com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Check), null, tint = Color.White, modifier = Modifier.size(20.dp)) }
                             }
@@ -1940,11 +1690,23 @@ private fun settingsSections(
                         icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.FilterAlt),
                     )
                 },
+                Entry("PDF Studio", "pdf scan ocr merge split stirling pdfcraft") {
+                    NavRow("PDF Studio", onOpenDocs, summary = "PdfCraft, Stirling PDF Tools, OCR & Scan to PDF", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Folder))
+                },
+                Entry("Browser & Search Engine", "browser web search engine address bar tabs youtube") {
+                    NavRow("Browser & Search Engine", onOpenBrowser, summary = "In-app Chrome-style browser and media detector", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Public))
+                },
             ),
         ),
         Section(
             "Downloads",
             listOf(
+                Entry("yt-dlp Pro Engine", "yt-dlp downloader update channel stable nightly ffmpeg") {
+                    NavRow("yt-dlp Pro Engine", onOpenYtDlp, summary = "Update yt-dlp, FFmpeg pipeline and download options", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download))
+                },
+                Entry("Downloads manager", "downloads queue offline files video audio") {
+                    NavRow("Downloads manager", onOpenDownloadsManager, summary = "View and manage downloaded audio, video and files", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DownloadDone))
+                },
                 Entry("Downloaded songs", "offline saved") {
                     NavRow(
                         "Downloaded songs",
@@ -2101,6 +1863,12 @@ private fun settingsSections(
                         }
                     }, summary = if (updateBytes > 0) com.tanmaydatta.onecraft.i18n.Tr.f("Using {0}", Formatter.formatShortFileSize(context, updateBytes)) else "None kept", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DeleteSweep))
                 },
+                Entry("Storage analytics", "storage cache size cleanup analytics") {
+                    NavRow("Storage analytics", onOpenStorageAnalytics, summary = "Check disk usage, caches and media breakdown", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Storage))
+                },
+                Entry("App Lock", "app lock biometric fingerprint pin security privacy") {
+                    ToggleRow("App Lock", appLockEnabled, onToggleAppLock, summary = "Protect your library and studio with biometric or PIN", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lock))
+                },
                 Entry("Clear image cache", "artwork") {
                     NavRow("Clear image cache", {
                         val loader = SingletonImageLoader.get(context)
@@ -2121,21 +1889,13 @@ private fun settingsSections(
                     NavRow("Wrapped", onOpenWrapped, summary = "Your listening as an animated story", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.AutoAwesome))
                 },
                 Entry("Export data", "backup json") {
-                    NavRow("Export data", { exporter.launchSafely(context, "opentune-backup.json") }, summary = "Settings, history, likes and playlists, as one JSON file", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Upload))
+                    NavRow("Export data", { exporter.launchSafely(context, "onecraft-backup.json") }, summary = "Settings, history, likes and playlists, as one JSON file", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Upload))
                 },
                 Entry("Import data", "restore json") {
                     NavRow("Import data", { importer.launchSafely(context, arrayOf("application/json")) }, summary = "Replaces the settings, history, likes and playlists on this device", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download))
                 },
                 Entry("Clear listening history", "delete history") {
                     NavRow("Clear listening history", { History.clear(); com.tanmaydatta.onecraft.data.history.ListenedCollections.clear(); message = "Listening history cleared." }, summary = "Removes Recents and Replay data", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DeleteSweep))
-                },
-            ),
-        ),
-        Section(
-            "Import",
-            listOf(
-                Entry("Import a playlist", "spotify youtube music import playlist album link csv exportify transfer migrate") {
-                    NavRow("Import a playlist", onOpenSpotify, summary = "From a Spotify or YouTube Music link, or a CSV export", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic))
                 },
             ),
         ),
@@ -2175,7 +1935,7 @@ private fun settingsSections(
                     NavRow("What's new", { showWhatsNew = true }, summary = com.tanmaydatta.onecraft.i18n.Tr.f("Highlights and improvements in {0}", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.FiberNew))
                 },
                 Entry("Show the welcome again", "welcome onboarding first run start intro pick artists setup") {
-                    NavRow("Show the welcome again", { com.tanmaydatta.onecraft.data.Welcome.showAgain() }, summary = "Pick artists, choose a look and sign in, as on the first start", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.WavingHand))
+                    NavRow("Show the welcome again", { com.tanmaydatta.onecraft.data.Welcome.showAgain() }, summary = "Pick artists and choose a look, as on the first start", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.WavingHand))
                 },
                 Entry("Check for updates", "new version release download github") {
                     NavRow("Check for updates", {
@@ -2199,11 +1959,14 @@ private fun settingsSections(
                 Entry("Check for updates automatically", "update new version release auto") {
                     ToggleRow("Check for updates automatically", ui.checkForUpdates, { v -> AppSettings.updateUi { it.copy(checkForUpdates = v) }; com.tanmaydatta.onecraft.data.UpdateCheck.schedule(context) }, summary = "Checks GitHub for new versions and offers updates", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Autorenew))
                 },
+                Entry("Auto-Update & crash log", "auto update github release crash log last_crash.txt") {
+                    NavRow("Auto-Update & crash log", onOpenAutoUpdate, summary = "GitHub releases, APK updates and last_crash.txt diagnostics", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update))
+                },
+                Entry("About OneCraft", "about version rust core licences") {
+                    NavRow("About OneCraft", onOpenAbout, summary = "App version, Rust core status and open-source credits", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
+                },
                 Entry("Open-source credits", "licenses credits gpl opentune rust pdfbox") {
                     NavRow("Open-source credits", onOpenAbout, summary = "View GPL-3.0 licences & acknowledgements", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People))
-                },
-                Entry("Support OneCraft", "donate upi pay money tip support developer") {
-                    NavRow("Support OneCraft", { supportDialog = true }, summary = "A small thank-you helps keep OneCraft going", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Favorite))
                 },
                 Entry("Star on GitHub", "star github rate like") {
                     NavRow("Star on GitHub", {
@@ -2214,10 +1977,6 @@ private fun settingsSections(
                     NavRow("Source code", {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/tanmaydatta-15/OneCraft-".toUri())) }
                     }, summary = "github.com/tanmaydatta-15/OneCraft- · GPL v3", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code))
-                },
-            ) + listOf(
-                Entry("Tanmay Datta", "github developer creator tanmay datta") {
-                    DeveloperCard("Tanmay Datta", "https://avatars.githubusercontent.com/u/1?v=4", "https://github.com/tanmaydatta-15/OneCraft-")
                 },
                 Entry("Export diagnostics", "log share troubleshooting bug report") {
                     NavRow("Export diagnostics", {
@@ -2235,63 +1994,8 @@ private fun settingsSections(
                 },
             ),
         ),
-        Section(
-            "OneCraft suite & tools",
-            listOf(
-                Entry("PDF Studio", "pdf scan ocr merge split stirling pdfcraft") {
-                    NavRow("PDF Studio", onOpenDocs, summary = "PdfCraft, Stirling PDF Tools, OCR & Scan to PDF", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Folder))
-                },
-                Entry("Browser & Search Engine", "browser web search engine address bar tabs youtube") {
-                    NavRow("Browser & Search Engine", onOpenBrowser, summary = "In-app Chrome-style browser and media detector", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Public))
-                },
-                Entry("yt-dlp Pro Engine", "yt-dlp downloader update channel stable nightly ffmpeg") {
-                    NavRow("yt-dlp Pro Engine", onOpenYtDlp, summary = "Update yt-dlp, FFmpeg pipeline and download options", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download))
-                },
-                Entry("Downloads manager", "downloads queue offline files video audio") {
-                    NavRow("Downloads manager", onOpenDownloadsManager, summary = "View and manage downloaded audio, video and files", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DownloadDone))
-                },
-                Entry("App Lock", "app lock biometric fingerprint pin security privacy") {
-                    ToggleRow("App Lock", appLockEnabled, onToggleAppLock, summary = "Protect your library and studio with biometric or PIN", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lock))
-                },
-                Entry("Codec Radar", "codec diagnostics hardware decoder av1 opus flac") {
-                    NavRow("Codec Radar", onOpenCodecRadar, summary = "Inspect hardware audio and video codecs", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
-                },
-                Entry("Storage analytics", "storage cache size cleanup analytics") {
-                    NavRow("Storage analytics", onOpenStorageAnalytics, summary = "Check disk usage, caches and media breakdown", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Storage))
-                },
-                Entry("Auto-Update & crash log", "auto update github release crash log last_crash.txt") {
-                    NavRow("Auto-Update & crash log", onOpenAutoUpdate, summary = "GitHub releases, APK updates and last_crash.txt diagnostics", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update))
-                },
-                Entry("About OneCraft", "about version rust core licences") {
-                    NavRow("About OneCraft", onOpenAbout, summary = "App version, Rust core status and open-source credits", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
-                },
-            ),
-        ),
     )
 }
-
-/**
- * The website, the project's social accounts, a donation page and the privacy policy, as
- * the dashboard last set them: a row for each one that's set, none for the rest, so a link
- * added, changed or removed there shows here without an update.
- */
-private fun followEntries(links: com.tanmaydatta.onecraft.data.config.RemoteConfigState, context: Context): List<Entry> {
-    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-    fun shown(url: String) = url.removePrefix("https://").removePrefix("www.").trimEnd('/')
-    val named = listOfNotNull(
-        links.website?.let { Triple("Website", it, AppIcons.Public) },
-    ) + links.socials.map { (key, url) -> Triple(SOCIAL_NAMES[key] ?: key, url, AppIcons.OpenInNew) } + listOfNotNull(
-        links.donate?.let { Triple("Donate", it, AppIcons.Favorite) },
-        links.privacy?.let { Triple("Privacy policy", it, AppIcons.Lock) },
-    )
-    return named.map { (name, url, icon) ->
-        Entry(name, "follow social link $name website community") {
-            NavRow(name, { open(url) }, summary = shown(url), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(icon))
-        }
-    }
-}
-
-private val SOCIAL_NAMES = mapOf("x" to "X", "instagram" to "Instagram", "youtube" to "YouTube", "telegram" to "Telegram", "reddit" to "Reddit")
 
 private fun outputSummary(context: Context, float: Boolean): String {
     val am = context.getSystemService(AudioManager::class.java)

@@ -346,14 +346,12 @@ fun SongContextMenu(
     val isLiked = liked.any { it.videoId == song.videoId }
     val download = downloads[song.videoId]
     val local = !isYouTubeId(song.videoId)
-    val watches by com.tanmaydatta.onecraft.data.connect.Connect.watches.collectAsState()
     // What follows the menu once it's gone: a playlist picker, or the full menu.
     var next by remember { mutableStateOf<String?>(null) }
     when (next) {
         "playlist" -> { AddToPlaylistDialog(song, onDone = { next = null; onDismiss() }, onDismiss = { next = null; onDismiss() }); return }
         "more" -> { SongMenuSheet(song, onDismiss = { next = null; onDismiss() }); return }
         "info" -> { com.tanmaydatta.onecraft.ui.player.TrackDetailsDialog(song, song.durationMillis() ?: 0L, onDismiss = { next = null; onDismiss() }); return }
-        "credits" -> { com.tanmaydatta.onecraft.ui.player.CreditsSheet(song, onDismiss = { next = null; onDismiss() }); return }
     }
     // Kept audio, separate from a download: the song cache that makes replays instant.
     val cached = remember(song.videoId) { !local && com.tanmaydatta.onecraft.playback.AudioCache.holds(context, song.videoId) }
@@ -371,11 +369,6 @@ fun SongContextMenu(
                 null -> MenuEntry("Download", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download)) { Downloads.enqueue(context, song); fromList?.keepPicked(listOf(song)) }
             },
         )
-        if (!local) watches.forEach { w ->
-            add(MenuEntry(com.tanmaydatta.onecraft.ui.connect.SendToWatch.label(w, watches), com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Watch)) {
-                com.tanmaydatta.onecraft.ui.connect.SendToWatch.song(context, w, song)
-            })
-        }
         if (cached && download?.state != DownloadState.DONE) add(MenuEntry("Remove from cache", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.DeleteSweep)) {
             com.tanmaydatta.onecraft.playback.AudioCache.remove(context, song.videoId)
         })
@@ -390,7 +383,6 @@ fun SongContextMenu(
             }
         }
         add(MenuEntry("Song info", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info)) { next = "info" })
-        if (!local) add(MenuEntry("View credits", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People)) { next = "credits" })
         if (!local) add(MenuEntry("Share", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Share)) {
             val (at, length) = actions?.progressOf?.invoke(song) ?: (0L to 0L)
             com.tanmaydatta.onecraft.ui.share.ShareCard.share(context, song, at, length)
@@ -437,7 +429,6 @@ fun CollectionContextMenu(
     val accountLists by com.tanmaydatta.onecraft.data.library.LibraryCache.playlists.collectAsState()
     val inAccount = accountLists.any { it.browseId?.removePrefix("VL") == list.browseId.removePrefix("VL") }
     val kind = if (list.type == BrowseType.ALBUM) "album" else "playlist"
-    val watches by com.tanmaydatta.onecraft.data.connect.Connect.watches.collectAsState()
     // Add to playlist: the picker takes over from the menu at once while the list's songs are
     // read behind it (that can take seconds); a playlist picked meanwhile is filled when they're in.
     var adding by remember { mutableStateOf(false) }
@@ -480,11 +471,6 @@ fun CollectionContextMenu(
             add(MenuEntry("Add to queue", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.QueueMusic)) { actions.addToQueue(list.browseId) })
             add(MenuEntry("Add to playlist", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.PlaylistAdd)) { adding = true })
             add(MenuEntry("Download all", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Download)) { com.tanmaydatta.onecraft.data.tips.Tips.done(com.tanmaydatta.onecraft.data.tips.Tip.DOWNLOAD); actions.downloadAll(list.browseId) })
-            watches.forEach { w ->
-                add(MenuEntry(com.tanmaydatta.onecraft.ui.connect.SendToWatch.label(w, watches), com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Watch)) {
-                    com.tanmaydatta.onecraft.ui.connect.SendToWatch.collection(context, w, list.browseId, list.title, list.subtitle, list.thumbnailUrl)
-                })
-            }
             add(MenuEntry(com.tanmaydatta.onecraft.i18n.Tr.f("Open {0}", kind), com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.KeyboardArrowRight)) { actions.open(list.browseId, list.type) })
         }
         add(MenuEntry("Share", com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Share)) { com.tanmaydatta.onecraft.ui.share.ListShare.shareList(context, list.title, list.browseId, listOf(list.thumbnailUrl), list.subtitle) })
