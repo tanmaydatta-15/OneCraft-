@@ -97,9 +97,9 @@ fun OpenTuneMiniPlayer(
     val buttonFg = if (accentColor.luminance() > 0.52f) Color(0xFF101218) else Color.White
     val baseGlass = if (dark) Color(0xFF141822) else Color(0xFFF6F7FB)
     val glassTint = if (ui.miniPlayerTint) {
-        lerp(baseGlass, accentColor, 0.24f).copy(alpha = if (dark) 0.58f else 0.62f)
+        lerp(baseGlass, accentColor, 0.24f).copy(alpha = if (dark) 0.92f else 0.94f)
     } else {
-        baseGlass.copy(alpha = if (dark) 0.48f else 0.52f)
+        baseGlass.copy(alpha = if (dark) 0.90f else 0.92f)
     }
 
     Box(

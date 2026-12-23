@@ -7,7 +7,11 @@
  */
 package com.tanmaydatta.onecraft.ui.pdf
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LockOpen
@@ -63,9 +69,11 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -149,6 +157,7 @@ fun PdfHubScreen(
     onRenameDocument: (DocumentRecordEntity, String) -> Unit,
     onShareDocument: (DocumentRecordEntity) -> Unit,
     onMoveToTrash: (List<DocumentRecordEntity>) -> Unit,
+    onAddSafFolder: (Uri) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -160,6 +169,9 @@ fun PdfHubScreen(
     var showImportMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DocumentRecordEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var hasAllFilesAccess by remember {
+        mutableStateOf(com.tanmaydatta.onecraft.docs.DocumentRepository.hasAllFilesAccess())
+    }
 
     val openPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -167,6 +179,52 @@ fun PdfHubScreen(
         if (uri != null) {
             onOpenPdfStudio(uri, PdfStudioInitialAction.NONE)
         }
+    }
+
+    val pickFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onAddSafFolder(uri)
+        }
+    }
+
+    val allFilesSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasAllFilesAccess = com.tanmaydatta.onecraft.docs.DocumentRepository.hasAllFilesAccess()
+        onRefreshScan()
+    }
+
+    val legacyStorageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        onRefreshScan()
+    }
+
+    val requestStorageAccess: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val appIntent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            runCatching {
+                allFilesSettingsLauncher.launch(appIntent)
+            }.onFailure {
+                runCatching {
+                    allFilesSettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        } else {
+            runCatching { legacyStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE) }
+        }
+        Unit
     }
 
     val pdfOnly = remember(activeDocuments) {
@@ -277,6 +335,24 @@ fun PdfHubScreen(
                                 runCatching { openPdfLauncher.launch(arrayOf("application/pdf")) }
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text("Pick Folder") },
+                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                            onClick = {
+                                showImportMenu = false
+                                runCatching { pickFolderLauncher.launch(null) }
+                            },
+                        )
+                        if (!hasAllFilesAccess) {
+                            DropdownMenuItem(
+                                text = { Text("Grant Storage Access") },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                                onClick = {
+                                    showImportMenu = false
+                                    requestStorageAccess()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Scan document to PDF") },
                             leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) },
@@ -463,10 +539,35 @@ fun PdfHubScreen(
                             color = cs.onSurface,
                         )
                         Text(
-                            text = "Tap + to import a PDF or scan a paper document.",
+                            text = "Tap + to import a PDF, pick a folder, or scan a paper document.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!hasAllFilesAccess) {
+                                Button(
+                                    onClick = requestStorageAccess,
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("pdf_grant_storage_btn"),
+                                ) {
+                                    Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Grant Storage Access")
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = { runCatching { pickFolderLauncher.launch(null) } },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("pdf_pick_folder_btn"),
+                            ) {
+                                Icon(Icons.Rounded.CreateNewFolder, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pick Folder")
+                            }
+                        }
                     }
                 }
             }

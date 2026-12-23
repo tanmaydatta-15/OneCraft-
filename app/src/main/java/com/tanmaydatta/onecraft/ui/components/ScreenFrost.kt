@@ -91,17 +91,19 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
                 Bitmap.createBitmap((sheetDecor.width / SHRINK).coerceAtLeast(1), (sheetDecor.height / SHRINK).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             }.getOrNull()
             if (layer != null) {
-                if (copyWindow(sheet, layer)) {
-                    val at = IntArray(2).also(sheetDecor::getLocationOnScreen)
-                    val app = IntArray(2).also(decor::getLocationOnScreen)
-                    val left = (at[0] - app[0]) / SHRINK.toFloat()
-                    val top = (at[1] - app[1]) / SHRINK.toFloat()
-                    android.graphics.Canvas(small).drawBitmap(
-                        layer,
-                        null,
-                        android.graphics.RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
-                        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-                    )
+                if (copyWindow(sheet, layer) && sheetDecor.isAttachedToWindow && decor.isAttachedToWindow) {
+                    runCatching {
+                        val at = IntArray(2).also(sheetDecor::getLocationOnScreen)
+                        val app = IntArray(2).also(decor::getLocationOnScreen)
+                        val left = (at[0] - app[0]) / SHRINK.toFloat()
+                        val top = (at[1] - app[1]) / SHRINK.toFloat()
+                        android.graphics.Canvas(small).drawBitmap(
+                            layer,
+                            null,
+                            android.graphics.RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
+                            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+                        )
+                    }
                 }
                 layer.recycle()
             }
@@ -118,15 +120,20 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { c ->
-                val mine = IntArray(2).also(view::getLocationOnScreen)
-                val app = IntArray(2).also { activity?.window?.decorView?.getLocationOnScreen(it) }
-                val inWindow = c.positionInWindow()
-                offset = IntOffset(app[0] - mine[0] - inWindow.x.toInt(), app[1] - mine[1] - inWindow.y.toInt())
+                val decor = activity?.window?.decorView
+                if (view.isAttachedToWindow && decor != null && decor.isAttachedToWindow) {
+                    runCatching {
+                        val mine = IntArray(2).also(view::getLocationOnScreen)
+                        val app = IntArray(2).also(decor::getLocationOnScreen)
+                        val inWindow = c.positionInWindow()
+                        offset = IntOffset(app[0] - mine[0] - inWindow.x.toInt(), app[1] - mine[1] - inWindow.y.toInt())
+                    }
+                }
             }
             .graphicsLayer { alpha = shown().coerceIn(0f, 1f) },
     ) {
         val decor = activity?.window?.decorView
-        if (image != null && decor != null) {
+        if (image != null && decor != null && decor.width > 0 && decor.height > 0) {
             drawImage(
                 image,
                 dstOffset = offset,

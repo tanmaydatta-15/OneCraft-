@@ -333,14 +333,16 @@ fun PdfCraftScreen(
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
 
     DisposableEffect(context) {
-        val engine = TextToSpeech(context) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-        }
+        val engine = runCatching {
+            TextToSpeech(context) { status ->
+                ttsReady = status == TextToSpeech.SUCCESS
+            }
+        }.getOrNull()
         ttsEngine = engine
         onDispose {
             runCatching {
-                engine.stop()
-                engine.shutdown()
+                engine?.stop()
+                engine?.shutdown()
             }
         }
     }
@@ -352,35 +354,46 @@ fun PdfCraftScreen(
 
     fun speakCurrentPage() {
         val uri = currentUri ?: return
-        val engine = ttsEngine ?: return
+        val engine = ttsEngine ?: run {
+            Toast.makeText(context, "Offline TTS unavailable on this device", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!ttsReady) {
             Toast.makeText(context, "Offline TTS initializing…", Toast.LENGTH_SHORT).show()
             return
         }
         val origIdx = pageOrder.getOrNull(currentPagePos) ?: 0
         scope.launch {
-            val txt = PdfToolsEngine.extractPageText(context, uri, origIdx).ifBlank {
-                ocrCompletedText.orEmpty()
-            }
+            val txt = runCatching {
+                PdfToolsEngine.extractPageText(context, uri, origIdx).ifBlank {
+                    ocrCompletedText.orEmpty()
+                }
+            }.getOrDefault(ocrCompletedText.orEmpty())
             if (txt.isBlank()) {
                 Toast.makeText(context, "No text on this page — run OCR first", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            engine.language = Locale.getDefault()
-            engine.setSpeechRate(ttsRate)
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { isSpeaking = true }
-                override fun onDone(utteranceId: String?) {
-                    isSpeaking = false
-                    if (currentPagePos + 1 < pageOrder.size) {
-                        currentPagePos += 1
+            val started = runCatching {
+                engine.language = Locale.getDefault()
+                engine.setSpeechRate(ttsRate)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { isSpeaking = true }
+                    override fun onDone(utteranceId: String?) {
+                        isSpeaking = false
+                        if (currentPagePos + 1 < pageOrder.size) {
+                            currentPagePos += 1
+                        }
                     }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { isSpeaking = false }
-            })
-            isSpeaking = true
-            engine.speak(txt.take(3500), TextToSpeech.QUEUE_FLUSH, null, "pdf_page_$origIdx")
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { isSpeaking = false }
+                })
+                isSpeaking = true
+                engine.speak(txt.take(3500), TextToSpeech.QUEUE_FLUSH, null, "pdf_page_$origIdx")
+            }.isSuccess
+            if (!started) {
+                isSpeaking = false
+                Toast.makeText(context, "Unable to start offline TTS", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

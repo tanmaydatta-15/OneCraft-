@@ -43,15 +43,25 @@ fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier = composed {
             if (coords.isAttached) backdrop.rootPosition = coords.positionInRoot()
         }
         .drawWithContent {
+            if (size.width < 1f || size.height < 1f || backdrop.isRecording) {
+                this@drawWithContent.drawContent()
+                return@drawWithContent
+            }
             backdrop.isRecording = true
-            try {
-                layer.record {
-                    this@drawWithContent.drawContent()
-                }
+            val recorded = try {
+                runCatching {
+                    layer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                }.isSuccess
             } finally {
                 backdrop.isRecording = false
             }
-            backdrop.hasRecorded = true
-            drawLayer(layer)
+            if (recorded) {
+                backdrop.hasRecorded = true
+                runCatching { drawLayer(layer) }.onFailure { drawContent() }
+            } else {
+                drawContent()
+            }
         }
 }

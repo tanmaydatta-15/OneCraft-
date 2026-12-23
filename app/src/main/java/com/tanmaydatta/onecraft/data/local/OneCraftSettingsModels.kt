@@ -216,6 +216,9 @@ data class OneCraftSettings(
     val dynamicColor: Boolean = true,
     val useCoverArtAccent: Boolean = true,
     val customAccentColorArgb: Long = 0L, // 0L = follow OpenTune default / cover art
+    val paletteStyle: String = "TonalSpot",
+    val miniPlayerTint: Boolean = true,
+    val materialLook: Boolean = false,
     val playerLayout: PlayerLayoutPref = PlayerLayoutPref.ARTWORK,
     val showMiniProgressBar: Boolean = true,
     val fullBleedPlayer: Boolean = true,

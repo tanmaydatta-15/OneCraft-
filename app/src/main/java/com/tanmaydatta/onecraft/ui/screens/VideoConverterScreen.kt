@@ -72,14 +72,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanmaydatta.onecraft.diagnostics.DeviceCapabilityInspector
 import com.tanmaydatta.onecraft.converter.VideoCodecOption
 import com.tanmaydatta.onecraft.converter.VideoCompressionPreset
 import com.tanmaydatta.onecraft.converter.VideoFileMetrics
+import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
 import com.tanmaydatta.onecraft.data.model.ConversionJobUi
 import com.tanmaydatta.onecraft.data.model.ConversionType
 import com.tanmaydatta.onecraft.data.model.JobStatus
@@ -244,12 +247,22 @@ fun VideoConverterScreen(
         0L
     }
 
-    val rustCodecKey = when (codecOption) {
+    val context = LocalContext.current
+    val resolvedAutoCodec = remember(context) {
+        when (DeviceCapabilityInspector.recommendedAutoVideoCodec(context)) {
+            VideoCodecPreference.AV1 -> VideoCodecOption.AV1
+            VideoCodecPreference.HEVC -> VideoCodecOption.HEVC
+            VideoCodecPreference.VP9 -> VideoCodecOption.VP9
+            else -> VideoCodecOption.H264
+        }
+    }
+    val effectiveCodec = if (codecOption == VideoCodecOption.AUTO) resolvedAutoCodec else codecOption
+    val rustCodecKey = when (effectiveCodec) {
         VideoCodecOption.AV1 -> "av1"
         VideoCodecOption.HEVC -> "hevc"
         VideoCodecOption.VP9 -> "vp9"
-        VideoCodecOption.H264 -> "h264"
-        VideoCodecOption.AUTO -> "auto"
+        VideoCodecOption.H264,
+        VideoCodecOption.AUTO -> "h264"
     }
 
     val liveEstimate = remember(

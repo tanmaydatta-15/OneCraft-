@@ -82,6 +82,7 @@ fun Modifier.drawBackdrop(
     val layerBackdrop = backdrop as? LayerBackdrop
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && layerBackdrop != null
     val blurLayer = if (canBlur) rememberGraphicsLayer() else null
+    val isBlurRecording = remember { booleanArrayOf(false) }
     val myPos = remember { arrayOf(Offset.Zero) }
 
     val shadowed = if (hasShadow) {
@@ -102,7 +103,16 @@ fun Modifier.drawBackdrop(
         .drawWithContent {
             val effectScope = BackdropEffectScope(size, this).apply(effects)
             val source = layerBackdrop?.layer
-            if (canBlur && blurLayer != null && source != null && layerBackdrop.hasRecorded && !layerBackdrop.isRecording) {
+            if (
+                canBlur &&
+                blurLayer != null &&
+                source != null &&
+                size.width >= 1f &&
+                size.height >= 1f &&
+                layerBackdrop.hasRecorded &&
+                !layerBackdrop.isRecording &&
+                !isBlurRecording[0]
+            ) {
                 val r = effectScope.blurPx.coerceIn(4f, 72f)
                 val blurEffect = AndroidRenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
                 val sat = effectScope.saturation
@@ -131,13 +141,18 @@ fun Modifier.drawBackdrop(
                 val dx = layerBackdrop.rootPosition.x - myPos[0].x
                 val dy = layerBackdrop.rootPosition.y - myPos[0].y
                 clipRect {
-                    runCatching {
-                        blurLayer.record {
-                            translate(left = dx, top = dy) {
-                                drawLayer(source)
+                    isBlurRecording[0] = true
+                    try {
+                        runCatching {
+                            blurLayer.record {
+                                translate(left = dx, top = dy) {
+                                    drawLayer(source)
+                                }
                             }
+                            drawLayer(blurLayer)
                         }
-                        drawLayer(blurLayer)
+                    } finally {
+                        isBlurRecording[0] = false
                     }
                 }
             }

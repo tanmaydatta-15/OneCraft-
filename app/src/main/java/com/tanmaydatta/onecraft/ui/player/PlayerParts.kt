@@ -664,9 +664,9 @@ private fun MeshGradient(artworkUrl: String?, animate: Boolean, modifier: Modifi
         // Darker toward the bottom so the title and controls stay readable.
         drawRect(
             Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.06f),
-                0.5f to Color.Black.copy(alpha = 0.2f),
-                1f to Color.Black.copy(alpha = 0.5f),
+                0f to Color.Black.copy(alpha = 0.04f),
+                0.5f to Color.Black.copy(alpha = 0.14f),
+                1f to Color.Black.copy(alpha = 0.36f),
             ),
         )
         // Fine grain, so the wide soft fields don't show as bands.
@@ -762,7 +762,7 @@ private fun CoverBlur(artworkUrl: String?, moving: Boolean, modifier: Modifier =
         Box(
             Modifier.matchParentSize().drawBehind {
                 val shade = tones?.invoke()?.base ?: Color.Black
-                drawRect(Brush.verticalGradient(0f to shade.copy(alpha = 0.1f), 0.5f to shade.copy(alpha = 0.34f), 1f to shade.copy(alpha = 0.66f)))
+                drawRect(Brush.verticalGradient(0f to shade.copy(alpha = 0.08f), 0.5f to shade.copy(alpha = 0.24f), 1f to shade.copy(alpha = 0.48f)))
             },
         )
     }

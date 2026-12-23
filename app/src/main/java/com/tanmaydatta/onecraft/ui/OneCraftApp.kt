@@ -99,9 +99,17 @@ import com.tanmaydatta.onecraft.ui.bridge.AppSettings
 import com.tanmaydatta.onecraft.ui.bridge.Downloads
 import com.tanmaydatta.onecraft.ui.components.GlassPage
 import com.tanmaydatta.onecraft.ui.player.FloatingVideoMiniplayer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
+import com.tanmaydatta.onecraft.OneCraftApplication
 import com.tanmaydatta.onecraft.ui.player.OpenTuneEqualizerScreen
 import com.tanmaydatta.onecraft.ui.player.OpenTuneMiniPlayer
 import com.tanmaydatta.onecraft.ui.player.PlayerScreen
@@ -198,6 +206,11 @@ fun OneCraftApp(
     OpenTuneBackendBridge.Bind(viewModel)
     var currentTab by rememberSaveable { mutableStateOf(OneCraftTab.HOME) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var startupCrashLog by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        startupCrashLog = OneCraftApplication.readLastCrashLog(context)
+    }
 
     val shouldKeepScreenOn = settings.keepScreenOn && isPlaying
     DisposableEffect(view, shouldKeepScreenOn) {
@@ -545,6 +558,7 @@ fun OneCraftApp(
                                         onRenameDocument = viewModel::renameDocument,
                                         onShareDocument = viewModel::shareDocument,
                                         onMoveToTrash = { docs -> viewModel.moveDocumentsToTrash(docs.map { it.uriString }) },
+                                        onAddSafFolder = viewModel::addPdfSafFolder,
                                         modifier = contentModifier
                                     )
 
@@ -1217,6 +1231,56 @@ fun OneCraftApp(
                     storedPinHash = settings.appLockPinHash,
                     useBiometric = settings.appLockUseBiometric,
                     onUnlocked = viewModel::unlockAppLock
+                )
+            }
+
+            startupCrashLog?.let { crashText ->
+                AlertDialog(
+                    onDismissRequest = {
+                        OneCraftApplication.clearLastCrashLog(context)
+                        startupCrashLog = null
+                    },
+                    title = { Text("Previous Crash Report") },
+                    text = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = crashText,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                OneCraftApplication.clearLastCrashLog(context)
+                                startupCrashLog = null
+                            }
+                        ) {
+                            Text("Clear & Dismiss")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("OneCraft Crash Report", crashText))
+                                android.widget.Toast.makeText(context, "Crash log copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Text("Copy Crash Log")
+                        }
+                    },
                 )
             }
         }

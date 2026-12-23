@@ -80,17 +80,17 @@ private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-
 
 private enum class AboutModalType(val title: String, val body: String) {
     CHANGELOG(
-        title = "OneCraft v4.1.0 Changelog",
-        body = "• Full 9-Crate Rust Core Workspace Architecture (crates/: onecraft-types, onecraft-pdf, onecraft-office, onecraft-notes, onecraft-media, onecraft-browser, onecraft-storage, onecraft-app-state, onecraft-core) with 47 JNI exports and Kotlin + Jetpack Compose UI shell\n" +
+        title = "OneCraft v3.0.0 Changelog",
+        body = "• 9-Crate Rust Core Workspace Architecture (crates/: onecraft-types, onecraft-pdf, onecraft-office, onecraft-notes, onecraft-media, onecraft-browser, onecraft-storage, onecraft-app-state, onecraft-core) with JNI exports and Kotlin + Jetpack Compose UI shell\n" +
             "• Offline Video Converter Studio: Rust planner (`onecraft-media::converter`) + Media3 Transformer hardware fast-path & bundled FFmpeg (MP4, MKV, WebM • H.264, HEVC, AV1, VP9 • lossless remux, trim, FPS cap, rotation & live size savings estimate)\n" +
-            "• Smooth Vertical-Scroll PdfCraft Studio: Continuous vertical scrolling by default with Rust sliding prefetch window (`onecraft-pdf`), right-edge progress thumb, jump-to-page, E-Ink mode, Two-Page Spread, offline PKCS12 signing, ML Kit OCR & Stirling PDF tools\n" +
-            "• Full Offline Document Craft Hub (WordCraft DOCX, GridCraft XLSX/CSV, DeckCraft PPTX, ScanCraft, NoteCraft), Dark OLED Media Player, Chrome-style browser & yt-dlp / NewPipeExtractor Downloader\n" +
+            "• Smooth Vertical-Scroll PdfCraft Studio: Continuous vertical scrolling with Rust sliding prefetch window (`onecraft-pdf`), right-edge progress thumb, jump-to-page, E-Ink mode, Two-Page Spread, offline PKCS12 signing, ML Kit OCR & PDF tools\n" +
+            "• Offline ScanCraft Document Hub, Dark OLED Media Player with Frosted Glass chrome, Chrome-style Browser & yt-dlp / NewPipeExtractor Downloader\n" +
             "• 100% offline/local-first, zero accounts, zero telemetry, GPL-3.0 open-source"
     ),
     STACK(
         title = "OneCraft Rust Core + Kotlin UI Stack",
-        body = "• 9-Crate Rust Workspace (crates/onecraft-* -> libonecraft_core.so) powering Video Converter planning, PDF parser/writer/vertical scroll/operations/security/diff/QR, WordCraft/GridCraft/DeckCraft XML & formulas, NoteCraft math/summarizer, Media container parsers/biquad DSP/6-script lyrics/codecs, Browser adblock/HLS sniffer/downloader, Storage vault/RFC 3284 VCDIFF patcher/App Lock & App State router\n" +
-            "• Kotlin + Jetpack Compose Material 3 UI layer bridged via 47 JNI exports (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
+        body = "• 9-Crate Rust Workspace (crates/onecraft-* -> libonecraft_core.so) powering Video Converter planning, PDF parser/writer/vertical scroll/operations/security/diff/QR, media container parsers/biquad DSP/6-script lyrics/codecs, Browser adblock/HLS sniffer/downloader, Storage vault/RFC 3284 VCDIFF patcher/App Lock & App State router\n" +
+            "• Kotlin + Jetpack Compose Material 3 UI layer bridged via JNI (OneCraftCoreBridge) with bit-identical pure-Kotlin fallback\n" +
             "• AndroidX Media3 ExoPlayer + Transformer + NextLib FFmpeg + MediaSessionService\n" +
             "• NewPipeExtractor + yt-dlp-android universal extractor + bundled FFmpeg\n" +
             "• PDFBox-Android + Bundled ML Kit Document Scanner & Offline OCR"
@@ -480,23 +480,23 @@ fun AboutScreen(
                             }
                         }
 
-                        // Overlapping Circular Developer Portrait
-                        Box(
+                        // Overlapping Circular Geometric Brand Crest
+                        Surface(
                             modifier = Modifier
                                 .size(86.dp)
                                 .align(Alignment.TopCenter)
-                                .clip(CircleShape)
                                 .border(4.dp, MaterialTheme.colorScheme.background, CircleShape),
-                            contentAlignment = Alignment.Center
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.onBackground
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_dev_tanmay_datta),
-                                contentDescription = "Tanmay Datta",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                                    contentDescription = "Tanmay Datta — OneCraft",
+                                    tint = MaterialTheme.colorScheme.background,
+                                    modifier = Modifier.size(64.dp)
+                                )
+                            }
                         }
                     }
                 }

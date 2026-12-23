@@ -649,8 +649,8 @@ fun WhatsNewSheet(
         WhatsNewHighlight(
             icon = Icons.Rounded.AutoAwesome,
             accent = cs.primary,
-            title = "OpenTune UI Overhaul in OneCraft v${BuildConfig.VERSION_NAME}",
-            detail = "Complete Jetpack Compose UI replacement featuring OpenTune spring sheets, Outfit typography, 7 player layouts, and synced karaoke lyrics."
+            title = "Liquid Glass UI Overhaul in OneCraft v${BuildConfig.VERSION_NAME}",
+            detail = "Frost & Liquid Glass surfaces, spring sheets, Outfit typography, 7 player layouts, and synced karaoke lyrics."
         ),
         WhatsNewHighlight(
             icon = Icons.Rounded.PictureAsPdf,

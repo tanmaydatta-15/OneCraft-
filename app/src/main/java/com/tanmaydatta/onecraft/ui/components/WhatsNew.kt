@@ -55,14 +55,14 @@ object WhatsNew {
 
     /** Newest first. Add the coming version's notes at the top when releasing. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
-        "4.1.0" to listOf(
+        "3.0.0" to listOf(
             Note(AppIcons.BlurOn, "Liquid Glass dock", "Live RenderEffect frosted glass dock with Home, PDF, Browser, Tools, and a detached circular Search orb."),
             Note(AppIcons.Description, "Minimal PDF Studio", "Focused PDF-only hub with Scan to PDF, Open / Merge PDF, clean filters, and a frosted PDF Tools sheet powered by PdfCraft and Stirling tools."),
             Note(AppIcons.Tune, "Dedicated Tools Hub", "One-tap access to Video Converter (Media3 Transformer + FFmpeg), Audio Extractor, Image Compressor, Downloads, 15-Band Equalizer, Codec Radar, and Storage Analytics."),
             Note(AppIcons.AutoAwesome, "1-Click Auto-Tag", "Automatically clean track titles, fetch cover art and synced lyrics, and embed metadata straight into local MP3 and M4A files."),
             Note(AppIcons.Lock, "100% Offline-First", "No accounts, no sign-in walls, no Discord or cloud telemetry—your media and PDFs stay private on your device."),
         ),
-        "4.0.0" to listOf(
+        "2.9.0" to listOf(
             Note(AppIcons.Memory, "9-Crate Rust Core", "High-performance Rust workspace powering PDF rendering, conversion planning, media DSP math, and offline security."),
             Note(AppIcons.GraphicEq, "Live Audio Pipeline", "Inspect the active Media3 decoder, sample rate, codec, and exact bitrate directly from the player."),
             Note(AppIcons.Palette, "Reactive Material You", "Instant live updates for System/Light/Dark, Pure black AMOLED, Accent color, Material You, and Color from artwork."),

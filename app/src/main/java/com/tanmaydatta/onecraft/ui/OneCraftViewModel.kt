@@ -577,6 +577,14 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun addPdfSafFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            runCatching { documentRepository.addSafTreeUri(treeUri) }
+            val count = runCatching { documentRepository.scanLocalDocuments() }.getOrDefault(0)
+            showStatus("Added folder · indexed $count document(s)")
+        }
+    }
+
     fun registerSavedDocument(uri: Uri, displayName: String) {
         viewModelScope.launch {
             runCatching { documentRepository.registerSavedDocument(uri, displayName) }
@@ -669,14 +677,8 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     fun openDocumentWithAction(doc: DocumentRecordEntity, pdfAction: PdfStudioInitialAction) {
         viewModelScope.launch { documentRepository.markOpened(doc.uriString) }
         val uri = Uri.parse(doc.uriString)
-        val tool = when (doc.category) {
-            DocCategory.PDF.key -> CraftStudioTool.PDF_CRAFT
-            DocCategory.EXCEL.key -> CraftStudioTool.GRID_CRAFT
-            DocCategory.PPT.key -> CraftStudioTool.DECK_CRAFT
-            else -> CraftStudioTool.WORD_CRAFT
-        }
         openFileBrowser(null)
-        openCraftStudio(tool, uri, if (tool == CraftStudioTool.PDF_CRAFT) pdfAction else PdfStudioInitialAction.NONE)
+        openCraftStudio(CraftStudioTool.PDF_CRAFT, uri, pdfAction)
     }
 
     fun ensureDefaultNoteWorkspace() {
@@ -737,7 +739,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     fun openFormatSelection(rawUrl: String) {
         val cleaned = rawUrl.trim()
         if (cleaned.isBlank()) {
-            showStatus("Enter a URL, Spotify link, or song name first")
+            showStatus("Enter a URL or media query first")
             return
         }
         _uiState.update {
@@ -1354,6 +1356,18 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun setCustomAccentColorArgb(argb: Long) {
         viewModelScope.launch { preferences.setCustomAccentColorArgb(argb) }
+    }
+
+    fun setPaletteStyleName(styleName: String) {
+        viewModelScope.launch { preferences.setPaletteStyle(styleName) }
+    }
+
+    fun setMiniPlayerTint(v: Boolean) {
+        viewModelScope.launch { preferences.setMiniPlayerTint(v) }
+    }
+
+    fun setMaterialLook(v: Boolean) {
+        viewModelScope.launch { preferences.setMaterialLook(v) }
     }
 
     fun setPlayerLayout(layout: PlayerLayoutPref) {
@@ -2051,6 +2065,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                     put("settings", org.json.JSONObject().apply {
                         put("themeMode", s.themeMode.name)
                         put("pureBlackAmoled", s.pureBlackAmoled)
+                        put("paletteStyle", s.paletteStyle)
+                        put("miniPlayerTint", s.miniPlayerTint)
+                        put("materialLook", s.materialLook)
                         put("reduceDynamicBlur", s.reduceDynamicBlur)
                         put("reduceAnimation", s.reduceAnimation)
                         put("disableBlendEffects", s.disableBlendEffects)
@@ -2112,6 +2129,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                     if (sObj.has("pureBlackAmoled")) preferences.setPureBlackAmoled(sObj.optBoolean("pureBlackAmoled", true))
+                    sObj.optString("paletteStyle").takeIf { it.isNotBlank() }?.let { preferences.setPaletteStyle(it) }
+                    if (sObj.has("miniPlayerTint")) preferences.setMiniPlayerTint(sObj.optBoolean("miniPlayerTint", true))
+                    if (sObj.has("materialLook")) preferences.setMaterialLook(sObj.optBoolean("materialLook", false))
                     if (sObj.has("reduceDynamicBlur")) preferences.setReduceDynamicBlur(sObj.optBoolean("reduceDynamicBlur", false))
                     if (sObj.has("reduceAnimation")) preferences.setReduceAnimation(sObj.optBoolean("reduceAnimation", false))
                     if (sObj.has("disableBlendEffects")) preferences.setDisableBlendEffects(sObj.optBoolean("disableBlendEffects", false))

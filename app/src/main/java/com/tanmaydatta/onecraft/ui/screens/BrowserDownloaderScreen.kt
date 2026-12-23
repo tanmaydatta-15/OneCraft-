@@ -112,6 +112,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -259,6 +260,7 @@ fun BrowserDownloaderScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val tabs = remember {
         mutableStateListOf(
@@ -1184,14 +1186,16 @@ fun BrowserDownloaderScreen(
                                 object {
                                     @JavascriptInterface
                                     fun onMediaDetected(url: String, title: String, thumb: String) {
-                                        if (url.isNotBlank() && BrowserUrlHelper.isDetectableMediaUrl(url)) {
-                                            post {
-                                                detectedMedia = DetectedBrowserMedia(
-                                                    url = url,
-                                                    title = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title.ifBlank { pageTitle }),
-                                                    thumbnailUrl = thumb.takeIf { it.startsWith("http") },
-                                                    badge = "Video Detected"
-                                                )
+                                        if (url.isNotBlank() && BrowserUrlHelper.isDetectableMediaUrl(url) && isAttachedToWindow) {
+                                            runCatching {
+                                                post {
+                                                    detectedMedia = DetectedBrowserMedia(
+                                                        url = url,
+                                                        title = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title.ifBlank { pageTitle }),
+                                                        thumbnailUrl = thumb.takeIf { it.startsWith("http") },
+                                                        badge = "Video Detected"
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1234,8 +1238,10 @@ fun BrowserDownloaderScreen(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     canGoBack = view?.canGoBack() == true
                                     canGoForward = view?.canGoForward() == true
-                                    view?.evaluateJavascript(MEDIA_SNIFFER_JS, null)
-                                    if (readingMode) view?.evaluateJavascript(READING_MODE_JS, null)
+                                    if (view?.isAttachedToWindow == true) {
+                                        runCatching { view.evaluateJavascript(MEDIA_SNIFFER_JS, null) }
+                                        if (readingMode) runCatching { view.evaluateJavascript(READING_MODE_JS, null) }
+                                    }
                                     if (!url.isNullOrBlank() && BrowserUrlHelper.isDetectableMediaUrl(url)) {
                                         detectedMedia = DetectedBrowserMedia(
                                             url = url,
@@ -1254,14 +1260,16 @@ fun BrowserDownloaderScreen(
                                         reqUrl.contains(".m3u8", true) ||
                                         reqUrl.contains(".mpd", true) ||
                                         reqUrl.contains(".webm", true)
-                                    if (isRealStream && !reqUrl.contains("googlevideo.com/initplayback", true)) {
-                                        view?.post {
-                                            val bestTarget = if (BrowserUrlHelper.isDetectableMediaUrl(currentUrl)) currentUrl else reqUrl
-                                            detectedMedia = DetectedBrowserMedia(
-                                                url = bestTarget,
-                                                title = pageTitle,
-                                                badge = "Stream Sniffed"
-                                            )
+                                    if (isRealStream && !reqUrl.contains("googlevideo.com/initplayback", true) && view?.isAttachedToWindow == true) {
+                                        runCatching {
+                                            view.post {
+                                                val bestTarget = if (BrowserUrlHelper.isDetectableMediaUrl(currentUrl)) currentUrl else reqUrl
+                                                detectedMedia = DetectedBrowserMedia(
+                                                    url = bestTarget,
+                                                    title = pageTitle,
+                                                    badge = "Stream Sniffed"
+                                                )
+                                            }
                                         }
                                     }
                                     return super.shouldInterceptRequest(view, request)
@@ -1288,9 +1296,17 @@ fun BrowserDownloaderScreen(
         ) {
             FloatingActionButton(
                 onClick = {
+                    if (isNewTabPage && detectedMedia == null) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Open or paste a video page first",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        return@FloatingActionButton
+                    }
                     if (detectedMedia == null) {
                         detectedMedia = DetectedBrowserMedia(
-                            url = if (isNewTabPage) "https://m.youtube.com" else currentUrl,
+                            url = currentUrl,
                             title = pageTitle,
                             badge = "Current Page"
                         )

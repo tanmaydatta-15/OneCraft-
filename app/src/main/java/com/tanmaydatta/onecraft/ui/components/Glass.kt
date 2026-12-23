@@ -296,16 +296,15 @@ fun GlassPage(modifier: Modifier = Modifier, overlay: @Composable BoxScope.() ->
                 // On a wide window the page's colour, and all it records for its glass,
                 // run on under the rail to the window's edges; its content stays put.
                 .pageBleed(bleed)
-                .then(if (sampled) Modifier.layerBackdrop(backdrop) else Modifier)
+                .then(if (sampled) Modifier.layerBackdrop(backdrop) else Modifier.hazeSource(haze))
                 // Inside the recording, so the glass never sees through to the sharp page.
-                .background(MaterialTheme.colorScheme.background)
-                .hazeSource(haze),
+                .background(MaterialTheme.colorScheme.background),
         ) {
             // Always this box, bleed or none, so a fold or unfold keeps the page's content in its place.
             Box(Modifier.fillMaxSize().pageBleedPadding(bleed), content = content)
         }
         CompositionLocalProvider(
-            LocalHazeState provides haze.takeIf { !ui.reduceBlur },
+            LocalHazeState provides haze.takeIf { !sampled && !ui.reduceBlur },
             LocalBackdrop provides backdrop.takeIf { sampled },
         ) {
             // The page's own frost, under its overlay: drawn at the root it
@@ -460,25 +459,43 @@ fun TopEdgeFrost(modifier: Modifier = Modifier) {
     val ui by AppSettings.ui.collectAsState()
     if (!ui.frostedTopEdge) return
     val haze = LocalHazeState.current
+    val backdrop = LocalBackdrop.current
     val page = MaterialTheme.colorScheme.background
     // On a washed page the strip takes the wash's top colour, not the flat
     // background, so it agrees with what the page paints under it.
     val edge = LocalPageWash.current?.tint ?: page
     val height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 28.dp
+    val blurMod = when {
+        ui.reduceBlur -> Modifier
+        haze != null -> Modifier.hazeEffect(haze) {
+            backgroundColor = edge
+            tints = emptyList()
+            blurRadius = 20.dp
+            noiseFactor = 0f
+            inputScale = HazeInputScale.Fixed(0.5f)
+            progressive = HazeProgressive.verticalGradient(easing = EaseOutCubic, startIntensity = 1f, endIntensity = 0f)
+        }
+        backdrop != null && backdropBlurOn() -> Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { androidx.compose.ui.graphics.RectangleShape },
+            effects = { blur(20.dp.toPx()) },
+            onDrawSurface = {
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to edge.copy(alpha = 0.6f),
+                        0.55f to edge.copy(alpha = 0.25f),
+                        1f to edge.copy(alpha = 0f),
+                    )
+                )
+            },
+        )
+        else -> Modifier
+    }
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .then(
-                if (haze == null || ui.reduceBlur) Modifier else Modifier.hazeEffect(haze) {
-                    backgroundColor = edge
-                    tints = emptyList()
-                    blurRadius = 20.dp
-                    noiseFactor = 0f
-                    inputScale = HazeInputScale.Fixed(0.5f)
-                    progressive = HazeProgressive.verticalGradient(easing = EaseOutCubic, startIntensity = 1f, endIntensity = 0f)
-                },
-            )
+            .then(blurMod)
             .background(Brush.verticalGradient(0f to edge.copy(alpha = 0.6f), 0.55f to edge.copy(alpha = 0.25f), 1f to edge.copy(alpha = 0f))),
     )
 }

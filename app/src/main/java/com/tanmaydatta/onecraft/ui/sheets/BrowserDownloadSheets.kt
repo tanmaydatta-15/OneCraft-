@@ -238,6 +238,7 @@ fun BrowserDownloadWalkthroughDialog(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val safeStep = stepIndex.coerceIn(0, totalSteps - 1)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -252,7 +253,7 @@ fun BrowserDownloadWalkthroughDialog(
                             border = BorderStroke(1.dp, BrowserCoralRed.copy(alpha = 0.45f))
                         ) {
                             Text(
-                                text = "${stepIndex + 1} / $totalSteps",
+                                text = "${safeStep + 1} / $totalSteps",
                                 style = TabularMonoTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                 color = Color(0xFFFF8A80),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -261,14 +262,14 @@ fun BrowserDownloadWalkthroughDialog(
 
                         // Step artwork illustration
                         AnimatedContent(
-                            targetState = stepIndex,
+                            targetState = safeStep,
                             transitionSpec = { fadeIn() togetherWith fadeOut() },
                             label = "walkthrough_step_illustration"
                         ) { idx ->
-                            WalkthroughStepIllustration(step = idx)
+                            WalkthroughStepIllustration(step = idx.coerceIn(0, totalSteps - 1))
                         }
 
-                        val (heading, description) = when (stepIndex) {
+                        val (heading, description) = when (safeStep) {
                             0 -> "1 Go to website" to "Enter any video website address or search query in the top browser bar."
                             1 -> "2 Play the video" to "Tap play on the embedded video so OneCraft automatically detects the media stream."
                             2 -> "3 Click the download button" to "Tap the inline video download icon or the coral-red button in the bottom-right corner."
@@ -296,7 +297,7 @@ fun BrowserDownloadWalkthroughDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             repeat(totalSteps) { dotIdx ->
-                                val active = dotIdx == stepIndex
+                                val active = dotIdx == safeStep
                                 Box(
                                     modifier = Modifier
                                         .height(8.dp)
@@ -313,14 +314,14 @@ fun BrowserDownloadWalkthroughDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (stepIndex > 0) {
+                            if (safeStep > 0) {
                                 Surface(
                                     shape = CircleShape,
                                     color = Color.White.copy(alpha = 0.12f),
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { stepIndex-- }
+                                        .clickable { stepIndex = (safeStep - 1).coerceIn(0, totalSteps - 1) }
                                         .testTag("walkthrough_back_btn")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -335,7 +336,11 @@ fun BrowserDownloadWalkthroughDialog(
                             }
                             Button(
                                 onClick = {
-                                    if (stepIndex < totalSteps - 1) stepIndex++ else onDismiss()
+                                    if (safeStep < totalSteps - 1) {
+                                        stepIndex = (safeStep + 1).coerceIn(0, totalSteps - 1)
+                                    } else {
+                                        onDismiss()
+                                    }
                                 },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(

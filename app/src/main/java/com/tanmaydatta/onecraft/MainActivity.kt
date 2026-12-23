@@ -59,12 +59,16 @@ class MainActivity : FragmentActivity() {
                         ThemeModePref.LIGHT -> com.tanmaydatta.onecraft.data.settings.ThemeMode.LIGHT
                     }
                     com.tanmaydatta.onecraft.data.settings.AppSettings.updateTheme { current ->
+                        val seededPalette = runCatching {
+                            com.tanmaydatta.onecraft.data.settings.PaletteStyleOption.valueOf(s.paletteStyle)
+                        }.getOrDefault(com.tanmaydatta.onecraft.data.settings.PaletteStyleOption.TonalSpot)
                         current.copy(
                             mode = seededMode,
                             pureBlack = s.pureBlackAmoled,
                             dynamicColor = s.dynamicColor,
                             colorFromArtwork = s.useCoverArtAccent,
                             seedColor = if (s.customAccentColorArgb != 0L) s.customAccentColorArgb.toInt() else current.seedColor,
+                            paletteStyle = seededPalette,
                         )
                     }
                     com.tanmaydatta.onecraft.data.settings.AppSettings.updateUi { current ->
@@ -72,7 +76,8 @@ class MainActivity : FragmentActivity() {
                             reduceBlur = s.reduceDynamicBlur,
                             reduceAnimation = s.reduceAnimation,
                             glassStyle = if (s.liquidGlass) com.tanmaydatta.onecraft.data.settings.GlassStyle.LIQUID else com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED,
-                            materialLook = false,
+                            materialLook = s.materialLook,
+                            miniPlayerTint = s.miniPlayerTint,
                         )
                     }
                     themeSeeded = true
@@ -86,9 +91,12 @@ class MainActivity : FragmentActivity() {
                 openTuneTheme.dynamicColor,
                 openTuneTheme.colorFromArtwork,
                 openTuneTheme.seedColor,
+                openTuneTheme.paletteStyle,
                 openTuneUi.reduceBlur,
                 openTuneUi.reduceAnimation,
                 openTuneUi.glassStyle,
+                openTuneUi.materialLook,
+                openTuneUi.miniPlayerTint,
             ) {
                 if (!themeSeeded) return@LaunchedEffect
                 val mappedMode = when (openTuneTheme.mode) {
@@ -103,8 +111,11 @@ class MainActivity : FragmentActivity() {
                 if (current.useCoverArtAccent != openTuneTheme.colorFromArtwork) echoViewModel.setUseCoverArtAccent(openTuneTheme.colorFromArtwork)
                 val wantedSeedArgb = openTuneTheme.seedColor.toLong() and 0xFFFFFFFFL
                 if (current.customAccentColorArgb != wantedSeedArgb) echoViewModel.setCustomAccentColorArgb(wantedSeedArgb)
+                if (current.paletteStyle != openTuneTheme.paletteStyle.name) echoViewModel.setPaletteStyleName(openTuneTheme.paletteStyle.name)
                 if (current.reduceDynamicBlur != openTuneUi.reduceBlur) echoViewModel.setReduceDynamicBlur(openTuneUi.reduceBlur)
                 if (current.reduceAnimation != openTuneUi.reduceAnimation) echoViewModel.setReduceAnimation(openTuneUi.reduceAnimation)
+                if (current.materialLook != openTuneUi.materialLook) echoViewModel.setMaterialLook(openTuneUi.materialLook)
+                if (current.miniPlayerTint != openTuneUi.miniPlayerTint) echoViewModel.setMiniPlayerTint(openTuneUi.miniPlayerTint)
                 val wantLiquid = openTuneUi.glassStyle != com.tanmaydatta.onecraft.data.settings.GlassStyle.FROSTED
                 if (current.liquidGlass != wantLiquid) echoViewModel.setLiquidGlass(wantLiquid)
             }

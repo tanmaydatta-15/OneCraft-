@@ -50,6 +50,9 @@ class PreferencesManager(private val context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val USE_COVER_ART_ACCENT = booleanPreferencesKey("use_cover_art_accent")
         val CUSTOM_ACCENT_COLOR_ARGB = longPreferencesKey("custom_accent_color_argb")
+        val PALETTE_STYLE = stringPreferencesKey("palette_style")
+        val MINI_PLAYER_TINT = booleanPreferencesKey("mini_player_tint")
+        val MATERIAL_LOOK = booleanPreferencesKey("material_look")
         val PLAYER_LAYOUT = stringPreferencesKey("player_layout")
         val SHOW_MINI_PROGRESS = booleanPreferencesKey("show_mini_progress")
         val FULL_BLEED_PLAYER = booleanPreferencesKey("full_bleed_player")
@@ -196,6 +199,9 @@ class PreferencesManager(private val context: Context) {
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
             useCoverArtAccent = prefs[Keys.USE_COVER_ART_ACCENT] ?: true,
             customAccentColorArgb = prefs[Keys.CUSTOM_ACCENT_COLOR_ARGB] ?: 0L,
+            paletteStyle = prefs[Keys.PALETTE_STYLE] ?: "TonalSpot",
+            miniPlayerTint = prefs[Keys.MINI_PLAYER_TINT] ?: true,
+            materialLook = prefs[Keys.MATERIAL_LOOK] ?: false,
             playerLayout = parseEnum(prefs[Keys.PLAYER_LAYOUT], PlayerLayoutPref.ARTWORK),
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
             fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: true,
@@ -345,6 +351,9 @@ class PreferencesManager(private val context: Context) {
     suspend fun setDynamicColor(v: Boolean) = edit { it[Keys.DYNAMIC_COLOR] = v }
     suspend fun setUseCoverArtAccent(v: Boolean) = edit { it[Keys.USE_COVER_ART_ACCENT] = v }
     suspend fun setCustomAccentColorArgb(argb: Long) = edit { it[Keys.CUSTOM_ACCENT_COLOR_ARGB] = argb }
+    suspend fun setPaletteStyle(styleName: String) = edit { it[Keys.PALETTE_STYLE] = styleName }
+    suspend fun setMiniPlayerTint(v: Boolean) = edit { it[Keys.MINI_PLAYER_TINT] = v }
+    suspend fun setMaterialLook(v: Boolean) = edit { it[Keys.MATERIAL_LOOK] = v }
     suspend fun setPlayerLayout(layout: PlayerLayoutPref) = edit { it[Keys.PLAYER_LAYOUT] = layout.name }
     suspend fun setShowMiniProgressBar(v: Boolean) = edit { it[Keys.SHOW_MINI_PROGRESS] = v }
     suspend fun setFullBleedPlayer(v: Boolean) = edit { it[Keys.FULL_BLEED_PLAYER] = v }

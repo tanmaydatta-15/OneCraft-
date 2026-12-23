@@ -7,9 +7,11 @@
 package com.tanmaydatta.onecraft.docs
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.tanmaydatta.onecraft.data.local.DocumentRecordEntity
@@ -45,6 +47,10 @@ class DocumentRepository(
     private val context: Context,
     private val dao: OneCraftDao
 ) {
+    private val safPrefs by lazy {
+        context.getSharedPreferences(PREFS_SAF_NAME, Context.MODE_PRIVATE)
+    }
+
     val activeDocuments: Flow<List<DocumentRecordEntity>> = dao.observeActiveDocuments()
         .map { deduplicateDocuments(it) }
 
@@ -55,6 +61,23 @@ class DocumentRepository(
     val sections: Flow<List<NoteSectionEntity>> = dao.observeAllSections()
     val notePages: Flow<List<NotePageEntity>> = dao.observeAllNotePages()
     val stickyNotes: Flow<List<NoteStickyEntity>> = dao.observeStickyNotes()
+
+    fun addSafTreeUri(treeUri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val current = safPrefs.getStringSet(KEY_SAF_TREES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.add(treeUri.toString())
+        safPrefs.edit().putStringSet(KEY_SAF_TREES, current).apply()
+    }
+
+    fun getSafTreeUris(): List<Uri> {
+        val raw = safPrefs.getStringSet(KEY_SAF_TREES, emptySet()).orEmpty()
+        return raw.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+    }
 
     suspend fun scanLocalDocuments(): Int = withContext(Dispatchers.IO) {
         val thirtyDaysAgo = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
@@ -85,14 +108,14 @@ class DocumentRepository(
 
         var fsCount = 0
         candidateDirs.forEach { dir ->
-            if (dir.exists() && dir.canRead() && fsCount < 800) {
+            if (dir.exists() && dir.canRead() && fsCount < MAX_SCAN_RESULTS) {
                 runCatching {
                     dir.walkTopDown()
                         .maxDepth(5)
                         .onEnter { sub -> !sub.name.startsWith(".") && sub.name != "Android" || sub == dir }
                         .filter { it.isFile && it.canRead() && isSupportedExtension(it.extension) }
                         .forEach { file ->
-                            if (fsCount >= 800) return@forEach
+                            if (fsCount >= MAX_SCAN_RESULTS) return@forEach
                             val canonical = runCatching { file.canonicalPath }.getOrNull() ?: file.absolutePath
                             val uriStr = Uri.fromFile(file).toString()
                             val ext = file.extension.lowercase(Locale.US)
@@ -117,78 +140,37 @@ class DocumentRepository(
             }
         }
 
-        // 2. Scan MediaStore.Files for user documents
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // 2. Scan MediaStore.Files with SQL extension / MIME filter so unrelated media doesn't crowd out PDFs
+        val filesCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
             MediaStore.Files.getContentUri("external")
         }
-        val projection = arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.DISPLAY_NAME,
-            MediaStore.Files.FileColumns.MIME_TYPE,
-            MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.DATE_MODIFIED,
-            MediaStore.Files.FileColumns.DATA
+        queryMediaStoreCollection(
+            collection = filesCollection,
+            existingByUri = existingByUri,
+            out = discovered
         )
-        runCatching {
-            context.contentResolver.query(
-                collection,
-                projection,
-                null,
-                null,
-                "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-                val modCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
 
-                var safetyCount = 0
-                while (cursor.moveToNext() && safetyCount < 800) {
-                    val id = if (idCol >= 0) cursor.getLong(idCol) else continue
-                    val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
-                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: File(rawPath).name
-                    val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
-                    if (!isSupportedExtension(ext)) continue
-
-                    val canonical = rawPath.takeIf { it.isNotBlank() }?.let { path ->
-                        runCatching { File(path).canonicalPath }.getOrDefault(path)
-                    }
-                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
-                    val modifiedSec = if (modCol >= 0) cursor.getLong(modCol) else 0L
-                    val modifiedMs = if (modifiedSec > 0L) modifiedSec * 1000L else System.currentTimeMillis()
-                    val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)
-                        ?.takeIf { it.isNotBlank() } ?: mimeForExtension(ext)
-                    val parentFolder = rawPath.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.name }
-                        ?: "Documents"
-                    val uriStr = Uri.withAppendedPath(collection, id.toString()).toString()
-                    val prev = existingByUri[uriStr]
-
-                    discovered += canonical to DocumentRecordEntity(
-                        uriString = uriStr,
-                        displayName = name,
-                        extension = ext,
-                        category = categoryForExtension(ext),
-                        mimeType = mime,
-                        sizeBytes = size,
-                        modifiedAtMs = modifiedMs,
-                        parentFolder = parentFolder,
-                        isFavorite = prev?.isFavorite ?: false,
-                        isTrashed = prev?.isTrashed ?: false,
-                        trashedAtMs = prev?.trashedAtMs ?: 0L,
-                        lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
-                    )
-                    safetyCount++
-                }
-            }
+        // 3. On Android 10+, explicitly query MediaStore.Downloads as well
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            queryMediaStoreCollection(
+                collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                existingByUri = existingByUri,
+                out = discovered
+            )
         }
 
-        // Merge with existing records that weren't re-scanned (e.g. SAF URIs) and deduplicate strictly
+        // 4. Scan user-picked SAF folders (OpenDocumentTree)
+        getSafTreeUris().forEach { treeUri ->
+            scanSafTreeUri(
+                treeUri = treeUri,
+                existingByUri = existingByUri,
+                out = discovered
+            )
+        }
+
+        // Merge with existing records that weren't re-scanned (e.g. direct SAF URIs) and deduplicate strictly
         val mergedWithPaths = mutableListOf<Pair<String?, DocumentRecordEntity>>()
         mergedWithPaths += discovered
         val discoveredUris = discovered.map { it.second.uriString }.toSet()
@@ -210,6 +192,171 @@ class DocumentRepository(
             dao.upsertDocument(record)
         }
         deduped.size
+    }
+
+    private fun queryMediaStoreCollection(
+        collection: Uri,
+        existingByUri: Map<String, DocumentRecordEntity>,
+        out: MutableList<Pair<String?, DocumentRecordEntity>>,
+    ) {
+        val projectionList = mutableListOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.DATA,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList += MediaStore.MediaColumns.RELATIVE_PATH
+        }
+        val selectionParts = mutableListOf("${MediaStore.MediaColumns.MIME_TYPE} = ?")
+        val selectionArgsList = mutableListOf("application/pdf")
+        SUPPORTED_EXTENSIONS.forEach { ext ->
+            selectionParts += "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+            selectionArgsList += "%.$ext"
+        }
+        val selection = selectionParts.joinToString(" OR ", prefix = "(", postfix = ")")
+        val selectionArgs = selectionArgsList.toTypedArray()
+
+        runCatching {
+            context.contentResolver.query(
+                collection,
+                projectionList.toTypedArray(),
+                selection,
+                selectionArgs,
+                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                } else -1
+
+                var matchCount = 0
+                while (cursor.moveToNext() && matchCount < MAX_SCAN_RESULTS) {
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else continue
+                    val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
+                    val relPath = if (relCol >= 0) cursor.getString(relCol).orEmpty() else ""
+                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: File(rawPath).name
+                    val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null).orEmpty()
+                    val extFromName = name.substringAfterLast('.', "").lowercase(Locale.US)
+                    val ext = if (extFromName.isNotBlank()) extFromName else if (mime.equals("application/pdf", true)) "pdf" else ""
+                    if (!isSupportedExtension(ext)) continue
+
+                    val canonical = rawPath.takeIf { it.isNotBlank() }?.let { path ->
+                        runCatching { File(path).canonicalPath }.getOrDefault(path)
+                    }
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                    val modifiedSec = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                    val modifiedMs = if (modifiedSec > 0L) modifiedSec * 1000L else System.currentTimeMillis()
+                    val resolvedMime = mime.takeIf { it.isNotBlank() } ?: mimeForExtension(ext)
+                    val parentFolder = rawPath.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.name }
+                        ?: relPath.trimEnd('/').substringAfterLast('/').takeIf { it.isNotBlank() }
+                        ?: "Documents"
+                    val uriStr = Uri.withAppendedPath(collection, id.toString()).toString()
+                    val prev = existingByUri[uriStr]
+
+                    out += canonical to DocumentRecordEntity(
+                        uriString = uriStr,
+                        displayName = if (name.contains('.')) name else "$name.$ext",
+                        extension = ext,
+                        category = categoryForExtension(ext),
+                        mimeType = resolvedMime,
+                        sizeBytes = size,
+                        modifiedAtMs = modifiedMs,
+                        parentFolder = parentFolder,
+                        isFavorite = prev?.isFavorite ?: false,
+                        isTrashed = prev?.isTrashed ?: false,
+                        trashedAtMs = prev?.trashedAtMs ?: 0L,
+                        lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
+                    )
+                    matchCount++
+                }
+            }
+        }
+    }
+
+    private fun scanSafTreeUri(
+        treeUri: Uri,
+        existingByUri: Map<String, DocumentRecordEntity>,
+        out: MutableList<Pair<String?, DocumentRecordEntity>>,
+    ) {
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return
+        val rootFolderName = rootDocId.substringAfterLast(':', rootDocId)
+            .substringAfterLast('/')
+            .ifBlank { "Folder" }
+
+        fun walkDocumentTree(parentDocId: String, folderName: String, depth: Int) {
+            if (depth > 4 || out.size >= MAX_SCAN_RESULTS) return
+            val childrenUri = runCatching {
+                DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            }.getOrNull() ?: return
+
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+            runCatching {
+                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+
+                    while (cursor.moveToNext() && out.size < MAX_SCAN_RESULTS) {
+                        val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                        if (docId.isNullOrBlank()) continue
+                        val name = (if (nameCol >= 0) cursor.getString(nameCol) else null).orEmpty()
+                        val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null).orEmpty()
+
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (!name.startsWith(".")) {
+                                walkDocumentTree(docId, name.ifBlank { folderName }, depth + 1)
+                            }
+                            continue
+                        }
+
+                        val extFromName = name.substringAfterLast('.', "").lowercase(Locale.US)
+                        val ext = if (extFromName.isNotBlank()) extFromName else if (mime.equals("application/pdf", true)) "pdf" else ""
+                        if (!isSupportedExtension(ext)) continue
+
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        val uriStr = docUri.toString()
+                        val prev = existingByUri[uriStr]
+                        val size = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                        val mod = if (modCol >= 0) cursor.getLong(modCol).takeIf { it > 0L } else null
+
+                        out += null to DocumentRecordEntity(
+                            uriString = uriStr,
+                            displayName = name.ifBlank { "document.$ext" },
+                            extension = ext,
+                            category = categoryForExtension(ext),
+                            mimeType = mime.ifBlank { mimeForExtension(ext) },
+                            sizeBytes = size,
+                            modifiedAtMs = mod ?: System.currentTimeMillis(),
+                            parentFolder = folderName,
+                            isFavorite = prev?.isFavorite ?: false,
+                            isTrashed = prev?.isTrashed ?: false,
+                            trashedAtMs = prev?.trashedAtMs ?: 0L,
+                            lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
+                        )
+                    }
+                }
+            }
+        }
+
+        walkDocumentTree(rootDocId, rootFolderName, 0)
     }
 
     suspend fun registerSavedDocument(uri: Uri, displayName: String) = withContext(Dispatchers.IO) {
@@ -417,6 +564,9 @@ class DocumentRepository(
     }.getOrNull()
 
     companion object {
+        private const val MAX_SCAN_RESULTS = 4000
+        private const val PREFS_SAF_NAME = "onecraft_saf_prefs"
+        private const val KEY_SAF_TREES = "pdf_tree_uris"
         private val SUPPORTED_EXTENSIONS = setOf(
             "pdf", "docx", "doc", "rtf", "xlsx", "xls", "csv", "tsv", "pptx", "ppt", "txt", "md", "lrc"
         )

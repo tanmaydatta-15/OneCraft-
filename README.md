@@ -3,16 +3,16 @@
 <h1>O &nbsp;N &nbsp;E &nbsp;C &nbsp;R &nbsp;A &nbsp;F &nbsp;T</h1>
 
 <p>
-  <img src="assets/banner.webp" alt="OneCraft Monochrome Waveform Banner" width="640" style="border-radius: 20px;" />
+  <img src="assets/banner.webp" alt="OneCraft Monochrome Hexagon Craft Banner" width="680" style="border-radius: 20px;" />
 </p>
 
 <p>
-  <strong>Offline-first Android Media Player, Chrome-Style Browser, PDF, Office &amp; NoteCraft Suite</strong><br/>
-  <em>9-Crate Rust Core Engine (<code>crates/</code>) &nbsp;&bull;&nbsp; Kotlin &amp; Jetpack Compose Material 3 UI (<code>app/</code>)</em>
+  <strong>100% Offline-First Android Media Player, Chrome-Style Browser, PDF Studio &amp; Productivity Suite</strong><br/>
+  <em>9-Crate Rust Core Engine (<code>crates/</code>) &nbsp;&bull;&nbsp; Kotlin &amp; Jetpack Compose Material 3 Liquid Glass UI (<code>app/</code>)</em>
 </p>
 
 <p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0.47-111111?style=for-the-badge" alt="Version v3.0.0.47" /></a>
+  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0%20(build%2023)-111111?style=for-the-badge" alt="Version v3.0.0" /></a>
   <a href="https://tanmaydatta-15.github.io/OneCraft-/"><img src="https://img.shields.io/badge/website-GitHub%20Pages-2563EB?style=for-the-badge" alt="GitHub Pages" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
   <img src="https://img.shields.io/badge/core-Rust%20(9%20Crates%20%7C%2049%20JNI)-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Core" />
@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/offline--first-100%25-34C759?style=flat-square" alt="100% Offline-First" />
   <img src="https://img.shields.io/badge/accounts-ZERO-1C1C1E?style=flat-square" alt="Zero Accounts" />
   <img src="https://img.shields.io/badge/ads%20%26%20trackers-ZERO-1C1C1E?style=flat-square" alt="Zero Ads" />
-  <img src="https://img.shields.io/badge/android-API%2024%2B%20(arm64--v8a)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 24+" />
+  <img src="https://img.shields.io/badge/android-API%2024%E2%80%9336%2B%20(arm64--v8a)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 24-36+" />
 </p>
 
 <p>
@@ -40,51 +40,50 @@
 
 ## Screenshots
 
-| Home | Now Playing | Browser &amp; Downloader | Docs &amp; PdfCraft |
+| Home | Now Playing | PDF Studio | Tools Hub |
 | :---: | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Now Playing](docs/screenshots/player.png) | ![Browser](docs/screenshots/browser.png) | ![Docs](docs/screenshots/docs.png) |
+| ![Home](docs/screenshots/home.png) | ![Now Playing](docs/screenshots/player.png) | ![PDF Studio](docs/screenshots/pdf.png) | ![Tools Hub](docs/screenshots/tools.png) |
 
 ---
 
 ## Why OneCraft?
 
-**OneCraft** replaces half a dozen ad-heavy utility apps with a single, self-contained, open-source Android app that works **100% offline on first launch** (even in Airplane Mode). Core parsers, planners, DSP math, PDF scroll planning, and document logic live in a **9-crate Rust workspace**, while the UI is built in pure **Kotlin + Jetpack Compose (Material 3)** with a floating glass navigation dock, dynamic color palettes, and 8 switchable waveform app icons.
+**OneCraft v3.0.0** replaces half a dozen ad-heavy utility apps with a single, self-contained, open-source Android app that works **100% offline on first launch** (even in Airplane Mode). Core parsers, planners, DSP math, PDF scroll planning, and document logic live in a **9-crate Rust workspace**, while the UI is built in **Kotlin + Jetpack Compose (Material 3)** with a floating Liquid Glass dock (`Home` · `PDF` · `Browser` · `Tools`) paired with a detached circular `Search` orb, reactive Material You & artwork theming, and 8 switchable hexagon-crest app icons.
 
 ---
 
 ## Feature Highlights
 
-### 1. Media Player &amp; Synced Lyrics
-- **OpenTune / NepTune-Inspired UI:** Floating glass navigation dock with detached Search orb, dynamic artwork color extraction, Liquid Glass &amp; Frosted surfaces, Pure Black AMOLED theme, and full-screen / PiP video playback.
-- **Audio DSP &amp; Hi-Res Engine:** Media3 ExoPlayer with `dav1d` AV1 software fallback, 15-band Equalizer (RBJ biquad math), loudness normalization, crossfade, bit-perfect USB DAC output, and 16-bit PCM / 32-bit float precision toggle.
-- **Synced Lyrics &amp; Metadata:** Time-synced lyrics with configurable animations (`Fluid`, `Karaoke`, `Focus zoom`, `Minimal`), multi-script transliteration/romanization, UTF-8 mojibake cleanup, and embedded tag/cover-art extraction.
+### 1. Liquid Glass Media Player & Synced Lyrics
+- **Floating Glass Navigation Shell:** Live `RenderEffect` frosted glass bottom pill dock, detached circular Search orb, high-opacity MiniPlayer, Pure Black AMOLED mode, reactive Material You / artwork color extraction, and Outfit typography.
+- **Audio DSP & Hi-Res Pipeline:** Media3 ExoPlayer with `dav1d` AV1 software fallback, 15-band Equalizer (RBJ biquad math), loudness normalization, crossfade, live `FormatDetails` & `SignalPath` codec/bitrate readout, and 16-bit PCM / 32-bit float precision toggle.
+- **Synced Lyrics & Auto-Tagging:** Direct embedded `USLT` / `SYLT` / MP4 `©lyr` lyrics extraction with smooth karaoke/focus animations, multi-script transliteration, UTF-8 mojibake cleanup, and 1-click tag/cover-art cleanup.
 
-### 2. Chrome-Style Browser &amp; `yt-dlp` Downloader
-- **Multi-Tab Privacy Browser:** Chrome Material You omnibox (top or bottom address bar), built-in ad/tracker host blocklist, tracking-parameter stripper (`utm_*`, `fbclid`, `si`), incognito tabs, tab groups, reading mode, find-in-page, desktop site toggle, and a 19-item rounded `⋮` overflow menu.
-- **Smart Media Detection &amp; Universal Downloader:** Detects real video pages (`/watch?v=`, `/shorts/`, `/reel/`, `youtu.be/`) and `.mp4`/`.m3u8`/`.webm` streams without false positives on homepages, backed by **NewPipeExtractor**, **yt-dlp-android**, and bundled **FFmpeg**.
+### 2. Chrome-Style Browser & `yt-dlp` Downloader
+- **Multi-Tab Privacy Browser:** Chrome Material You omnibox (top or bottom bar), built-in ad/tracker host blocklist, tracking-parameter stripper (`utm_*`, `fbclid`, `si`), incognito tabs, tab groups, reading mode, find-in-page, desktop site toggle, and a full `⋮` overflow menu.
+- **Smart Media Detection & Universal Downloader:** Accurately detects real video watch pages (`/watch?v=`, `/shorts/`, `/reel/`, `youtu.be/`) and `.mp4`/`.m3u8`/`.webm` streams without homepage false positives, powered by **NewPipeExtractor**, **yt-dlp-android**, HTTP Range resume, and bundled **FFmpeg**.
 
-### 3. PdfCraft &amp; Stirling PDF Suite (`Docs` Hub)
-- **Continuous Vertical PDF Scrolling:** Smooth vertical scrolling with a Rust sliding prefetch/eviction window (`onecraft-pdf::plan_vertical_prefetch_window`), live page tracking, E-Ink high-contrast reading mode, and reading position resume.
-- **Complete Offline PDF Toolbox:** Bundled offline **ML Kit OCR** (Latin + Devanagari), bounding-box text editing, PII redaction, offline PKCS12 (`.p12`/`.pfx`) signing, AES encryption, Bates stamping, N-up/booklet imposition, LCS text diff, QR watermarking, and TTS read-aloud.
+### 3. PDF Studio & Stirling PDF Toolkit (`PDF` Hub)
+- **Focused PDF Discovery & Reader:** Automatic MediaStore + `Downloads/` + persistent Storage Access Framework (`OpenDocumentTree`) folder scanning, continuous vertical scrolling powered by `onecraft-pdf`, E-Ink high-contrast mode, and reading position resume.
+- **Complete Offline PDF & Document Toolbox:** Bundled offline **ML Kit OCR** (Latin + Devanagari), bounding-box text editing, PII redaction, offline PKCS12 (`.p12`/`.pfx`) signing, AES encryption, Bates stamping, N-up/booklet imposition, LCS visual diff (`PdfCompare`), QR watermarking, TTS read-aloud, plus **WordCraft (`.docx`)**, **GridCraft (`.xlsx`/`.csv`)**, **DeckCraft (`.pptx`)**, **ScanCraft**, and **NoteCraft**.
 
-### 4. Office &amp; NoteCraft
-- **WordCraft (`.docx`), GridCraft (`.xlsx`/`.csv`) &amp; DeckCraft (`.pptx`):** Pure-Rust XML and formula engines supporting 20+ spreadsheet formulas, 16:9 presentation slides, and offline templates.
-- **ScanCraft &amp; NoteCraft:** ML Kit Document Scanner alongside a local markdown notebook featuring a recursive-descent scientific math solver, offline extractive summarizer, tags, checklists, and PIN lock.
+### 4. Dedicated Tools Hub
+- **Media & Utility Suite:** Video Converter (`AUTO` hardware-aware codec resolution with Media3 Transformer + FFmpeg fallback), Audio Extractor, Image Compressor, Downloads Manager, 15-Band Equalizer, Hardware **Codec Radar**, and **Storage Analytics**.
 
-### 5. Auto-Update &amp; Diagnostics
-- **In-App GitHub Release Updater:** Automatic version checks against GitHub Releases with clean Markdown-rendered release notes, SHA-256 verification, and pure-Rust RFC 3284 VCDIFF delta OTA support.
-- **On-Device Diagnostics &amp; Crash Log:** Hardware **Codec Radar** (`MediaCodecInfo` HDR &amp; max resolution inspection), storage analytics dashboard, and an in-app `last_crash.txt` viewer under **Settings → About OneCraft**.
+### 5. Auto-Update & On-Device Diagnostics
+- **GitHub Release Updater & Crash Log:** Automatic version checks against GitHub Releases with Markdown release notes, SHA-256 verification, pure-Rust RFC 3284 VCDIFF delta OTA patching, and an automatic startup crash dialog backed by `filesDir/last_crash.txt` (plus inspection in **Settings → About OneCraft**).
 
 ---
 
 ## Architecture: Rust Core + Kotlin/Compose UI
 
-OneCraft follows a clean **Rust Engine / Compose UI** boundary: all pure domain logic, parsers, planners, and state reducers are implemented in **9 Rust crates** compiled into `libonecraft_core.so`, while `/app` hosts the Material 3 Jetpack Compose UI and Android framework integrations (`Media3`, `PDFBox`, `ML Kit`, `WebView`, `SAF`).
+OneCraft follows a strict **Rust Engine / Compose UI** boundary: all pure domain logic, parsers, planners, and state reducers reside in **9 Rust crates** compiled into `libonecraft_core.so`, while `/app` hosts the Material 3 Liquid Glass Jetpack Compose UI and Android framework integrations (`Media3`, `PDFBox`, `ML Kit`, `WebView`, `SAF`).
 
 ```text
 OneCraft/
 ├── Cargo.toml                  # 9-crate Rust workspace + size/LTO release profile
 ├── rust-toolchain.toml         # Stable Rust + aarch64-linux-android + rustfmt + clippy
+├── docs/                       # Release banner & 4 dark-bezel UI showcase mockups
 ├── .github/workflows/          # Rust tests, cargo-ndk arm64-v8a cross-compile & Gradle CI
 ├── crates/
 │   ├── onecraft-types/         # Shared domain models, IPC DTOs & error definitions
@@ -96,7 +95,7 @@ OneCraft/
 │   ├── onecraft-storage/       # Vault deduplicator, MIME classifier, RFC 3284 VCDIFF OTA patcher & App Lock
 │   ├── onecraft-app-state/     # Navigation router, deep-link resolver, offline settings & media player queue state
 │   └── onecraft-core/          # Unified Android JNI bridge cdylib -> libonecraft_core.so (49 JNI exports)
-└── app/                        # Kotlin + Jetpack Compose Material 3 UI & Android platform bridge
+└── app/                        # Kotlin + Jetpack Compose Material 3 Liquid Glass UI & Android platform bridge
 ```
 
 ### Rust Workspace Crates
@@ -109,7 +108,7 @@ OneCraft/
 | **`onecraft-notes`** | Recursive-descent scientific math solver, offline extractive TF summarizer (`✦ Summarise`), `#tag` extractor, checklist counter &amp; salted SHA-256 PIN lock |
 | **`onecraft-media`** | Media dimension/bitrate/savings estimator &amp; FFmpeg plan builder, magic-byte validator, MP4/FLAC/ID3/PNG parsers, SHA-256 verifier, fuzzy ranker, title cleaner, LRC/SRT-to-VTT, 6-script Romanizer, RBJ biquad DSP &amp; codec scoring |
 | **`onecraft-browser`** | Multi-engine omnibox normalizer, privacy tracking-param stripper, offline ad/tracker blocklist, HLS master playlist sniffer, parallel HTTP Range chunker, `yt-dlp` planner &amp; multi-tab reducer |
-| **`onecraft-storage`** | Canonical-path + `(name, size)` vault deduplicator, Docs category/MIME classifier, 30-day recycle bin, pure-Rust RFC 3284 VCDIFF delta OTA patcher &amp; iterated SHA-256 App Lock |
+| **`onecraft-storage`** | Canonical-path + `(name, size)` vault deduplicator, PDF/Docs category &amp; MIME classifier, 30-day recycle bin, pure-Rust RFC 3284 VCDIFF delta OTA patcher &amp; iterated SHA-256 App Lock |
 | **`onecraft-app-state`** | Central navigation state machine, deep-link URI/MIME router, bounded offline settings &amp; JSON backup, and media player queue/shuffle/repeat/A-B loop reducer |
 | **`onecraft-core`** | Unified Android JNI `cdylib` (`libonecraft_core.so`) exposing **49 native JNI bindings** to `OneCraftCoreBridge.kt` |
 
@@ -118,7 +117,7 @@ OneCraft/
 ## Building from Source
 
 ### Prerequisites
-- **JDK 21** and **Android SDK** (API 35+, Android NDK for Rust cross-compilation)
+- **JDK 21** and **Android SDK** (`compileSdk 36`, `targetSdk 36`, `minSdk 24`, Android NDK for Rust cross-compilation)
 - **Rust stable toolchain** (`rustup`) + `cargo-ndk` (optional for local Kotlin-only builds)
 
 ### 1. Run Rust Workspace Unit Tests
@@ -137,7 +136,7 @@ cargo ndk -t arm64-v8a -o app/src/main/jniLibs build \
 
 ### 3. Build &amp; Test the Android App
 ```bash
-./gradlew :app:testDebugUnitTest --tests "com.tanmaydatta.onecraft.RustCoreBridgeTest"
+./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 

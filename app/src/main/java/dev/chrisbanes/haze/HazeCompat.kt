@@ -97,16 +97,26 @@ fun Modifier.hazeSource(state: HazeState): Modifier = composed {
             if (coords.isAttached) state.rootPosition = coords.positionInRoot()
         }
         .drawWithContent {
+            if (size.width < 1f || size.height < 1f || state.isRecording) {
+                this@drawWithContent.drawContent()
+                return@drawWithContent
+            }
             state.isRecording = true
-            try {
-                layer.record {
-                    this@drawWithContent.drawContent()
-                }
+            val recorded = try {
+                runCatching {
+                    layer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                }.isSuccess
             } finally {
                 state.isRecording = false
             }
-            state.hasRecorded = true
-            drawLayer(layer)
+            if (recorded) {
+                state.hasRecorded = true
+                runCatching { drawLayer(layer) }.onFailure { drawContent() }
+            } else {
+                drawContent()
+            }
         }
 }
 
@@ -134,6 +144,7 @@ fun Modifier.hazeEffect(
     val grad = scope.progressive as? HazeProgressive.VerticalGradient
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scope.blurEnabled && scope.blurRadius.value > 0f
     val blurLayer = if (canBlur) rememberGraphicsLayer() else null
+    val isBlurRecording = remember { booleanArrayOf(false) }
     val myPos = remember { arrayOf(Offset.Zero) }
 
     this
@@ -142,7 +153,16 @@ fun Modifier.hazeEffect(
         }
         .drawWithContent {
             val sourceLayer = state.layer
-            if (canBlur && blurLayer != null && sourceLayer != null && state.hasRecorded && !state.isRecording) {
+            if (
+                canBlur &&
+                blurLayer != null &&
+                sourceLayer != null &&
+                size.width >= 1f &&
+                size.height >= 1f &&
+                state.hasRecorded &&
+                !state.isRecording &&
+                !isBlurRecording[0]
+            ) {
                 val radiusPx = scope.blurRadius.toPx().coerceIn(2f, 96f)
                 blurLayer.renderEffect = AndroidRenderEffect
                     .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
@@ -150,13 +170,18 @@ fun Modifier.hazeEffect(
                 val dx = state.rootPosition.x - myPos[0].x
                 val dy = state.rootPosition.y - myPos[0].y
                 clipRect {
-                    runCatching {
-                        blurLayer.record {
-                            translate(left = dx, top = dy) {
-                                drawLayer(sourceLayer)
+                    isBlurRecording[0] = true
+                    try {
+                        runCatching {
+                            blurLayer.record {
+                                translate(left = dx, top = dy) {
+                                    drawLayer(sourceLayer)
+                                }
                             }
+                            drawLayer(blurLayer)
                         }
-                        drawLayer(blurLayer)
+                    } finally {
+                        isBlurRecording[0] = false
                     }
                 }
             }
