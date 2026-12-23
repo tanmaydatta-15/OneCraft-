@@ -104,11 +104,14 @@ internal fun dropletUniforms(w: Float, h: Float, fr: DropletFrame, cornerPx: Flo
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object DropletShader {
     /** The drop's effect for this frame: [d]'s one shader, its uniforms set for [fr]. */
-    fun effect(d: LiquidDroplet, w: Float, h: Float, fr: DropletFrame, cornerPx: Float): androidx.compose.ui.graphics.RenderEffect {
-        val shader = d.shader as? RuntimeShader ?: RuntimeShader(DROPLET_AGSL).also { d.shader = it }
-        for ((name, v) in dropletUniforms(w, h, fr, cornerPx)) {
-            if (v.size == 2) shader.setFloatUniform(name, v[0], v[1]) else shader.setFloatUniform(name, v[0])
-        }
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+    fun effect(d: LiquidDroplet, w: Float, h: Float, fr: DropletFrame, cornerPx: Float): androidx.compose.ui.graphics.RenderEffect? {
+        if (w < 1f || h < 1f) return null
+        return runCatching {
+            val shader = d.shader as? RuntimeShader ?: RuntimeShader(DROPLET_AGSL).also { d.shader = it }
+            for ((name, v) in dropletUniforms(w, h, fr, cornerPx)) {
+                if (v.size == 2) shader.setFloatUniform(name, v[0], v[1]) else shader.setFloatUniform(name, v[0])
+            }
+            android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+        }.getOrNull()
     }
 }

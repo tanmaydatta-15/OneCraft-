@@ -573,9 +573,15 @@ class PlaybackController(
                 ?: return null
             val bmp = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
-            canvas.drawColor(android.graphics.Color.BLACK)
-            val pad = (targetSizePx * 0.14f).toInt()
-            drawable.setBounds(pad, pad, targetSizePx - pad, targetSizePx - pad)
+            if (resId == R.drawable.ic_onecraft_logo) {
+                canvas.drawColor(0xFF1A73E8.toInt())
+                val pad = (targetSizePx * 0.08f).toInt()
+                drawable.setBounds(pad, pad, targetSizePx - pad, targetSizePx - pad)
+            } else {
+                canvas.drawColor(android.graphics.Color.BLACK)
+                val pad = (targetSizePx * 0.14f).toInt()
+                drawable.setBounds(pad, pad, targetSizePx - pad, targetSizePx - pad)
+            }
             drawable.draw(canvas)
             bmp
         }
@@ -596,8 +602,9 @@ class PlaybackController(
             }
         } else {
             volumeRampJob?.cancel()
-            if (controller.playbackState == Player.STATE_IDLE && _uiState.value.currentTrack != null) {
-                playTrack(_uiState.value.currentTrack!!, _uiState.value.queue)
+            val current = _uiState.value.currentTrack
+            if (controller.playbackState == Player.STATE_IDLE && current != null) {
+                playTrack(current, _uiState.value.queue)
             } else {
                 if (fadeOutBeforePausing) {
                     rampVolume(from = 0.08f, to = 1f, durationMs = 240L)

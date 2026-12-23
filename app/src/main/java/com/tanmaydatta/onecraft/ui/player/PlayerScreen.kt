@@ -945,8 +945,9 @@ fun PlayerLayout(
                     sound.isDefault to isEpisode,
                     label = "remixPill"
                 ) { (normal, episode) ->
-                    if (room != null) {
-                        TogetherPill(room!!, actions.openTogether)
+                    val activeRoom = room
+                    if (activeRoom != null) {
+                        TogetherPill(activeRoom, actions.openTogether)
                     } else if (episode) {
                         AssistChip(
                             onClick = { showSpeed = true },
@@ -2771,7 +2772,7 @@ fun PlayerLayout(
                         openArtist = menu?.viewArtistNamed?.takeIf { online }?.let { open -> { name: String -> open(current, name) } },
                         openAlbum = when {
                             menu == null || !online -> null
-                            current.albumId != null -> ({ menu.openAlbum(current.albumId!!) })
+                            current.albumId != null -> current.albumId.let { aid -> ({ menu.openAlbum(aid) }) }
                             menu.viewAlbum != null -> ({ menu.viewAlbum.invoke(current) })
                             else -> null
                         },
@@ -2902,7 +2903,7 @@ private fun RowScope.TitleRow(
         val openAlbum: (() -> Unit)? = when {
             songSheet != null -> songSheet
             menu == null || song.videoId.startsWith("local:") -> null
-            song.albumId != null -> ({ menu.openAlbum(song.albumId!!) })
+            song.albumId != null -> song.albumId.let { aid -> ({ menu.openAlbum(aid) }) }
             menu.viewAlbum != null -> ({ menu.viewAlbum.invoke(song) })
             else -> null
         }

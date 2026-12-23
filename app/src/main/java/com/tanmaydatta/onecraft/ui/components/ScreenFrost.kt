@@ -62,6 +62,7 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
     val view = LocalView.current
     val activity = remember(context) { context.findActivity() }
     val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+    var rawBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var shot by remember { mutableStateOf<ImageBitmap?>(null) }
     var state by remember { mutableStateOf(if (activity == null || dialogWindow == null) Frost.FAILED else Frost.PENDING) }
     // This draws its own veil, so the window's dim stays off from the first frame (no flash of grey).
@@ -71,6 +72,15 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         }
         onDispose { }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            shot = null
+            rawBitmap?.let { bmp ->
+                if (!bmp.isRecycled) runCatching { bmp.recycle() }
+            }
+            rawBitmap = null
+        }
     }
     LaunchedEffect(activity) {
         val window = activity?.window ?: return@LaunchedEffect
@@ -82,36 +92,49 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
         val h = (decor.height / SHRINK).coerceAtLeast(1)
         val small = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
             ?: run { state = Frost.FAILED; return@LaunchedEffect }
-        if (!copyWindow(window, small)) { small.recycle(); state = Frost.FAILED; return@LaunchedEffect }
-        // The sheet or dialog the popup came from, over the page, where it sits on the screen.
-        val sheet = over?.dialogWindow()?.takeIf { it !== window && it !== dialogWindow }
-        val sheetDecor = sheet?.decorView
-        if (sheet != null && sheetDecor != null && sheetDecor.width > 0 && sheetDecor.height > 0) {
-            val layer = runCatching {
-                Bitmap.createBitmap((sheetDecor.width / SHRINK).coerceAtLeast(1), (sheetDecor.height / SHRINK).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            }.getOrNull()
-            if (layer != null) {
-                if (copyWindow(sheet, layer) && sheetDecor.isAttachedToWindow && decor.isAttachedToWindow) {
-                    runCatching {
-                        val at = IntArray(2).also(sheetDecor::getLocationOnScreen)
-                        val app = IntArray(2).also(decor::getLocationOnScreen)
-                        val left = (at[0] - app[0]) / SHRINK.toFloat()
-                        val top = (at[1] - app[1]) / SHRINK.toFloat()
-                        android.graphics.Canvas(small).drawBitmap(
-                            layer,
-                            null,
-                            android.graphics.RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
-                            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-                        )
-                    }
-                }
-                layer.recycle()
+        try {
+            if (!copyWindow(window, small)) {
+                runCatching { if (!small.isRecycled) small.recycle() }
+                state = Frost.FAILED
+                return@LaunchedEffect
             }
+            // The sheet or dialog the popup came from, over the page, where it sits on the screen.
+            val sheet = over?.dialogWindow()?.takeIf { it !== window && it !== dialogWindow }
+            val sheetDecor = sheet?.decorView
+            if (sheet != null && sheetDecor != null && sheetDecor.width > 0 && sheetDecor.height > 0) {
+                val layer = runCatching {
+                    Bitmap.createBitmap((sheetDecor.width / SHRINK).coerceAtLeast(1), (sheetDecor.height / SHRINK).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                }.getOrNull()
+                if (layer != null) {
+                    if (copyWindow(sheet, layer) && sheetDecor.isAttachedToWindow && decor.isAttachedToWindow) {
+                        runCatching {
+                            val at = IntArray(2).also(sheetDecor::getLocationOnScreen)
+                            val app = IntArray(2).also(decor::getLocationOnScreen)
+                            val left = (at[0] - app[0]) / SHRINK.toFloat()
+                            val top = (at[1] - app[1]) / SHRINK.toFloat()
+                            android.graphics.Canvas(small).drawBitmap(
+                                layer,
+                                null,
+                                android.graphics.RectF(left, top, left + sheetDecor.width / SHRINK.toFloat(), top + sheetDecor.height / SHRINK.toFloat()),
+                                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+                            )
+                        }
+                    }
+                    runCatching { if (!layer.isRecycled) layer.recycle() }
+                }
+            }
+            // Blurred once, off the main thread: every frame after only draws it.
+            withContext(Dispatchers.Default) { boxBlur(small, BLUR_RADIUS, BLUR_PASSES) }
+            rawBitmap = small
+            shot = small.asImageBitmap()
+            state = Frost.READY
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            if (rawBitmap !== small && !small.isRecycled) runCatching { small.recycle() }
+            throw c
+        } catch (_: Throwable) {
+            if (rawBitmap !== small && !small.isRecycled) runCatching { small.recycle() }
+            state = Frost.FAILED
         }
-        // Blurred once, off the main thread: every frame after only draws it.
-        withContext(Dispatchers.Default) { boxBlur(small, BLUR_RADIUS, BLUR_PASSES) }
-        shot = small.asImageBitmap()
-        state = Frost.READY
     }
     // Where this window and the app's sit on the screen, so the copy lines up with what it copied.
     var offset by remember { mutableStateOf(IntOffset.Zero) }
@@ -133,13 +156,16 @@ internal fun ScreenFrost(shown: () -> Float, veil: Float = 0.42f, over: View? = 
             .graphicsLayer { alpha = shown().coerceIn(0f, 1f) },
     ) {
         val decor = activity?.window?.decorView
-        if (image != null && decor != null && decor.width > 0 && decor.height > 0) {
-            drawImage(
-                image,
-                dstOffset = offset,
-                dstSize = IntSize(decor.width, decor.height),
-                filterQuality = FilterQuality.High,
-            )
+        val alive = rawBitmap?.isRecycled != true
+        if (image != null && alive && decor != null && decor.width > 0 && decor.height > 0) {
+            runCatching {
+                drawImage(
+                    image,
+                    dstOffset = offset,
+                    dstSize = IntSize(decor.width, decor.height),
+                    filterQuality = FilterQuality.High,
+                )
+            }
         }
         drawRect(Color.Black.copy(alpha = veil))
     }

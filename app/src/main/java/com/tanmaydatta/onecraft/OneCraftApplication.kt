@@ -105,7 +105,12 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
                     appendLine()
                     appendLine(trace)
                 }
-                java.io.File(filesDir, CRASH_LOG_FILE).writeText(report, Charsets.UTF_8)
+                val crashFile = java.io.File(filesDir, CRASH_LOG_FILE)
+                java.io.FileOutputStream(crashFile, false).use { out ->
+                    out.write(report.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    runCatching { out.fd.sync() }
+                }
             }
             previousHandler?.uncaughtException(thread, throwable)
         }

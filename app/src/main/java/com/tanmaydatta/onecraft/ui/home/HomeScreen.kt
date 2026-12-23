@@ -869,7 +869,7 @@ internal fun MixesShelf(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
         ) {
-            items(mixes.size, key = { mixes[it].id }) { i ->
+            items(mixes.size, key = { idx -> "${mixes[idx].id}#$idx" }) { i ->
                 val mix = mixes[i]
                 MixCard(mix) { onPlay(); actions.playAll(mix.songs, 0, false, mix.title) }
             }

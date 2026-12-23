@@ -223,7 +223,7 @@ data class OneCraftSettings(
     val showMiniProgressBar: Boolean = true,
     val fullBleedPlayer: Boolean = true,
     val playerBlurBackground: Boolean = true,
-    val reduceDynamicBlur: Boolean = false,
+    val reduceDynamicBlur: Boolean = true,
     val reduceAnimation: Boolean = false,
     val disableBlendEffects: Boolean = false,
     val liquidGlass: Boolean = true,

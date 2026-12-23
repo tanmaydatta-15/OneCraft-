@@ -162,20 +162,13 @@ fun AppLockGateScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(top = 24.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                            contentDescription = "OneCraft crest",
-                            tint = MaterialTheme.colorScheme.background,
-                            modifier = Modifier.size(56.dp)
-                        )
-                    }
-                }
+                androidx.compose.foundation.Image(
+                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                    contentDescription = "OneCraft logo",
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                )
                 Text(
                     text = "OneCraft Locked",
                     style = MaterialTheme.typography.headlineSmall,
@@ -216,9 +209,10 @@ fun AppLockGateScreen(
                         }
                     }
 
-                    if (!errorMessage.isNullOrBlank()) {
+                    val pinError = errorMessage
+                    if (!pinError.isNullOrBlank()) {
                         Text(
-                            text = errorMessage!!,
+                            text = pinError,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -344,9 +338,10 @@ fun AppLockGateScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (biometricAvailable) "Unlock with Biometrics" else "Continue")
                     }
-                    if (!errorMessage.isNullOrBlank()) {
+                    val bioError = errorMessage
+                    if (!bioError.isNullOrBlank()) {
                         Text(
-                            text = errorMessage!!,
+                            text = bioError,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -440,9 +435,10 @@ fun SetupAppLockPinDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (!error.isNullOrBlank()) {
+                val dialogError = error
+                if (!dialogError.isNullOrBlank()) {
                     Text(
-                        text = error!!,
+                        text = dialogError,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )

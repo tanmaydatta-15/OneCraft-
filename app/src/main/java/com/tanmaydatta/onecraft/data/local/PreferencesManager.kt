@@ -206,7 +206,7 @@ class PreferencesManager(private val context: Context) {
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
             fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: true,
             playerBlurBackground = prefs[Keys.PLAYER_BLUR_BG] ?: true,
-            reduceDynamicBlur = prefs[Keys.REDUCE_DYNAMIC_BLUR] ?: false,
+            reduceDynamicBlur = prefs[Keys.REDUCE_DYNAMIC_BLUR] ?: true,
             reduceAnimation = prefs[Keys.REDUCE_ANIMATION] ?: false,
             disableBlendEffects = prefs[Keys.DISABLE_BLEND_EFFECTS] ?: false,
             liquidGlass = prefs[Keys.LIQUID_GLASS] ?: true,

@@ -516,7 +516,7 @@ fun Modifier.liquidDroplet(d: LiquidDroplet?, corner: Dp): Modifier {
             if (t >= 1f) return@graphicsLayer
             val fr = dropletFrame(t)
             val cornerPx = corner.toPx()
-            if (d.rich && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (d.rich && !com.tanmaydatta.onecraft.data.settings.AppSettings.ui.value.reduceBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 alpha = fr.appear
                 renderEffect = DropletShader.effect(d, size.width, size.height, fr, cornerPx)
             } else {

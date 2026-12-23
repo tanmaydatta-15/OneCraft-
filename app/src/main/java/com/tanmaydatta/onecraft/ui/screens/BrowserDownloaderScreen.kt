@@ -349,14 +349,8 @@ fun BrowserDownloaderScreen(
         showTabSwitcher = false
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                webViewRef?.stopLoading()
-                webViewRef?.destroy()
-            }
-        }
-    }
+    // WebView teardown is handled safely inside AndroidView(onRelease = ...) so exit animations
+    // and tab switcher toggles never destroy a WebView that is still attached or mid-draw.
 
     BackHandler {
         when {
@@ -521,7 +515,11 @@ fun BrowserDownloaderScreen(
                                         modifier = Modifier.padding(8.dp)
                                     ) {
                                         Text(
-                                            text = if (tab.url == NEW_TAB_URL) "New Tab Page" else Uri.parse(tab.url).host ?: tab.url,
+                                            text = if (tab.url == NEW_TAB_URL) {
+                                                "New Tab Page"
+                                            } else {
+                                                runCatching { Uri.parse(tab.url).host }.getOrNull() ?: tab.url
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (tab.isIncognito) Color(0xFF94A3B8) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
@@ -1175,6 +1173,7 @@ fun BrowserDownloaderScreen(
                         .fillMaxWidth(),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            tag = false // released flag stored in tag
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.mediaPlaybackRequiresUserGesture = false
@@ -1182,13 +1181,15 @@ fun BrowserDownloaderScreen(
                             settings.displayZoomControls = false
                             settings.textZoom = zoomPercent
 
+                            val wv = this
                             addJavascriptInterface(
                                 object {
                                     @JavascriptInterface
                                     fun onMediaDetected(url: String, title: String, thumb: String) {
-                                        if (url.isNotBlank() && BrowserUrlHelper.isDetectableMediaUrl(url) && isAttachedToWindow) {
+                                        if (url.isNotBlank() && BrowserUrlHelper.isDetectableMediaUrl(url)) {
                                             runCatching {
-                                                post {
+                                                wv.post {
+                                                    if (wv.tag == true || !wv.isAttachedToWindow) return@post
                                                     detectedMedia = DetectedBrowserMedia(
                                                         url = url,
                                                         title = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title.ifBlank { pageTitle }),
@@ -1205,10 +1206,12 @@ fun BrowserDownloaderScreen(
 
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    if (view?.tag == true) return
                                     loadProgress = newProgress
                                 }
 
                                 override fun onReceivedTitle(view: WebView?, title: String?) {
+                                    if (view?.tag == true) return
                                     if (!title.isNullOrBlank()) {
                                         pageTitle = com.tanmaydatta.onecraft.metadata.TextEncodingSanitizer.fixMojibake(title)
                                         updateActiveTab(currentUrl, pageTitle)
@@ -1217,6 +1220,7 @@ fun BrowserDownloaderScreen(
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    if (view?.tag == true) return
                                     if (!url.isNullOrBlank()) {
                                         currentUrl = url
                                         addressInput = url
@@ -1236,6 +1240,7 @@ fun BrowserDownloaderScreen(
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (view?.tag == true) return
                                     canGoBack = view?.canGoBack() == true
                                     canGoForward = view?.canGoForward() == true
                                     if (view?.isAttachedToWindow == true) {
@@ -1260,9 +1265,10 @@ fun BrowserDownloaderScreen(
                                         reqUrl.contains(".m3u8", true) ||
                                         reqUrl.contains(".mpd", true) ||
                                         reqUrl.contains(".webm", true)
-                                    if (isRealStream && !reqUrl.contains("googlevideo.com/initplayback", true) && view?.isAttachedToWindow == true) {
+                                    if (isRealStream && !reqUrl.contains("googlevideo.com/initplayback", true)) {
                                         runCatching {
-                                            view.post {
+                                            view?.post {
+                                                if (view.tag == true || !view.isAttachedToWindow) return@post
                                                 val bestTarget = if (BrowserUrlHelper.isDetectableMediaUrl(currentUrl)) currentUrl else reqUrl
                                                 detectedMedia = DetectedBrowserMedia(
                                                     url = bestTarget,
@@ -1275,9 +1281,19 @@ fun BrowserDownloaderScreen(
                                     return super.shouldInterceptRequest(view, request)
                                 }
                             }
-                            loadUrl(currentUrl)
+                            runCatching { loadUrl(currentUrl) }
                             webViewRef = this
                         }
+                    },
+                    onRelease = { wv ->
+                        wv.tag = true
+                        if (webViewRef === wv) webViewRef = null
+                        runCatching { wv.removeJavascriptInterface("OneCraftSniffer") }
+                        runCatching { wv.stopLoading() }
+                        runCatching { wv.onPause() }
+                        runCatching { wv.loadUrl("about:blank") }
+                        runCatching { (wv.parent as? android.view.ViewGroup)?.removeView(wv) }
+                        runCatching { wv.destroy() }
                     }
                 )
             }

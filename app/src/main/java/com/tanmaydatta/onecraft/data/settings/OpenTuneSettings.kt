@@ -326,7 +326,7 @@ data class InterfaceSettings(
     val pageButtons: PageButtons = PageButtons.GLASS,
     val playerStyle: PlayerStyle = PlayerStyle.CLASSIC,
     val performanceProfile: PerformanceProfile = PerformanceProfile.BALANCED,
-    val reduceBlur: Boolean = false,
+    val reduceBlur: Boolean = true,
     val reduceAnimation: Boolean = false,
     val liteMode: Boolean = false,
     val liteThreeDotMenu: Boolean = false,

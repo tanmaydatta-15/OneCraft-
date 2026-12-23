@@ -4,7 +4,8 @@ import android.content.Context
 import android.provider.Settings
 
 object RecognizeOverlay {
-    fun allowed(context: Context): Boolean = Settings.canDrawOverlays(context)
+    fun allowed(context: Context): Boolean =
+        runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 }
 
 object RecognizeWidget {

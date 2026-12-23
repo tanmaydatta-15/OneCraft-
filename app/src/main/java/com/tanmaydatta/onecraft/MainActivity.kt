@@ -110,7 +110,12 @@ class MainActivity : FragmentActivity() {
                 if (current.dynamicColor != openTuneTheme.dynamicColor) echoViewModel.setDynamicColor(openTuneTheme.dynamicColor)
                 if (current.useCoverArtAccent != openTuneTheme.colorFromArtwork) echoViewModel.setUseCoverArtAccent(openTuneTheme.colorFromArtwork)
                 val wantedSeedArgb = openTuneTheme.seedColor.toLong() and 0xFFFFFFFFL
-                if (current.customAccentColorArgb != wantedSeedArgb) echoViewModel.setCustomAccentColorArgb(wantedSeedArgb)
+                val defaultSeedArgb = com.tanmaydatta.onecraft.data.settings.ThemeSettings().seedColor.toLong() and 0xFFFFFFFFL
+                if ((current.customAccentColorArgb != 0L || wantedSeedArgb != defaultSeedArgb) &&
+                    current.customAccentColorArgb != wantedSeedArgb
+                ) {
+                    echoViewModel.setCustomAccentColorArgb(wantedSeedArgb)
+                }
                 if (current.paletteStyle != openTuneTheme.paletteStyle.name) echoViewModel.setPaletteStyleName(openTuneTheme.paletteStyle.name)
                 if (current.reduceDynamicBlur != openTuneUi.reduceBlur) echoViewModel.setReduceDynamicBlur(openTuneUi.reduceBlur)
                 if (current.reduceAnimation != openTuneUi.reduceAnimation) echoViewModel.setReduceAnimation(openTuneUi.reduceAnimation)

@@ -196,20 +196,13 @@ fun AboutScreen(
                                 .padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(88.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                                        contentDescription = "OneCraft Logo",
-                                        tint = MaterialTheme.colorScheme.background,
-                                        modifier = Modifier.size(72.dp)
-                                    )
-                                }
-                            }
+                            androidx.compose.foundation.Image(
+                                painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                                contentDescription = "OneCraft Logo",
+                                modifier = Modifier
+                                    .size(88.dp)
+                                    .clip(CircleShape)
+                            )
 
                             Spacer(modifier = Modifier.height(14.dp))
 
@@ -480,24 +473,16 @@ fun AboutScreen(
                             }
                         }
 
-                        // Overlapping Circular Geometric Brand Crest
-                        Surface(
+                        // Overlapping Circular Brand Crest
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                            contentDescription = "Tanmay Datta — OneCraft",
                             modifier = Modifier
                                 .size(86.dp)
                                 .align(Alignment.TopCenter)
-                                .border(4.dp, MaterialTheme.colorScheme.background, CircleShape),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.onBackground
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                                    contentDescription = "Tanmay Datta — OneCraft",
-                                    tint = MaterialTheme.colorScheme.background,
-                                    modifier = Modifier.size(64.dp)
-                                )
-                            }
-                        }
+                                .clip(CircleShape)
+                                .border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        )
                     }
                 }
 

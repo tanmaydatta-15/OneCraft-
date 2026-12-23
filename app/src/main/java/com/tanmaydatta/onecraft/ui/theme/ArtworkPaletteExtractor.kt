@@ -205,9 +205,12 @@ private suspend fun extractPaletteForArtwork(
     artworkUri: String?,
     artworkResId: Int?,
     fallbackAccent: Color
-): ArtworkPaletteColors = withContext(Dispatchers.Default) {
+): ArtworkPaletteColors = withContext(Dispatchers.IO) {
     val bitmap = loadPaletteBitmap(context, artworkUri, artworkResId)
         ?: return@withContext ArtworkPaletteColors.default(fallbackAccent)
+    if (bitmap.isRecycled || bitmap.width < 1 || bitmap.height < 1) {
+        return@withContext ArtworkPaletteColors.default(fallbackAccent)
+    }
 
     try {
         val palette = Palette.from(bitmap)

@@ -416,7 +416,7 @@ internal interface FrostFrames {
 /** A TextureView's picture, as [FrostFrames]. */
 private class TextureFrames(private val view: () -> android.view.TextureView?) : FrostFrames {
     override fun size() = view()?.takeIf { it.isAvailable && it.width > 0 && it.height > 0 }?.let { androidx.compose.ui.unit.IntSize(it.width, it.height) }
-    override fun copyInto(bitmap: android.graphics.Bitmap) = runCatching { view()!!.getBitmap(bitmap) }.isSuccess
+    override fun copyInto(bitmap: android.graphics.Bitmap) = runCatching { view()?.getBitmap(bitmap) != null }.getOrDefault(false)
 }
 
 @Composable
@@ -2284,8 +2284,8 @@ private fun BoxScope.ScrubLyric(dragFraction: Float?, durationMs: Long, lyricAt:
         if (line != null) last = line
     }
     val shown by animateFloatAsState(if (dragFraction != null && last != null) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "scrubLyric")
-    if (shown <= 0.01f || last == null) return
-    val text = last!!
+    val text = last ?: return
+    if (shown <= 0.01f) return
     Box(
         Modifier
             .layout { measurable, constraints ->

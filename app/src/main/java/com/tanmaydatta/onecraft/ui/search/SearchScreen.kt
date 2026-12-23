@@ -400,13 +400,15 @@ private fun Typing(
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
                 }
-                items(live, key = { r ->
+                items(live.size, key = { idx ->
+                    val r = live[idx]
                     when (r) {
-                        is SearchResult.TopTrack -> "lt:${r.song.videoId}"
-                        is SearchResult.Track -> "lv:${r.song.videoId}"
-                        is SearchResult.Browse -> "lb:${r.item.browseId}"
+                        is SearchResult.TopTrack -> "lt:$idx:${r.song.videoId}"
+                        is SearchResult.Track -> "lv:$idx:${r.song.videoId}"
+                        is SearchResult.Browse -> "lb:$idx:${r.item.browseId}"
                     }
-                }) { r ->
+                }) { idx ->
+                    val r = live[idx]
                     Box(Modifier.animateItem()) {
                         when (r) {
                             // As plain rows here: the big card is for the full results.
@@ -489,13 +491,15 @@ private fun Results(
                             )
                         }
                     }
-                    items(rows, key = { r ->
+                    items(rows.size, key = { idx ->
+                        val r = rows[idx]
                         when (r) {
-                            is SearchResult.TopTrack -> "t:${r.song.videoId}"
-                            is SearchResult.Track -> "v:${r.song.videoId}"
-                            is SearchResult.Browse -> "b:${r.item.browseId}"
+                            is SearchResult.TopTrack -> "t:$title:$idx:${r.song.videoId}"
+                            is SearchResult.Track -> "v:$title:$idx:${r.song.videoId}"
+                            is SearchResult.Browse -> "b:$title:$idx:${r.item.browseId}"
                         }
-                    }) { r ->
+                    }) { idx ->
+                        val r = rows[idx]
                         Box(Modifier.animateItem()) {
                             when (r) {
                                 is SearchResult.TopTrack -> TopResult(r.song, onPlay = { onPlay(r.song) }, isCurrent = r.song.videoId == currentVideoId)

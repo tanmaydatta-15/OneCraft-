@@ -219,8 +219,13 @@ fun SettingsScreen(
         },
         label = "settingsPage",
     ) { page ->
+        val listState = if (page == null) {
+            mainList
+        } else {
+            remember(page.key) { androidx.compose.foundation.lazy.LazyListState() }
+        }
         LazyColumn(
-            state = if (page == null) mainList else androidx.compose.foundation.lazy.rememberLazyListState(),
+            state = listState,
             contentPadding = contentPadding,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -453,7 +458,9 @@ private fun settingsSections(
     val lyricsSettings by AppSettings.lyrics.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(update) { updateBytes = withContext(Dispatchers.IO) { Updater.cachedBytes(context) } }
+    LaunchedEffect(update) {
+        updateBytes = withContext(Dispatchers.IO) { runCatching { Updater.cachedBytes(context) }.getOrDefault(0L) }
+    }
     val theme by AppSettings.theme.collectAsState()
     val pb by AppSettings.playback.collectAsState()
     val ui by AppSettings.ui.collectAsState()
@@ -474,10 +481,16 @@ private fun settingsSections(
     val pickMusicFolder = com.tanmaydatta.onecraft.ui.library.rememberMusicFolderPicker()
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var message by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { AudioCache.usedBytes(context) } }
+    LaunchedEffect(Unit) {
+        cacheBytes = withContext(Dispatchers.IO) { runCatching { AudioCache.usedBytes(context) }.getOrDefault(0L) }
+    }
     var playlistCacheBytes by remember { mutableLongStateOf(0L) }
     LaunchedEffect(lib.cachePlaylists) {
-        playlistCacheBytes = if (lib.cachePlaylists) withContext(Dispatchers.IO) { com.tanmaydatta.onecraft.data.library.LibraryCache.playlistBytes() } else 0L
+        playlistCacheBytes = if (lib.cachePlaylists) {
+            withContext(Dispatchers.IO) {
+                runCatching { com.tanmaydatta.onecraft.data.library.LibraryCache.playlistBytes() }.getOrDefault(0L)
+            }
+        } else 0L
     }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -845,7 +858,11 @@ private fun settingsSections(
                     ToggleRow("System audio effects", pb.systemEffects, { v -> AppSettings.updatePlayback { it.copy(systemEffects = v) } }, summary = "Lets your phone's sound effects process playback", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.SurroundSound))
                 },
                 Entry("Background playback", "battery optimization doze killed stops samsung") {
-                    val ignoring = remember { context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true }
+                    val ignoring = remember {
+                        runCatching {
+                            context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+                        }.getOrDefault(false)
+                    }
                     NavRow(
                         "Background playback",
                         { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
@@ -1998,8 +2015,10 @@ private fun settingsSections(
 }
 
 private fun outputSummary(context: Context, float: Boolean): String {
-    val am = context.getSystemService(AudioManager::class.java)
-    val rate = am?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
+    val rate = runCatching {
+        val am = context.getSystemService(AudioManager::class.java)
+        am?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
+    }.getOrNull()
     val khz = rate?.let { "%.1f kHz".format(it / 1000f) } ?: "unknown rate"
     return "AudioTrack · ${Build.MODEL} · $khz · ${if (float) "32-bit float" else "16-bit PCM"}"
 }

@@ -2,6 +2,7 @@ package com.tanmaydatta.onecraft.ui.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -36,10 +37,26 @@ internal fun <T> rememberHomeDerived(name: String, vararg keys: Any?, initial: T
     val keyList = keys.toList()
     val saved = HomeDerived.entry(name)
     val current = saved?.takeIf { it.first == keyList }
-    val state = produceState(initialValue = (saved?.second ?: initial) as T, *keys) {
+    val safeInitial: T = remember(name, initial) {
+        try {
+            @Suppress("UNCHECKED_CAST")
+            (saved?.second as? T) ?: initial
+        } catch (_: Throwable) {
+            initial
+        }
+    }
+    val state = produceState(initialValue = safeInitial, *keys) {
         if (current != null) {
-            value = current.second as T
-            return@produceState
+            val cachedVal = try {
+                @Suppress("UNCHECKED_CAST")
+                current.second as T
+            } catch (_: Throwable) {
+                null
+            }
+            if (cachedVal != null) {
+                value = cachedVal
+                return@produceState
+            }
         }
         val made = withContext(Dispatchers.Default) { compute() }
         HomeDerived.put(name, keyList, made)

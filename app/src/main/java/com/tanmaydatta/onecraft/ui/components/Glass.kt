@@ -296,7 +296,13 @@ fun GlassPage(modifier: Modifier = Modifier, overlay: @Composable BoxScope.() ->
                 // On a wide window the page's colour, and all it records for its glass,
                 // run on under the rail to the window's edges; its content stays put.
                 .pageBleed(bleed)
-                .then(if (sampled) Modifier.layerBackdrop(backdrop) else Modifier.hazeSource(haze))
+                .then(
+                    when {
+                        sampled -> Modifier.layerBackdrop(backdrop)
+                        !ui.reduceBlur -> Modifier.hazeSource(haze)
+                        else -> Modifier
+                    }
+                )
                 // Inside the recording, so the glass never sees through to the sharp page.
                 .background(MaterialTheme.colorScheme.background),
         ) {

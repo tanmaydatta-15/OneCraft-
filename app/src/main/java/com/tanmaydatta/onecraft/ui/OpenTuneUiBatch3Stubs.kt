@@ -85,9 +85,13 @@ class Loader<T>(
     internal suspend fun execute(load: suspend () -> T) {
         val cached = if (!keepContentOnReload && _reloadNonce.value == 0) cacheKey?.let { ScreenCache.get(it) } else null
         if (cached != null) {
-            @Suppress("UNCHECKED_CAST")
-            _state.value = UiState.Success(cached as T)
-            return
+            try {
+                @Suppress("UNCHECKED_CAST")
+                _state.value = UiState.Success(cached as T)
+                return
+            } catch (_: Throwable) {
+                if (cacheKey != null) ScreenCache.invalidate(cacheKey)
+            }
         }
         val hasContent = _state.value is UiState.Success
         if (keepContentOnReload || hasContent) {

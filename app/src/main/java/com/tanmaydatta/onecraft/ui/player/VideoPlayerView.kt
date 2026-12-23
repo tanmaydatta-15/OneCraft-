@@ -1667,7 +1667,8 @@ private fun VideoDescriptionChaptersSheet(
                                 Text(channelHandle, style = MaterialTheme.typography.labelSmall, color = Color(0xFF3EA6FF), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                             }
                         }
-                        items(extractedLinks, key = { it }) { link ->
+                        items(extractedLinks.size, key = { idx -> "link:$idx:${extractedLinks[idx]}" }) { idx ->
+                            val link = extractedLinks[idx]
                             Surface(shape = CircleShape, color = Color(0xFF323232), modifier = Modifier.clickable { if (link.startsWith("http")) onOpenUrl(link) }) {
                                 Text(link.take(32), style = MaterialTheme.typography.labelSmall, color = Color(0xFF3EA6FF), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                             }

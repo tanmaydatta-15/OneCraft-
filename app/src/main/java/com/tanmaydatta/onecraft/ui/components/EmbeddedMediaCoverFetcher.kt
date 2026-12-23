@@ -17,6 +17,8 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.fetch.SourceResult
 import coil.request.Options
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okio.Buffer
 import java.io.File
 
@@ -35,21 +37,23 @@ class EmbeddedMediaCoverFetcher(
             scheme == "content"
         if (!isMediaExt) return null
 
-        val pictureBytes: ByteArray? = runCatching {
+        val pictureBytes: ByteArray? = withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
                 if (scheme == "file") {
                     val file = File(targetUri.path.orEmpty())
-                    if (!file.exists()) return@runCatching null
+                    if (!file.exists()) return@withContext null
                     retriever.setDataSource(file.absolutePath)
                 } else {
                     retriever.setDataSource(context, targetUri)
                 }
                 retriever.embeddedPicture
+            } catch (_: Throwable) {
+                null
             } finally {
                 runCatching { retriever.release() }
             }
-        }.getOrNull()
+        }
 
         if (pictureBytes == null || pictureBytes.isEmpty()) return null
 

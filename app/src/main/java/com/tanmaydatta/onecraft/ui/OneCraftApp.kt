@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.local.OneCraftSettings
@@ -210,6 +211,12 @@ fun OneCraftApp(
 
     LaunchedEffect(Unit) {
         startupCrashLog = OneCraftApplication.readLastCrashLog(context)
+    }
+
+    LifecycleResumeEffect(Unit) {
+        val latest = OneCraftApplication.readLastCrashLog(context)
+        if (latest != null) startupCrashLog = latest
+        onPauseOrDispose { }
     }
 
     val shouldKeepScreenOn = settings.keepScreenOn && isPlaying

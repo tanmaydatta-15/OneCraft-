@@ -1152,10 +1152,12 @@ private class BlurCache {
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
 
     fun effect(px: Float): androidx.compose.ui.graphics.RenderEffect? {
-        if (px < 1f) return null
+        if (px < 1f || !px.isFinite()) return null
         if (px != radius || effect == null) {
             radius = px
-            effect = androidx.compose.ui.graphics.BlurEffect(px, px, androidx.compose.ui.graphics.TileMode.Decal)
+            effect = runCatching {
+                androidx.compose.ui.graphics.BlurEffect(px, px, androidx.compose.ui.graphics.TileMode.Decal)
+            }.getOrNull()
         }
         return effect
     }

@@ -615,7 +615,8 @@ fun PdfHubScreen(
                 }
             }
         } else {
-            items(filteredDocs, key = { it.uriString }) { doc ->
+            items(filteredDocs.size, key = { idx -> "${filteredDocs[idx].uriString}#$idx" }) { idx ->
+                val doc = filteredDocs[idx]
                 PdfRowCard(
                     doc = doc,
                     sizeLabel = Formatter.formatShortFileSize(context, doc.sizeBytes.coerceAtLeast(0L)),
