@@ -118,6 +118,7 @@ import com.tanmaydatta.onecraft.ui.components.PillSegmented
 import com.tanmaydatta.onecraft.ui.components.RowDivider
 import com.tanmaydatta.onecraft.ui.components.SettingRow
 import com.tanmaydatta.onecraft.ui.components.SheetButton
+import com.tanmaydatta.onecraft.ui.components.TopEdgeFrost
 import com.tanmaydatta.onecraft.ui.components.SheetTone
 import com.tanmaydatta.onecraft.ui.components.ToggleRow
 import com.tanmaydatta.onecraft.ui.components.liquidGlassSupported
@@ -204,6 +205,7 @@ fun SettingsScreen(
     // Which folded subsections have been opened with "See more".
     var unfolded by rememberSaveable { mutableStateOf(emptySet<String>()) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     androidx.compose.animation.AnimatedContent(
         open,
         modifier = Modifier.fillMaxSize(),
@@ -334,7 +336,13 @@ fun SettingsScreen(
                                     if (i > 0) RowDivider()
                                     NavRow(
                                         c.title,
-                                        { openKey = c.key },
+                                        {
+                                            when (c.key) {
+                                                "updates" -> onOpenAutoUpdate()
+                                                "about" -> onOpenAbout()
+                                                else -> openKey = c.key
+                                            }
+                                        },
                                         summary = c.summary,
                                         icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(c.iconRes),
                                         dot = c.key == "updates" && updatePending,
@@ -358,6 +366,8 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    TopEdgeFrost(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -805,13 +815,6 @@ private fun settingsSections(
         Section(
             "Audio quality",
             listOfNotNull(
-                // The two look alike; the one for the network in use now says so.
-                Entry("On Wi-Fi", "stream quality bitrate") {
-                    NavRow("On Wi-Fi", { qualityDialog = true }, summary = if (!metered) "In use now" else null, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi), value = pb.wifiQuality.label)
-                },
-                Entry("On mobile data", "stream quality bitrate cellular") {
-                    NavRow("On mobile data", { qualityDialog = false }, summary = if (metered) "In use now" else null, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.NetworkCell), value = pb.mobileQuality.label)
-                },
                 Entry("Output precision", "16-bit 32-bit float sample rate") {
                     SettingRow("Output precision", summary = outputSummary(context, pb.floatOutput), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.GraphicEq), beta = true, below = {
                         PillSegmented(listOf(false, true), pb.floatOutput, { if (it) "32-bit float" else "16-bit PCM" }, { v -> AppSettings.updatePlayback { it.copy(floatOutput = v) } })
@@ -822,15 +825,6 @@ private fun settingsSections(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     })
-                },
-                Entry("Lossless streaming", "flac lossless addons") {
-                    ToggleRow("Lossless at other quality levels", pb.losslessStreaming, { v -> AppSettings.updatePlayback { it.copy(losslessStreaming = v) } }, summary = "Checks your add-ons at other quality levels too", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality))
-                },
-                Entry("Unmetered networks only", "flac saavn mobile wifi data") {
-                    ToggleRow("Unmetered networks only", pb.losslessWifiOnly, { v -> AppSettings.updatePlayback { it.copy(losslessWifiOnly = v) } }, summary = "Uses YouTube on mobile data, even with Lossless on", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi))
-                },
-                Entry("Not on the phone's speaker", "flac lossless speaker headphones bluetooth output") {
-                    ToggleRow("Not on the phone's speaker", pb.losslessOffSpeaker, { v -> AppSettings.updatePlayback { it.copy(losslessOffSpeaker = v) } }, summary = "When on, the phone's own speaker plays YouTube even with Lossless selected. Headphones, Bluetooth, USB and other outputs still get FLAC", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality))
                 },
                 Entry("Bit-perfect output", "dac exclusive mode usb audio player pro hiby passthrough hi-fi audiophile mixer bypass sample rate switching direct driver aaudio built-in") {
                     val usb by BitPerfectUsb.status.collectAsState()
@@ -1103,30 +1097,8 @@ private fun settingsSections(
                 Entry("Pause at zero volume", "mute volume down silent") {
                     ToggleRow("Pause at zero volume", pb.pauseAtZeroVolume, { v -> AppSettings.updatePlayback { it.copy(pauseAtZeroVolume = v) } }, summary = "Pauses at zero volume and resumes when it rises", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.VolumeOff))
                 },
-                Entry("SponsorBlock", "sponsorblock skip sponsor intro outro non-music talking music video segments") {
-                    ToggleRow("Skip non-music parts", pb.sponsorBlock, { v -> AppSettings.updatePlayback { it.copy(sponsorBlock = v) } }, summary = "Skips talking and sponsors in music videos", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.FastForward))
-                },
-                if (pb.sponsorBlock) Entry("SponsorBlock categories", "sponsorblock skip categories") {
-                    NavRow("What to skip", { sponsorBlockDialog = true }, summary = pb.sponsorBlockCategories.mapNotNull { SponsorBlock.CATEGORIES[it]?.label }.joinToString().ifEmpty { "Nothing" }, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.FastForward))
-                } else null,
                 Entry("Stop music on close from recents", "swipe away") {
                     ToggleRow("Stop music on close from recents", pb.stopOnTaskRemoved, { v -> AppSettings.updatePlayback { it.copy(stopOnTaskRemoved = v) } }, summary = "Stops playback when swiped away from recent apps", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.MusicOff))
-                },
-                Entry("Listen over other apps", "recognize recognise shazam what's this song name that song identify overlay display over other apps quick settings tile widget shortcut") {
-                    // On only while OneCraft may display over other apps; turning it on asks Android for that.
-                    var allowed by remember { mutableStateOf(com.tanmaydatta.onecraft.widget.RecognizeOverlay.allowed(context)) }
-                    LifecycleResumeEffect(Unit) {
-                        allowed = com.tanmaydatta.onecraft.widget.RecognizeOverlay.allowed(context)
-                        com.tanmaydatta.onecraft.widget.RecognizeWidget.refresh(context)
-                        onPauseOrDispose { }
-                    }
-                    ToggleRow("Listen over other apps", ui.recognizeOverApps && allowed, { v ->
-                        AppSettings.updateUi { it.copy(recognizeOverApps = v) }
-                        if (v && !com.tanmaydatta.onecraft.widget.RecognizeOverlay.allowed(context)) {
-                            runCatching { context.startActivity(com.tanmaydatta.onecraft.lyrics.FloatingLyrics.permissionIntent(context).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        }
-                        com.tanmaydatta.onecraft.widget.RecognizeWidget.refresh(context)
-                    }, summary = "\"What's this song?\" from Quick Settings, the widget or the icon listens in a small card, and the app on screen keeps playing", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Mic))
                 },
             ),
         ),
@@ -1399,20 +1371,23 @@ private fun settingsSections(
                         enabled = matchWhyNot == null, disabledReason = matchWhyNot)
                 },
                 Entry("Wavy seek bar", "wave progress slider") {
-                    // The Apple Music inspired player keeps its bar plain, and reduced motion keeps every bar still.
-                    ToggleRow("Wavy seek bar", ui.wavySeekbar, { v -> AppSettings.updateUi { it.copy(wavySeekbar = v) } },
+                    ToggleRow(
+                        "Wavy seek bar",
+                        ui.wavySeekbar,
+                        { v -> AppSettings.updateUi { it.copy(wavySeekbar = v, seekbarWaveform = if (v) false else it.seekbarWaveform) } },
                         summary = "The played part of the bar ripples while music plays",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Waves), enabled = !appleStyle && !reduced,
-                        disabledReason = if (appleStyle) "Not with the Apple Music inspired player, whose bar stays plain" else "Off while Reduce animation is on")
+                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Waves)
+                    )
                 },
                 Entry("Seek bar waveform", "song wave shape above progress bar audio peaks") {
-                    // The plain bar only: the wavy bar draws its own wave, and the Apple Music
-                    // inspired player keeps its bar plain. Read from the audio already on the
-                    // phone, so a song shows its wave once it has played or downloaded.
-                    ToggleRow("Seek bar waveform", ui.seekbarWaveform, { v -> AppSettings.updateUi { it.copy(seekbarWaveform = v) } },
-                        summary = "Waves above the bar that dance with the beat",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Equalizer), enabled = !appleStyle && !ui.wavySeekbar,
-                        disabledReason = if (appleStyle) "Not with the Apple Music inspired player, whose bar stays plain" else "Not with the wavy seek bar, which draws its own wave", beta = true)
+                    ToggleRow(
+                        "Seek bar waveform",
+                        ui.seekbarWaveform,
+                        { v -> AppSettings.updateUi { it.copy(seekbarWaveform = v, wavySeekbar = if (v) false else it.wavySeekbar) } },
+                        summary = "Waves above the bar that react to playback",
+                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Equalizer),
+                        beta = true
+                    )
                 },
                 Entry("Lyric preview while seeking", "scrub seek bar lyric line preview bubble drag") {
                     ToggleRow("Lyric preview while seeking", ui.lyricScrubPreview, { v -> AppSettings.updateUi { it.copy(lyricScrubPreview = v) } }, summary = "Shows the lyric at that point while you drag the seek bar", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Lyrics))
@@ -1460,26 +1435,6 @@ private fun settingsSections(
                 Entry("Artist signatures", "artist signature handwritten autograph name artist page header") {
                     com.tanmaydatta.onecraft.ui.browse.ArtistSignatureSettings()
                 },
-                Entry("Animated covers", "apple music motion artwork video moving album cover animated") {
-                    // With motion reduced no clip is fetched or played (PlayerViewModel), so these do nothing then.
-                    ToggleRow("Animated covers", ui.animatedCovers, { v -> AppSettings.updateUi { it.copy(animatedCovers = v) } }, summary = "Loops Apple Music's moving covers in the player", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Animation),
-                        enabled = !reduced, disabledReason = "Off while Reduce animation is on")
-                    if (ui.animatedCovers) {
-                        RowDivider()
-                        SettingRow("Animated cover quality", summary = when (ui.motionQuality) {
-                            com.tanmaydatta.onecraft.data.settings.MotionQuality.LOW -> "Up to 768 px, about 1.5 Mbps. Lightest on data"
-                            com.tanmaydatta.onecraft.data.settings.MotionQuality.MEDIUM -> "Up to 1080 px, about 4 Mbps"
-                            com.tanmaydatta.onecraft.data.settings.MotionQuality.HIGH -> "Up to 2160 px square, about 15 Mbps. Sharpest, uses the most data"
-                        }, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality), enabled = !reduced, disabledReason = "Off while Reduce animation is on", below = {
-                            PillSegmented(com.tanmaydatta.onecraft.data.settings.MotionQuality.entries, ui.motionQuality, { it.label }, { v -> AppSettings.updateUi { it.copy(motionQuality = v) } })
-                        })
-                    }
-                },
-                Entry("Animated covers on Wi-Fi only", "mobile data metered save data wifi animated covers video") {
-                    ToggleRow("Animated covers on Wi-Fi only", ui.animatedCoversWifiOnly, { v -> AppSettings.updateUi { it.copy(animatedCoversWifiOnly = v) } }, summary = "Animated covers don't load on mobile data", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi),
-                        enabled = !reduced && ui.animatedCovers,
-                        disabledReason = if (reduced) "Off while Reduce animation is on" else "Only with Animated covers on")
-                },
                 Entry("Reduce animation", "motion") {
                     ToggleRow("Reduce animation", ui.reduceAnimation, { v -> AppSettings.updateUi { it.copy(reduceAnimation = v) } }, summary = "Freezes decorative motion and simplifies player and lyric transitions", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Animation))
                 },
@@ -1520,16 +1475,8 @@ private fun settingsSections(
                 Entry("High performance mode", "120hz 90hz smooth fps refresh rate frame rate scrolling performance battery unrestricted lag") {
                     HighPerformanceRows(ui)
                 },
-                Entry("Streaks on Home", "streak badges milestones hours artists new week home") {
-                    ToggleRow("Streaks on Home", ui.homeStreaks, { v -> AppSettings.updateUi { it.copy(homeStreaks = v) } },
-                        summary = "Your streak, new artists and listening hours on Home", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.LocalFireDepartment))
-                },
                 Entry("Speed dial", "home most played quick grid shortcuts favourites top") {
                     ToggleRow("Speed dial", ui.speedDial, { v -> AppSettings.updateUi { it.copy(speedDial = v) } }, summary = "Your most-played songs, albums and artists at the top of Home", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.GridView))
-                },
-                Entry("Daylist on Home", "daylist home mix time of day morning evening card hide") {
-                    ToggleRow("Daylist on Home", ui.homeDaylist, { v -> AppSettings.updateUi { it.copy(homeDaylist = v) } },
-                        summary = "A mix that changes through the day, near the top of Home", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Schedule))
                 },
                 Entry("Wide-screen layout", "tablet foldable large screen landscape rail side navigation dock columns") {
                     ToggleRow(
@@ -1770,18 +1717,12 @@ private fun settingsSections(
                 Entry("Download on Wi-Fi only", "mobile data metered") {
                     ToggleRow("Download on Wi-Fi only", lib.downloadWifiOnly, { v -> AppSettings.updateLibrary { it.copy(downloadWifiOnly = v) }; com.tanmaydatta.onecraft.data.download.Downloads.requeueWaiting(context) }, summary = "Waits for Wi-Fi before saving songs", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi))
                 },
-                Entry("Stream downloaded songs", "downloaded songs play from downloads when online offline file internet mobile data wifi quality") {
-                    val pbd by AppSettings.playback.collectAsState()
-                    NavRow("Stream downloaded songs", { downloadedPlaybackDialog = true }, icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Wifi),
-                        summary = "${com.tanmaydatta.onecraft.i18n.Tr.t(pbd.downloadedPlayback.label)} · ${com.tanmaydatta.onecraft.i18n.Tr.t(pbd.downloadedPlayback.summary)}")
-                },
-                Entry("Prefer the download when it's as good", "downloaded songs downloads file quality lossless data stream only when better") {
+                Entry("Prefer the download when it's as good", "downloaded songs downloads file quality lossless data") {
                     val pbd by AppSettings.playback.collectAsState()
                     ToggleRow("Prefer the download when it's as good", pbd.streamDownloadsOnlyIfBetter,
                         { v -> AppSettings.updatePlayback { it.copy(streamDownloadsOnlyIfBetter = v) } },
-                        summary = "Plays the download when streaming wouldn't sound better",
-                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality), enabled = pbd.downloadedPlayback != com.tanmaydatta.onecraft.data.download.DownloadedPlayback.FILE,
-                        disabledReason = "Downloaded songs always play from the file while Stream downloaded songs is Never")
+                        summary = "Plays local downloaded files directly whenever available",
+                        icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.HighQuality))
                 },
                 Entry("Export compatible downloads", "music folder other apps files save export mp4 aac copy") {
                     ToggleRow(
@@ -1951,60 +1892,26 @@ private fun settingsSections(
                 Entry("What's new", "release notes changelog version highlights") {
                     NavRow("What's new", { showWhatsNew = true }, summary = com.tanmaydatta.onecraft.i18n.Tr.f("Highlights and improvements in {0}", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.FiberNew))
                 },
-                Entry("Show the welcome again", "welcome onboarding first run start intro pick artists setup") {
-                    NavRow("Show the welcome again", { com.tanmaydatta.onecraft.data.Welcome.showAgain() }, summary = "Pick artists and choose a look, as on the first start", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.WavingHand))
+                Entry("Show the welcome again", "welcome onboarding first run start intro setup") {
+                    NavRow("Show the welcome again", { com.tanmaydatta.onecraft.data.Welcome.showAgain() }, summary = "Choose your look and start fresh, as on first launch", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.WavingHand))
                 },
-                Entry("Check for updates", "new version release download github") {
-                    NavRow("Check for updates", {
-                        // A release already found opens at once; Update still looks for a newer one first.
-                        pendingUpdate?.let { update = it; return@NavRow }
-                        checkingUpdates = true
-                        scope.launch {
-                            try {
-                                when (val r = UpdateCheck.checkNow(context)) {
-                                    is UpdateCheck.Result.Newer -> update = r.release
-                                    UpdateCheck.Result.UpToDate -> message = com.tanmaydatta.onecraft.i18n.Tr.f("You have the latest version ({0}).", BuildConfig.VERSION_NAME)
-                                    UpdateCheck.Result.NoReleases -> message = "No releases are published yet. Builds are on the GitHub branch for now."
-                                    is UpdateCheck.Result.Failed -> message = com.tanmaydatta.onecraft.i18n.Tr.f("Couldn't check: {0}", r.reason)
-                                }
-                            } finally {
-                                checkingUpdates = false
-                            }
-                        }
-                    }, summary = pendingUpdate?.let { com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} is ready to install. You have {1}.", it.version, BuildConfig.VERSION_NAME) } ?: com.tanmaydatta.onecraft.i18n.Tr.f("Current version: {0}", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update), dot = pendingUpdate != null, busy = checkingUpdates)
+                Entry("Check for updates", "new version release download github delta patch updates") {
+                    NavRow("Check for updates", onOpenAutoUpdate, summary = com.tanmaydatta.onecraft.i18n.Tr.f("Current version: {0} · Fast delta updates", BuildConfig.VERSION_NAME), icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update), dot = pendingUpdate != null)
                 },
-                Entry("Check for updates automatically", "update new version release auto") {
-                    ToggleRow("Check for updates automatically", ui.checkForUpdates, { v -> AppSettings.updateUi { it.copy(checkForUpdates = v) }; com.tanmaydatta.onecraft.data.UpdateCheck.schedule(context) }, summary = "Checks GitHub for new versions and offers updates", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Autorenew))
+                Entry("About OneCraft", "about version tanmay datta rust core licences github") {
+                    NavRow("About OneCraft", onOpenAbout, summary = "Tanmay Datta, Rust core status, licences & crash log", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
                 },
-                Entry("Auto-Update & crash log", "auto update github release crash log last_crash.txt") {
-                    NavRow("Auto-Update & crash log", onOpenAutoUpdate, summary = "GitHub releases, APK updates and last_crash.txt diagnostics", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Update))
-                },
-                Entry("About OneCraft", "about version rust core licences") {
-                    NavRow("About OneCraft", onOpenAbout, summary = "App version, Rust core status and open-source credits", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))
-                },
-                Entry("Open-source credits", "licenses credits gpl opentune rust pdfbox") {
-                    NavRow("Open-source credits", onOpenAbout, summary = "View GPL-3.0 licences & acknowledgements", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.People))
-                },
-                Entry("Star on GitHub", "star github rate like") {
-                    NavRow("Star on GitHub", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/tanmaydatta-15/OneCraft-".toUri())) }
-                    }, summary = "Star OneCraft on GitHub", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Star))
-                },
-                Entry("Source code", "github open source license gpl") {
-                    NavRow("Source code", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/tanmaydatta-15/OneCraft-".toUri())) }
-                    }, summary = "github.com/tanmaydatta-15/OneCraft- · GPL v3", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Code))
-                },
-                Entry("Export diagnostics", "log share troubleshooting bug report") {
+                Entry("Export diagnostics", "log share troubleshooting bug report last_crash.txt") {
                     NavRow("Export diagnostics", {
-                        scope.launch {
-                            val log = LogExport.recent()
+                        val log = com.tanmaydatta.onecraft.OneCraftApplication.readLastCrashLog(context)?.takeIf { it.isNotBlank() }
+                            ?: "OneCraft ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nNo crash log recorded in filesDir/last_crash.txt."
+                        runCatching {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} log", BuildConfig.VERSION_NAME))
+                                .putExtra(Intent.EXTRA_SUBJECT, com.tanmaydatta.onecraft.i18n.Tr.f("OneCraft {0} diagnostics", BuildConfig.VERSION_NAME))
                                 .putExtra(Intent.EXTRA_TEXT, log)
-                            context.startActivity(Intent.createChooser(send, "Share log"))
+                            context.startActivity(Intent.createChooser(send, "Share diagnostics"))
                         }
-                    }, summary = "Share this app's recent log for troubleshooting", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.BugReport))
+                    }, summary = "Share last_crash.txt for troubleshooting", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.BugReport))
                 },
                 Entry("Show stats for nerds", "codec bitrate sample rate debug") {
                     ToggleRow("Show stats for nerds", ui.statsForNerds, { v -> AppSettings.updateUi { it.copy(statsForNerds = v) } }, summary = "Codec, bitrate and sample rate under the seek bar", icon = com.tanmaydatta.onecraft.ui.theme.vectorRes(AppIcons.Info))

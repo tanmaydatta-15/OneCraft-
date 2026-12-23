@@ -1250,7 +1250,22 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun downloadAndInstallUpdate(overrideRelease: AppReleaseInfo? = null) {
+    private var updateDownloadJob: Job? = null
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update {
+            it.copy(
+                isDownloadingUpdate = false,
+                updateDownloadProgress = 0f,
+                updateDownloadStage = null,
+                updateCheckResultMessage = "Download cancelled."
+            )
+        }
+    }
+
+    fun downloadAndInstallUpdate(overrideRelease: AppReleaseInfo? = null, forceFullApk: Boolean = false) {
         val release = overrideRelease ?: _uiState.value.availableRelease ?: _uiState.value.latestGitHubRelease ?: return
         if (release.apkDownloadUrl.isNullOrBlank() && release.patchDownloadUrl.isNullOrBlank()) {
             _uiState.update {
@@ -1260,7 +1275,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
         if (_uiState.value.isDownloadingUpdate) return
 
-        viewModelScope.launch {
+        updateDownloadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     availableRelease = release,
@@ -1273,6 +1288,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             }
             val result = updateManager.downloadAndPrepareUpdate(
                 release = release,
+                forceFullApk = forceFullApk,
                 onProgress = { p -> _uiState.update { it.copy(updateDownloadProgress = p) } },
                 onStage = { stage -> _uiState.update { it.copy(updateDownloadStage = stage) } }
             )
@@ -1287,6 +1303,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 }
                 triggerApkInstall(apkFile, release)
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) return@onFailure
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,

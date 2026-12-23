@@ -130,7 +130,7 @@ import com.tanmaydatta.onecraft.ui.screens.CodecRadarScreen
 import com.tanmaydatta.onecraft.ui.screens.StorageAnalyticsScreen
 import com.tanmaydatta.onecraft.ui.screens.ToolsHubScreen
 import com.tanmaydatta.onecraft.ui.screens.VideoConverterScreen
-import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
+import com.tanmaydatta.onecraft.ui.screens.UpdatesScreen
 import com.tanmaydatta.onecraft.ui.screens.BrowserDownloaderScreen
 import com.tanmaydatta.onecraft.ui.screens.DownloadsScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
@@ -817,18 +817,14 @@ fun OneCraftApp(
                 )
             }
 
-            // Full-Screen Auto Update Overlay
+            // Full-Screen Play Store-style Updates Overlay
             AnimatedVisibility(
                 visible = uiState.showAutoUpdateScreen && !uiState.isInPipMode,
                 enter = slideInVertically(initialOffsetY = { it }),
                 exit = slideOutVertically(targetOffsetY = { it })
             ) {
-                AutoUpdateScreen(
+                UpdatesScreen(
                     installedVersionLabel = viewModel.getInstalledVersionLabel(),
-                    autoUpdateEnabled = settings.autoUpdateEnabled,
-                    selectedChannel = settings.updateChannel,
-                    updateRepoSlug = settings.updateRepoSlug,
-                    directUpdateFeedUrl = settings.directUpdateFeedUrl,
                     isCheckingUpdates = uiState.isCheckingUpdates,
                     updateCheckResultMessage = uiState.updateCheckResultMessage,
                     availableRelease = uiState.availableRelease,
@@ -838,11 +834,9 @@ fun OneCraftApp(
                     updateDownloadStage = uiState.updateDownloadStage,
                     downloadedApkPath = uiState.downloadedApkPath,
                     needsInstallPermission = uiState.needsInstallPermission,
-                    onToggleAutoUpdate = viewModel::setAutoUpdateEnabled,
-                    onSelectChannel = viewModel::setUpdateChannel,
-                    onCheckForUpdates = viewModel::checkForUpdates,
-                    onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
-                    onForceDownloadRelease = { rel -> viewModel.downloadAndInstallUpdate(rel) },
+                    onCheckForUpdates = { viewModel.checkForUpdates() },
+                    onDownloadAndInstall = { forceFull -> viewModel.downloadAndInstallUpdate(forceFullApk = forceFull) },
+                    onCancelDownload = viewModel::cancelUpdateDownload,
                     onRetryInstallApk = viewModel::retryInstallDownloadedApk,
                     onOpenUnknownSourcesSettings = viewModel::openUnknownSourcesSettings,
                     onBack = { viewModel.openAutoUpdate(false) }

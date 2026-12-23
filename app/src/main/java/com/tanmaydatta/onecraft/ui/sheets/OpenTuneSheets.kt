@@ -655,8 +655,8 @@ fun WhatsNewSheet(
         WhatsNewHighlight(
             icon = Icons.Rounded.PictureAsPdf,
             accent = Color(0xFFEC4899),
-            title = "Unified Craft Studio & Offline PDF Tools",
-            detail = "PdfCraft editor with ML Kit OCR, Stirling PDF toolkit, WordCraft (.docx), GridCraft (.xlsx), DeckCraft (.pptx), ScanCraft, and NoteCraft."
+            title = "Unified PDF Studio & Offline Tools",
+            detail = "PdfCraft editor with ML Kit OCR, vertical scrolling, offline signing, Stirling PDF toolkit, ScanCraft, and NoteCraft."
         ),
         WhatsNewHighlight(
             icon = Icons.Rounded.Download,
@@ -686,20 +686,13 @@ fun WhatsNewSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = cs.onBackground,
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_onecraft_logo),
-                            contentDescription = "OneCraft crest",
-                            tint = cs.background,
-                            modifier = Modifier.size(42.dp)
-                        )
-                    }
-                }
+                androidx.compose.foundation.Image(
+                    painter = painterResource(id = R.drawable.ic_onecraft_logo),
+                    contentDescription = "OneCraft logo",
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
                 Column {
                     Text(
                         text = "What's New in OneCraft",

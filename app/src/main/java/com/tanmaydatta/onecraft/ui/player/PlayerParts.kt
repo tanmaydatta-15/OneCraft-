@@ -388,9 +388,9 @@ private fun CanvasBackdrop(canvas: String, playing: Boolean, titleTop: Dp?, behi
                     val k = shade.value
                     if (k > 0f) drawRect(
                         Brush.verticalGradient(
-                            0f to wash.copy(alpha = 0.74f * k),
-                            0.5f to wash.copy(alpha = 0.82f * k),
-                            1f to wash.copy(alpha = 0.9f * k),
+                            0f to wash.copy(alpha = 0.15f * k),
+                            0.5f to wash.copy(alpha = 0.25f * k),
+                            1f to wash.copy(alpha = 0.35f * k),
                         ),
                     )
                 },
@@ -711,8 +711,9 @@ private fun CoverBlur(artworkUrl: String?, moving: Boolean, modifier: Modifier =
             // Drawn below into a small bitmap through a software canvas, which can't read a
             // hardware bitmap (Coil's default), so this one is decoded as an ordinary one.
             val painter = coil3.compose.rememberAsyncImagePainter(
-                remember(url) { coil3.request.ImageRequest.Builder(context).data(url.artworkAt(120)).size(96).allowHardware(false).build() },
+                remember(url) { coil3.request.ImageRequest.Builder(context).data(url.artworkAt(240)).size(128).allowHardware(false).build() },
             )
+            val isLoaded = (painter as? coil.compose.AsyncImagePainter)?.state is coil.compose.AsyncImagePainter.State.Success
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
@@ -720,23 +721,16 @@ private fun CoverBlur(artworkUrl: String?, moving: Boolean, modifier: Modifier =
                         scaleX = s; scaleY = s
                         translationX = size.width * 0.05f * sin(t * 0.13f)
                         translationY = size.height * 0.04f * cos(t * 0.11f)
-                        // A little of the song's tone under it shows through, so a dark cover isn't black.
-                        alpha = 0.82f
+                        alpha = 0.92f
                     }
                     .then(if (canBlur) Modifier.blur(60.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
                     .drawWithCache {
-                        // The cover drawn into a tiny image, then stretched over the screen with
-                        // smooth filtering: the stretch itself blends its colours into soft fields,
-                        // whatever the image loader decoded, and the blur smooths what's left.
                         val small = androidx.compose.ui.graphics.ImageBitmap(COVER_BLUR_PX, COVER_BLUR_PX)
-                        val loaded = (painter as? coil.compose.AsyncImagePainter)?.state is coil.compose.AsyncImagePainter.State.Success
-                        if (loaded) {
+                        if (isLoaded) {
                             androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
                                 this, layoutDirection, androidx.compose.ui.graphics.Canvas(small),
                                 androidx.compose.ui.geometry.Size(COVER_BLUR_PX.toFloat(), COVER_BLUR_PX.toFloat()),
                             ) { with(painter) { draw(size) } }
-                            // Softened in place too, so even a cover split hard in two comes out as one
-                            // gradual fade, whether or not the blur effect below is there to help.
                             small.asAndroidBitmap().let { b ->
                                 val px = IntArray(COVER_BLUR_PX * COVER_BLUR_PX)
                                 b.getPixels(px, 0, COVER_BLUR_PX, 0, 0, COVER_BLUR_PX, COVER_BLUR_PX)
@@ -746,7 +740,7 @@ private fun CoverBlur(artworkUrl: String?, moving: Boolean, modifier: Modifier =
                         }
                         val side = maxOf(size.width, size.height)
                         onDrawBehind {
-                            if (!loaded) return@onDrawBehind
+                            if (!isLoaded) return@onDrawBehind
                             drawImage(
                                 small,
                                 dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
@@ -757,12 +751,11 @@ private fun CoverBlur(artworkUrl: String?, moving: Boolean, modifier: Modifier =
                     },
             )
         }
-        // Darker toward the bottom so the title and controls stay readable: into the cover's own
-        // near-black rather than grey, so the colours deepen instead of going muddy.
+        // Subtle vertical gradient (0.15 -> 0.35) so vibrant artwork breathes while white text stays crisp.
         Box(
             Modifier.matchParentSize().drawBehind {
                 val shade = tones?.invoke()?.base ?: Color.Black
-                drawRect(Brush.verticalGradient(0f to shade.copy(alpha = 0.08f), 0.5f to shade.copy(alpha = 0.24f), 1f to shade.copy(alpha = 0.48f)))
+                drawRect(Brush.verticalGradient(0f to shade.copy(alpha = 0.15f), 0.5f to shade.copy(alpha = 0.22f), 1f to shade.copy(alpha = 0.35f)))
             },
         )
     }

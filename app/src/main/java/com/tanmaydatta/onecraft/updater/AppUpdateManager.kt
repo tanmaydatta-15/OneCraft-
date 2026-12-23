@@ -37,6 +37,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+data class DeltaPatchInfo(
+    val fromVersionCode: Long,
+    val fromBaseSha256: String,
+    val patchUrl: String,
+    val patchSize: Long,
+    val patchSha256: String
+)
+
 data class AppReleaseInfo(
     val tagName: String,
     val title: String,
@@ -50,11 +58,15 @@ data class AppReleaseInfo(
     val publishedAtMs: Long = 0L,
     val resolvedVersionLabel: String = tagName,
     val baseVersionCode: Long = 0L,
+    val targetVersionCode: Long = 0L,
     val patchDownloadUrl: String? = null,
     val patchSizeBytes: Long = 0L,
+    val patchSha256: String? = null,
     val fullApkUrl: String? = apkDownloadUrl,
     val expectedSha256: String? = null,
-    val isDeltaPatchApplicable: Boolean = false
+    val patches: List<DeltaPatchInfo> = emptyList(),
+    val isDeltaPatchApplicable: Boolean = false,
+    val deltaFallbackReason: String? = null
 )
 
 sealed class UpdateCheckOutcome {
@@ -92,17 +104,51 @@ class AppUpdateManager(private val context: Context) {
 
         /**
          * Determines whether a binary VCDIFF delta patch can be applied against the installed APK.
-         * Requires matching baseVersionCode, a non-blank patch URL, and an arm64-v8a device ABI.
+         * Requires matching baseVersionCode, a non-blank patch URL, patch < 70% of full APK size,
+         * and an arm64-v8a device ABI.
          */
         internal fun shouldUseDeltaPatch(
             baseVersionCode: Long,
             installedVersionCode: Long,
             patchUrl: String?,
-            supportedAbis: List<String>
+            supportedAbis: List<String>,
+            patchSizeBytes: Long = 0L,
+            fullApkSizeBytes: Long = 0L
         ): Boolean {
             if (baseVersionCode <= 0L || baseVersionCode != installedVersionCode) return false
             if (patchUrl.isNullOrBlank()) return false
+            if (fullApkSizeBytes > 0L && patchSizeBytes >= (fullApkSizeBytes * 0.7).toLong()) return false
             return supportedAbis.any { it.equals("arm64-v8a", ignoreCase = true) }
+        }
+
+        /**
+         * Selects the best matching delta patch from update_manifest.json patches[] using
+         * installed versionCode + base APK SHA-256 and verifying patchSize < fullApkSize * 0.7.
+         */
+        internal fun selectMatchingPatch(
+            patches: List<DeltaPatchInfo>,
+            installedVersionCode: Long,
+            installedBaseSha256: String?,
+            fullApkSizeBytes: Long,
+            supportedAbis: List<String>
+        ): Pair<DeltaPatchInfo?, String?> {
+            if (patches.isEmpty()) return null to "Full update (no patch for your version)"
+            if (supportedAbis.none { it.equals("arm64-v8a", ignoreCase = true) }) {
+                return null to "Full update (ABI not eligible for delta patch)"
+            }
+            val candidate = patches.firstOrNull { p ->
+                p.fromVersionCode == installedVersionCode &&
+                    (p.fromBaseSha256.isBlank() ||
+                        (!installedBaseSha256.isNullOrBlank() && p.fromBaseSha256.equals(installedBaseSha256, ignoreCase = true)))
+            } ?: return null to "Full update (no patch for your version)"
+
+            if (candidate.patchUrl.isBlank()) {
+                return null to "Full update (patch link unavailable)"
+            }
+            if (fullApkSizeBytes > 0L && candidate.patchSize >= (fullApkSizeBytes * 0.7).toLong()) {
+                return null to "Full update (patch not smaller than 70% of APK)"
+            }
+            return candidate to null
         }
 
         /**
@@ -517,7 +563,10 @@ class AppUpdateManager(private val context: Context) {
                 val updated = parseIso8601UtcMillis(asset.optString("updated_at", ""))
 
                 when {
-                    lower == "version.json" || lower == "ota.json" -> {
+                    lower == "update_manifest.json" -> {
+                        versionJsonUrl = url
+                    }
+                    (lower == "version.json" || lower == "ota.json") && versionJsonUrl == null -> {
                         versionJsonUrl = url
                     }
                     lower.endsWith(".patch") && (lower.contains("arm64") || assetPatchUrl == null) -> {
@@ -580,30 +629,57 @@ class AppUpdateManager(private val context: Context) {
             apkUpdatedMs = if (fallbackApkUrl != null) fallbackUpdatedMs else arm64UpdatedMs
         }
 
-        // Optional version.json manifest attached by CI gives exact versionName, versionCode, delta patch URL & SHA-256
+        // Optional update_manifest.json (preferred) or version.json gives versionName, versionCode, patches[] & SHA-256
         var manifestVersionName: String? = null
         var manifestVersionCode = 0L
+        var manifestReleaseNotes: String? = null
+        var manifestPublishedAtMs = 0L
         var baseVersionCode = 0L
         var manifestPatchUrl: String? = null
         var manifestPatchSize = 0L
         var manifestFullApkUrl: String? = null
+        var manifestFullApkSize = 0L
         var manifestUniversalApkUrl: String? = null
         var manifestSha256: String? = null
+        val manifestPatches = mutableListOf<DeltaPatchInfo>()
 
         if (!versionJsonUrl.isNullOrBlank()) {
             runCatching {
-                val (mCode, mBody) = httpGetString(versionJsonUrl)
+                val (mCode, mBody) = httpGetString(versionJsonUrl, acceptJson = true)
                 if (mCode in 200..299 && mBody.trimStart().startsWith("{")) {
                     val mJson = JSONObject(mBody)
                     manifestVersionName = mJson.optString("versionName", "").takeIf { it.isNotBlank() }
                     manifestVersionCode = mJson.optLong("versionCode", 0L)
+                    manifestReleaseNotes = mJson.optString("releaseNotes", "").takeIf { it.isNotBlank() }
+                        ?: mJson.optString("notes", "").takeIf { it.isNotBlank() }
+                    manifestPublishedAtMs = parseIso8601UtcMillis(mJson.optString("publishedAt", ""))
                     baseVersionCode = mJson.optLong("baseVersionCode", 0L)
                     manifestPatchUrl = mJson.optString("patchUrl", "").takeIf { it.isNotBlank() }
                     manifestPatchSize = mJson.optLong("patchSize", 0L)
                     manifestFullApkUrl = mJson.optString("fullApkUrl", "").takeIf { it.isNotBlank() }
                         ?: mJson.optString("apkUrl", "").takeIf { it.isNotBlank() }
+                    manifestFullApkSize = mJson.optLong("fullApkSize", 0L)
+                        .takeIf { it > 0L } ?: mJson.optLong("apkSizeBytes", 0L)
                     manifestUniversalApkUrl = mJson.optString("universalApkUrl", "").takeIf { it.isNotBlank() }
-                    manifestSha256 = mJson.optString("sha256", "").takeIf { it.isNotBlank() }
+                    manifestSha256 = mJson.optString("fullApkSha256", "").takeIf { it.isNotBlank() }
+                        ?: mJson.optString("sha256", "").takeIf { it.isNotBlank() }
+
+                    val patchesArr = mJson.optJSONArray("patches")
+                    if (patchesArr != null) {
+                        for (i in 0 until patchesArr.length()) {
+                            val p = patchesArr.optJSONObject(i) ?: continue
+                            val pUrl = p.optString("patchUrl", "").trim()
+                            if (pUrl.isNotBlank()) {
+                                manifestPatches += DeltaPatchInfo(
+                                    fromVersionCode = p.optLong("fromVersionCode", 0L),
+                                    fromBaseSha256 = p.optString("fromBaseSha256", "").trim(),
+                                    patchUrl = pUrl,
+                                    patchSize = p.optLong("patchSize", 0L),
+                                    patchSha256 = p.optString("patchSha256", "").trim()
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -613,20 +689,48 @@ class AppUpdateManager(private val context: Context) {
         } else {
             manifestUniversalApkUrl ?: apkUrl ?: manifestFullApkUrl
         }
+        val resolvedFullApkSize = if (manifestFullApkSize > 0L) manifestFullApkSize else apkSize
         if (apkUrl == null) {
             apkUrl = resolvedFullApkUrl
         }
 
-        val resolvedPatchUrl = manifestPatchUrl ?: assetPatchUrl
-        val resolvedPatchSize = if (manifestPatchSize > 0L) manifestPatchSize else assetPatchSize
-        val useDelta = shouldUseDeltaPatch(
-            baseVersionCode = baseVersionCode,
-            installedVersionCode = meta.versionCode,
-            patchUrl = resolvedPatchUrl,
-            supportedAbis = Build.SUPPORTED_ABIS.toList()
-        )
+        val installedBaseSha = runCatching {
+            val baseFile = File(context.applicationInfo.sourceDir)
+            if (baseFile.exists() && baseFile.canRead()) VcdiffPatchApplier.computeSha256(baseFile) else null
+        }.getOrNull()
 
-        val effectivePublishedMs = maxOf(releasePublishedMs, apkUpdatedMs)
+        val (matchedPatch, patchMissReason) = if (manifestPatches.isNotEmpty()) {
+            selectMatchingPatch(
+                patches = manifestPatches,
+                installedVersionCode = meta.versionCode,
+                installedBaseSha256 = installedBaseSha,
+                fullApkSizeBytes = resolvedFullApkSize,
+                supportedAbis = Build.SUPPORTED_ABIS.toList()
+            )
+        } else {
+            val legacyUrl = manifestPatchUrl ?: assetPatchUrl
+            val legacySize = if (manifestPatchSize > 0L) manifestPatchSize else assetPatchSize
+            val ok = shouldUseDeltaPatch(
+                baseVersionCode = baseVersionCode,
+                installedVersionCode = meta.versionCode,
+                patchUrl = legacyUrl,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                patchSizeBytes = legacySize,
+                fullApkSizeBytes = resolvedFullApkSize
+            )
+            if (ok && !legacyUrl.isNullOrBlank()) {
+                DeltaPatchInfo(baseVersionCode, "", legacyUrl, legacySize, "") to null
+            } else {
+                null to "Full update (no patch for your version)"
+            }
+        }
+
+        val useDelta = matchedPatch != null
+        val resolvedPatchUrl = matchedPatch?.patchUrl ?: manifestPatchUrl ?: assetPatchUrl
+        val resolvedPatchSize = matchedPatch?.patchSize ?: if (manifestPatchSize > 0L) manifestPatchSize else assetPatchSize
+        val resolvedPatchSha = matchedPatch?.patchSha256?.takeIf { it.isNotBlank() }
+
+        val effectivePublishedMs = maxOf(releasePublishedMs, apkUpdatedMs, manifestPublishedAtMs)
         val bestSegs = extractBestVersionSegments(manifestVersionName, name, tagName, apkFileName)
         val mName = manifestVersionName
         val resolvedLabel = when {
@@ -652,21 +756,25 @@ class AppUpdateManager(private val context: Context) {
         return AppReleaseInfo(
             tagName = tagName,
             title = name,
-            releaseNotes = body,
+            releaseNotes = body.ifBlank { manifestReleaseNotes.orEmpty() },
             apkDownloadUrl = resolvedFullApkUrl,
-            apkSizeBytes = apkSize,
+            apkSizeBytes = resolvedFullApkSize,
             releasePageUrl = htmlUrl,
             isPrerelease = prerelease,
             isUpdateAvailable = isNewer,
             assetId = apkAssetId,
             publishedAtMs = effectivePublishedMs,
             resolvedVersionLabel = resolvedLabel,
-            baseVersionCode = baseVersionCode,
+            baseVersionCode = matchedPatch?.fromVersionCode ?: baseVersionCode,
+            targetVersionCode = manifestVersionCode,
             patchDownloadUrl = resolvedPatchUrl,
             patchSizeBytes = resolvedPatchSize,
+            patchSha256 = resolvedPatchSha,
             fullApkUrl = resolvedFullApkUrl,
             expectedSha256 = manifestSha256,
-            isDeltaPatchApplicable = useDelta
+            patches = manifestPatches,
+            isDeltaPatchApplicable = useDelta,
+            deltaFallbackReason = if (useDelta) null else patchMissReason
         )
     }
 
@@ -680,13 +788,18 @@ class AppUpdateManager(private val context: Context) {
      */
     suspend fun downloadAndPrepareUpdate(
         release: AppReleaseInfo,
+        forceFullApk: Boolean = false,
         onProgress: (Float) -> Unit,
         onStage: (String) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
         val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val patchDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Cleanup stale files from previous attempts
+        patchDir.listFiles()?.forEach { old ->
+            if (!old.name.contains(safeTag)) runCatching { old.delete() }
+        }
 
-        if (release.isDeltaPatchApplicable && !release.patchDownloadUrl.isNullOrBlank()) {
+        if (!forceFullApk && release.isDeltaPatchApplicable && !release.patchDownloadUrl.isNullOrBlank()) {
             val baseApk = runCatching { File(context.applicationInfo.sourceDir) }.getOrNull()
             if (baseApk != null && baseApk.exists() && baseApk.canRead()) {
                 val patchFile = File(patchDir, "OneCraft-$safeTag.patch")
@@ -698,6 +811,15 @@ class AppUpdateManager(private val context: Context) {
                     onStage("Downloading delta patch...")
                     downloadApkSingleStream(release.patchDownloadUrl, patchFile) { p ->
                         onProgress((p * 0.72f).coerceIn(0f, 0.72f))
+                    }
+
+                    val expectedPatchHash = release.patchSha256?.trim().orEmpty()
+                    if (expectedPatchHash.isNotBlank()) {
+                        onStage("Verifying patch SHA-256...")
+                        val actualPatchHash = VcdiffPatchApplier.computeSha256(patchFile)
+                        if (!actualPatchHash.equals(expectedPatchHash, ignoreCase = true)) {
+                            error("Patch SHA-256 mismatch")
+                        }
                     }
 
                     onStage("Applying binary delta patch...")
@@ -718,6 +840,13 @@ class AppUpdateManager(private val context: Context) {
                         val actualHash = VcdiffPatchApplier.computeSha256(reconstructedApk)
                         if (!actualHash.equals(expectedHash, ignoreCase = true)) {
                             error("SHA-256 mismatch (expected $expectedHash, got $actualHash)")
+                        }
+                    }
+                    if (release.targetVersionCode > 0L) {
+                        val archiveInfo = context.packageManager.getPackageArchiveInfo(reconstructedApk.absolutePath, 0)
+                        val archiveCode = archiveInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L
+                        if (archiveCode > 0L && archiveCode != release.targetVersionCode) {
+                            error("Reconstructed APK versionCode mismatch ($archiveCode != ${release.targetVersionCode})")
                         }
                     }
                     patchFile.delete()
@@ -1018,11 +1147,16 @@ class AppUpdateManager(private val context: Context) {
         return if (parts.size >= 2) "${parts[0]}/${parts[1]}" else null
     }
 
-    private fun httpGetString(urlString: String): Pair<Int, String> {
+    private fun httpGetString(urlString: String, acceptJson: Boolean = false): Pair<Int, String> {
+        val accept = if (acceptJson || !urlString.contains("api.github.com", ignoreCase = true)) {
+            "application/json"
+        } else {
+            "application/vnd.github+json"
+        }
         val req = Request.Builder()
             .url(urlString)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "OneCraft-Updater/2.1")
+            .header("Accept", accept)
+            .header("User-Agent", "OneCraft-Updater/3.0")
             .build()
         httpClient.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()

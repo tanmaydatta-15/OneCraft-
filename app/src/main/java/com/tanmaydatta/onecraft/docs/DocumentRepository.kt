@@ -281,6 +281,53 @@ class DocumentRepository(
                 }
             }
         }
+        // Fallback: some Android 13-17 OEM MediaStore builds return 0 rows for DISPLAY_NAME LIKE queries
+        if (out.none { it.second.extension == "pdf" }) {
+            runCatching {
+                context.contentResolver.query(
+                    collection,
+                    projectionList.toTypedArray(),
+                    "${MediaStore.MediaColumns.MIME_TYPE} = ?",
+                    arrayOf("application/pdf"),
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                    val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                    val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
+                    var fbCount = 0
+                    while (cursor.moveToNext() && fbCount < MAX_SCAN_RESULTS) {
+                        val id = if (idCol >= 0) cursor.getLong(idCol) else continue
+                        val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
+                        val relPath = if (relCol >= 0) cursor.getString(relCol).orEmpty() else ""
+                        val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.takeIf { it.isNotBlank() }
+                            ?: File(rawPath).name.takeIf { it.isNotBlank() }
+                            ?: "document_$id.pdf"
+                        val canonical = rawPath.takeIf { it.isNotBlank() }?.let { runCatching { File(it).canonicalPath }.getOrDefault(it) }
+                        val uriStr = Uri.withAppendedPath(collection, id.toString()).toString()
+                        val prev = existingByUri[uriStr]
+                        out += canonical to DocumentRecordEntity(
+                            uriString = uriStr,
+                            displayName = if (name.endsWith(".pdf", true)) name else "$name.pdf",
+                            extension = "pdf",
+                            category = DocCategory.PDF.key,
+                            mimeType = "application/pdf",
+                            sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L,
+                            modifiedAtMs = (if (modCol >= 0) cursor.getLong(modCol) else 0L).let { if (it > 0L) it * 1000L else System.currentTimeMillis() },
+                            parentFolder = rawPath.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.name }
+                                ?: relPath.trimEnd('/').substringAfterLast('/').takeIf { it.isNotBlank() } ?: "Documents",
+                            isFavorite = prev?.isFavorite ?: false,
+                            isTrashed = prev?.isTrashed ?: false,
+                            trashedAtMs = prev?.trashedAtMs ?: 0L,
+                            lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
+                        )
+                        fbCount++
+                    }
+                }
+            }
+        }
     }
 
     private fun scanSafTreeUri(

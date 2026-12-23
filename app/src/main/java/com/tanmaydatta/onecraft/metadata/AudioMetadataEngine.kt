@@ -4,7 +4,10 @@ import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -14,6 +17,12 @@ import com.tanmaydatta.onecraft.data.model.LyricLine
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.id3.ID3v23Tag
+import org.jaudiotagger.tag.images.ArtworkFactory
+import org.jaudiotagger.tag.reference.PictureTypes
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
@@ -54,7 +63,8 @@ sealed class TagSaveResult {
     data class Success(
         val updatedTags: EditableAudioTags,
         val updatedArtworkUri: String?,
-        val writtenToFile: Boolean
+        val writtenToFile: Boolean,
+        val renamedFilePath: String? = null
     ) : TagSaveResult()
 
     data class NeedsWritePermission(val intentSender: IntentSender) : TagSaveResult()
@@ -63,50 +73,235 @@ sealed class TagSaveResult {
 
 object AudioMetadataEngine {
 
-    private val LRC_LINE_REGEX = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?](.*)""")
+    private val LRC_TIMESTAMP_REGEX = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]""")
+    private val LRC_META_TAG_REGEX = Regex("""^\[[a-zA-Z]{2,8}:.*]$""")
+    private val INVALID_FILENAME_CHARS = Regex("""[/\\:*?"<>|]""")
+    private val JAUDIOTAGGER_EXTENSIONS = setOf("mp3", "m4a", "mp4", "flac", "ogg", "wav")
 
     /**
-     * Parses embedded lyrics (either synced LRC `[mm:ss.xx]` or plain multiline text) into LyricLines.
+     * Parses synced LRC (including multi-timestamp lines `[00:12.34][01:02.50]text` and metadata tag stripping)
+     * or plain multiline text into sorted [LyricLine] entries.
      */
     fun parseLyricsText(raw: String, durationMs: Long): List<LyricLine> {
         val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return emptyList()
 
         val lrcLines = mutableListOf<LyricLine>()
+        var offsetMs = 0L
+        val plainLines = mutableListOf<String>()
+
         for (line in lines) {
-            val match = LRC_LINE_REGEX.matchEntire(line)
-            if (match != null) {
-                val min = match.groupValues[1].toLongOrNull() ?: 0L
-                val sec = match.groupValues[2].toLongOrNull() ?: 0L
-                val fracRaw = match.groupValues[3]
-                val ms = when (fracRaw.length) {
-                    1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
-                    2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
-                    3 -> fracRaw.toLongOrNull() ?: 0L
-                    else -> 0L
+            if (line.startsWith("[offset:", ignoreCase = true) && line.endsWith("]")) {
+                offsetMs = line.substringAfter(':').substringBefore(']').trim().toLongOrNull() ?: 0L
+                continue
+            }
+            if (LRC_META_TAG_REGEX.matches(line)) {
+                continue
+            }
+            val matches = LRC_TIMESTAMP_REGEX.findAll(line).toList()
+            if (matches.isNotEmpty()) {
+                val text = line.replace(LRC_TIMESTAMP_REGEX, "").trim()
+                if (text.isEmpty()) continue
+                for (match in matches) {
+                    val min = match.groupValues[1].toLongOrNull() ?: 0L
+                    val sec = match.groupValues[2].toLongOrNull() ?: 0L
+                    val fracRaw = match.groupValues[3]
+                    val ms = when (fracRaw.length) {
+                        1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                        2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                        3 -> fracRaw.toLongOrNull() ?: 0L
+                        else -> 0L
+                    }
+                    val totalMs = ((min * 60L + sec) * 1000L + ms + offsetMs).coerceAtLeast(0L)
+                    lrcLines += LyricLine(totalMs, text)
                 }
-                val text = match.groupValues[4].trim()
-                if (text.isNotEmpty()) {
-                    lrcLines += LyricLine((min * 60L + sec) * 1000L + ms, text)
-                }
+            } else {
+                plainLines += line
             }
         }
         if (lrcLines.isNotEmpty()) {
             return lrcLines.sortedBy { it.timeMs }
         }
+        if (plainLines.isEmpty()) return emptyList()
 
-        // Plain unsynced lyrics: space evenly across track duration
-        val totalDur = durationMs.coerceAtLeast(lines.size * 3000L)
-        val step = (totalDur / lines.size.coerceAtLeast(1)).coerceAtLeast(1500L)
-        return lines.mapIndexed { idx, text ->
+        val totalDur = durationMs.coerceAtLeast(plainLines.size * 3000L)
+        val step = (totalDur / plainLines.size.coerceAtLeast(1)).coerceAtLeast(1500L)
+        return plainLines.mapIndexed { idx, text ->
             LyricLine(idx * step, text)
         }
     }
 
     /**
-     * Builds the lossless FFmpegKit argument list to update all 11 metadata tags, embedded lyrics,
-     * and embedded front-cover artwork without re-encoding the audio stream (`-c:a copy`).
+     * Binary-style active lyric lookup for 150ms exoPlayer position polling.
+     * Returns -1 if playback hasn't reached the first line or list is empty.
      */
+    fun findActiveLyricIndex(lines: List<LyricLine>, positionMs: Long): Int {
+        if (lines.isEmpty()) return -1
+        var result = -1
+        for (i in lines.indices) {
+            if (lines[i].timeMs <= positionMs) result = i else break
+        }
+        return result
+    }
+
+    /** Strips filesystem-forbidden characters (`/ \ : * ? " < > |`) and collapses whitespace. */
+    fun sanitizeFileNameSegment(raw: String): String {
+        return raw.replace(INVALID_FILENAME_CHARS, " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .trimEnd('.')
+            .trim()
+    }
+
+    /** Builds `<Artist> - <Title>.<ext>` (or `<Title>.<ext>` if artist is blank). */
+    fun buildTargetFileName(artist: String, title: String, extension: String): String {
+        val cleanExt = extension.trimStart('.').lowercase().ifBlank { "mp3" }
+        val cleanTitle = sanitizeFileNameSegment(title).ifBlank { "Track" }
+        val cleanArtist = sanitizeFileNameSegment(artist)
+        val base = if (cleanArtist.isNotBlank()) "$cleanArtist - $cleanTitle" else cleanTitle
+        return "$base.$cleanExt"
+    }
+
+    /** Returns a non-colliding File in [directory], appending ` (1)`, ` (2)`, etc. when needed. */
+    fun resolveNonCollidingFile(directory: File, desiredBaseName: String, extension: String, currentFile: File? = null): File {
+        val cleanExt = extension.trimStart('.').lowercase().ifBlank { "mp3" }
+        val cleanBase = sanitizeFileNameSegment(desiredBaseName).ifBlank { "Track" }
+        var candidate = File(directory, "$cleanBase.$cleanExt")
+        if (currentFile != null && candidate.absolutePath.equals(currentFile.absolutePath, ignoreCase = true)) {
+            return candidate
+        }
+        var suffix = 1
+        while (candidate.exists()) {
+            candidate = File(directory, "$cleanBase ($suffix).$cleanExt")
+            if (currentFile != null && candidate.absolutePath.equals(currentFile.absolutePath, ignoreCase = true)) {
+                return candidate
+            }
+            suffix++
+        }
+        return candidate
+    }
+
+    /**
+     * Renames a local audio file to `<Artist> - <Title>.<ext>`, along with its matching `.lrc` sidecar
+     * if present, and notifies Android MediaScanner.
+     */
+    fun renameTrackFile(context: Context, currentFile: File, artist: String, title: String): File? {
+        if (!currentFile.exists() || !currentFile.canWrite()) return null
+        val parent = currentFile.parentFile ?: return null
+        val ext = currentFile.extension.ifBlank { "mp3" }
+        val cleanTitle = sanitizeFileNameSegment(title).ifBlank { return null }
+        val cleanArtist = sanitizeFileNameSegment(artist)
+        val desiredBase = if (cleanArtist.isNotBlank()) "$cleanArtist - $cleanTitle" else cleanTitle
+        val targetFile = resolveNonCollidingFile(parent, desiredBase, ext, currentFile)
+        if (targetFile.absolutePath == currentFile.absolutePath) return currentFile
+
+        val oldLrc = File(parent, "${currentFile.nameWithoutExtension}.lrc")
+        val renamed = currentFile.renameTo(targetFile)
+        if (!renamed) return null
+
+        val scanned = mutableListOf(targetFile.absolutePath, currentFile.absolutePath)
+        if (oldLrc.exists()) {
+            val newLrc = File(parent, "${targetFile.nameWithoutExtension}.lrc")
+            if (oldLrc.renameTo(newLrc)) {
+                scanned += newLrc.absolutePath
+                scanned += oldLrc.absolutePath
+            }
+        }
+        runCatching {
+            MediaScannerConnection.scanFile(context, scanned.toTypedArray(), null, null)
+        }
+        return targetFile
+    }
+
+    /** Resizes & compresses cover art to JPEG <= 1000x1000 at quality 90 for safe ID3/MP4 embedding. */
+    fun compressCoverArtJpeg(rawBytes: ByteArray): ByteArray? {
+        if (rawBytes.isEmpty()) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            val maxDim = 1000
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val decoded = BitmapFactory.decodeByteArray(
+                rawBytes, 0, rawBytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            ) ?: return null
+
+            val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * ratio).toInt().coerceAtLeast(1),
+                    (decoded.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else decoded
+
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /**
+     * Writes real ID3v2.3 (`.mp3`) or MP4 atoms (`.m4a`/`.mp4`) + front cover artwork (`PictureTypes.DEFAULT_ID = 3`)
+     * + `USLT`/`©lyr` lyrics directly using **Jaudiotagger**.
+     */
+    fun writeTagsWithJaudiotagger(
+        audioFile: File,
+        tags: EditableAudioTags,
+        coverJpegBytes: ByteArray?,
+        removeArtwork: Boolean
+    ): Result<Unit> = runCatching {
+        val ext = audioFile.extension.lowercase()
+        val parsed = AudioFileIO.read(audioFile)
+        val tag = if (ext == "mp3") {
+            val existing = parsed.tag
+            if (existing is ID3v23Tag) existing else ID3v23Tag().also { parsed.tag = it }
+        } else {
+            parsed.tagOrCreateAndSetDefault
+        }
+
+        fun setOrDelete(key: FieldKey, value: String) {
+            val clean = value.trim()
+            runCatching {
+                if (clean.isNotEmpty()) tag.setField(key, clean) else tag.deleteField(key)
+            }
+        }
+
+        setOrDelete(FieldKey.TITLE, tags.title)
+        setOrDelete(FieldKey.ARTIST, tags.artist)
+        setOrDelete(FieldKey.ALBUM, tags.album)
+        setOrDelete(FieldKey.ALBUM_ARTIST, tags.albumArtist)
+        setOrDelete(FieldKey.COMPOSER, tags.composer)
+        setOrDelete(FieldKey.GENRE, tags.genre)
+        setOrDelete(FieldKey.LYRICIST, tags.lyricist)
+        setOrDelete(FieldKey.TRACK, tags.trackNumber)
+        setOrDelete(FieldKey.DISC_NO, tags.discNumber)
+        setOrDelete(FieldKey.YEAR, tags.year)
+        setOrDelete(FieldKey.COMMENT, tags.comment)
+        setOrDelete(FieldKey.LYRICS, tags.embeddedLyrics)
+
+        if (removeArtwork) {
+            runCatching { tag.deleteArtworkField() }
+        } else if (coverJpegBytes != null && coverJpegBytes.isNotEmpty()) {
+            val artwork = ArtworkFactory.getNew().apply {
+                binaryData = coverJpegBytes
+                mimeType = "image/jpeg"
+                pictureType = PictureTypes.DEFAULT_ID
+                description = "Front Cover"
+            }
+            runCatching { tag.deleteArtworkField() }
+            tag.setField(artwork)
+        }
+
+        parsed.commit()
+    }
+
     internal fun buildTagWriteArgs(
         inputPath: String,
         outputPath: String,
@@ -118,7 +313,6 @@ object AudioMetadataEngine {
         val ext = targetExtension.lowercase()
         val supportsAttachedPic = ext in setOf("mp3", "m4a", "mp4", "flac", "mkv")
         val args = mutableListOf("-y", "-i", inputPath)
-
         val attachCover = !removeArtwork && !coverImagePath.isNullOrBlank() && supportsAttachedPic
         if (attachCover) {
             args += listOf("-i", coverImagePath!!)
@@ -128,15 +322,10 @@ object AudioMetadataEngine {
         } else {
             args += listOf("-map", "0", "-c", "copy")
         }
-
-        if (ext == "mp3") {
-            args += listOf("-id3v2_version", "3")
-        }
-
+        if (ext == "mp3") args += listOf("-id3v2_version", "3")
         fun addMeta(key: String, value: String) {
             args += listOf("-metadata", "$key=${value.trim()}")
         }
-
         addMeta("title", tags.title)
         addMeta("album", tags.album)
         addMeta("artist", tags.artist)
@@ -148,12 +337,7 @@ object AudioMetadataEngine {
         addMeta("disc", tags.discNumber)
         addMeta("date", tags.year)
         addMeta("comment", tags.comment)
-        if (tags.embeddedLyrics.isNotBlank()) {
-            args += listOf("-metadata", "lyrics=${tags.embeddedLyrics}")
-        } else {
-            args += listOf("-metadata", "lyrics=")
-        }
-
+        addMeta("lyrics", tags.embeddedLyrics)
         args += outputPath
         return args
     }
@@ -181,13 +365,13 @@ object AudioMetadataEngine {
                 }
                 "content" -> {
                     runCatching {
-                        val cols = mutableListOf(
+                        val cols = arrayOf(
                             OpenableColumns.DISPLAY_NAME,
                             OpenableColumns.SIZE,
                             MediaStore.MediaColumns.DATE_MODIFIED,
                             MediaStore.MediaColumns.RELATIVE_PATH
                         )
-                        context.contentResolver.query(uri, cols.toTypedArray(), null, null, null)?.use { c ->
+                        context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
                             if (c.moveToFirst()) {
                                 val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                                 if (nameIdx >= 0) c.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { fileName = it }
@@ -206,8 +390,6 @@ object AudioMetadataEngine {
                             }
                         }
                     }
-
-                    // Copy to tiny temp file for FFprobe when audio file is reasonable size
                     if (sizeBytes in 1L..(80L * 1024L * 1024L)) {
                         runCatching {
                             val ext = fileName.substringAfterLast('.', guessExtension(track))
@@ -226,7 +408,6 @@ object AudioMetadataEngine {
             }
         }
 
-        // Gather FFprobe metadata + technical audio specs
         var durationMs = track.durationMs
         var bitrateKbps: Int? = null
         var sampleRateHz: Int? = null
@@ -234,9 +415,33 @@ object AudioMetadataEngine {
         var formatLabel = fileName.substringAfterLast('.', guessExtension(track)).uppercase()
         var encodingLabel = track.mimeType.substringAfter('/').uppercase()
         var channelsLabel = "Stereo (2 ch)"
-
         val tagMap = mutableMapOf<String, String>()
+
         localProbeFile?.let { file ->
+            if (file.extension.lowercase() in JAUDIOTAGGER_EXTENSIONS) {
+                runCatching {
+                    val af = AudioFileIO.read(file)
+                    val t = af.tag
+                    if (t != null) {
+                        fun put(k: String, fk: FieldKey) {
+                            val v = runCatching { t.getFirst(fk) }.getOrNull()?.trim().orEmpty()
+                            if (v.isNotEmpty()) tagMap[k] = v
+                        }
+                        put("title", FieldKey.TITLE)
+                        put("album", FieldKey.ALBUM)
+                        put("artist", FieldKey.ARTIST)
+                        put("album_artist", FieldKey.ALBUM_ARTIST)
+                        put("composer", FieldKey.COMPOSER)
+                        put("genre", FieldKey.GENRE)
+                        put("lyricist", FieldKey.LYRICIST)
+                        put("track", FieldKey.TRACK)
+                        put("disc", FieldKey.DISC_NO)
+                        put("date", FieldKey.YEAR)
+                        put("comment", FieldKey.COMMENT)
+                        put("lyrics", FieldKey.LYRICS)
+                    }
+                }
+            }
             runCatching {
                 val probed = FfmpegKitEngine.probeMedia(file)
                 if (probed.durationMs > 0L) durationMs = probed.durationMs
@@ -256,37 +461,16 @@ object AudioMetadataEngine {
         }
         tempCopyForProbe?.delete()
 
-        // Fallback to MediaMetadataRetriever for any missing audio specs or tags
         if (uri != null && (bitrateKbps == null || sampleRateHz == null || tagMap.isEmpty())) {
             val mmr = MediaMetadataRetriever()
             try {
                 mmr.setDataSource(context, uri)
-                if (durationMs <= 0L) {
-                    mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
-                        durationMs = it
-                    }
-                }
-                if (bitrateKbps == null) {
-                    mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let {
-                        if (it > 0L) bitrateKbps = (it / 1000L).toInt()
-                    }
-                }
-                if (sampleRateHz == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let {
-                        sampleRateHz = it
-                    }
-                }
-                if (bitsPerSample == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull()?.let {
-                        bitsPerSample = it
-                    }
-                }
+                if (durationMs <= 0L) mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { durationMs = it }
+                if (bitrateKbps == null) mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let { if (it > 0L) bitrateKbps = (it / 1000L).toInt() }
+                if (sampleRateHz == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let { sampleRateHz = it }
+                if (bitsPerSample == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull()?.let { bitsPerSample = it }
                 fun fallbackTag(key: String, mmrKey: Int) {
-                    if (!tagMap.containsKey(key)) {
-                        mmr.extractMetadata(mmrKey)?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                            tagMap[key] = it
-                        }
-                    }
+                    if (!tagMap.containsKey(key)) mmr.extractMetadata(mmrKey)?.trim()?.takeIf { it.isNotEmpty() }?.let { tagMap[key] = it }
                 }
                 fallbackTag("title", MediaMetadataRetriever.METADATA_KEY_TITLE)
                 fallbackTag("album", MediaMetadataRetriever.METADATA_KEY_ALBUM)
@@ -304,7 +488,6 @@ object AudioMetadataEngine {
             }
         }
 
-        // Compute bitrate estimate from size & duration if still unavailable
         if (bitrateKbps == null && sizeBytes > 0L && durationMs > 1000L) {
             bitrateKbps = ((sizeBytes * 8L) / durationMs).toInt().coerceAtLeast(32)
         }
@@ -313,20 +496,16 @@ object AudioMetadataEngine {
             title = track.title.ifBlank { tagMap["title"].orEmpty() },
             album = track.album.ifBlank { tagMap["album"].orEmpty() },
             artist = track.artist.ifBlank { tagMap["artist"].orEmpty() },
-            albumArtist = track.albumArtist.ifBlank { tagMap["album_artist"] ?: tagMap["albumartist"].orEmpty() },
+            albumArtist = track.albumArtist.ifBlank { tagMap["album_artist"].orEmpty() },
             composer = track.composer.ifBlank { tagMap["composer"].orEmpty() },
             genre = track.genre.ifBlank { tagMap["genre"].orEmpty() },
-            lyricist = track.lyricist.ifBlank { tagMap["lyricist"] ?: tagMap["writer"].orEmpty() },
+            lyricist = track.lyricist.ifBlank { tagMap["lyricist"].orEmpty() },
             trackNumber = track.trackNumber.ifBlank { tagMap["track"].orEmpty() },
-            discNumber = track.discNumber.ifBlank { tagMap["disc"] ?: tagMap["tpos"].orEmpty() },
-            year = track.year.ifBlank { (tagMap["date"] ?: tagMap["year"].orEmpty()).take(4) },
-            comment = track.comment.ifBlank { tagMap["comment"] ?: tagMap["description"].orEmpty() },
+            discNumber = track.discNumber.ifBlank { tagMap["disc"].orEmpty() },
+            year = track.year.ifBlank { tagMap["date"].orEmpty().take(4) },
+            comment = track.comment.ifBlank { tagMap["comment"].orEmpty() },
             embeddedLyrics = track.embeddedLyrics.ifBlank {
-                tagMap["lyrics"]
-                    ?: tagMap["lyrics-eng"]
-                    ?: tagMap["uslt"]
-                    ?: tagMap["unsyncedlyrics"]
-                    ?: track.lyrics.joinToString("\n") { it.text }
+                tagMap["lyrics"] ?: track.lyrics.joinToString("\n") { it.text }
             }
         )
 
@@ -349,11 +528,6 @@ object AudioMetadataEngine {
         )
     }
 
-    /**
-     * Writes updated tags, embedded lyrics, and embedded cover art back into the audio file
-     * using FFmpegKit lossless stream copy (`-c:a copy`), with Scoped Storage write permission
-     * handling (`MediaStore.createWriteRequest` / `RecoverableSecurityException`).
-     */
     suspend fun saveTags(
         context: Context,
         track: MediaTrack,
@@ -363,12 +537,12 @@ object AudioMetadataEngine {
     ): TagSaveResult = withContext(Dispatchers.IO) {
         val trackUri = runCatching { Uri.parse(track.uriString) }.getOrNull()
         val ext = guessExtension(track)
-        val workDir = File(context.cacheDir, "tag_editor").apply { mkdirs() }
+        val workDir = File(context.cacheDir, "autotag").apply { mkdirs() }
         val srcFile = File(workDir, "src_${System.currentTimeMillis()}.$ext")
         val outFile = File(workDir, "out_${System.currentTimeMillis()}.$ext")
         var coverTempFile: File? = null
+        var coverJpegBytes: ByteArray? = null
 
-        // Persist custom artwork locally in app filesDir so library & player update instantaneously
         val artworkDir = File(context.filesDir, "track_artwork").apply { mkdirs() }
         val safeTrackKey = track.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val persistedArtFile = File(artworkDir, "$safeTrackKey.jpg")
@@ -379,120 +553,121 @@ object AudioMetadataEngine {
                 if (persistedArtFile.exists()) persistedArtFile.delete()
                 resolvedArtworkUri = null
             } else if (newArtworkUri != null) {
-                coverTempFile = File(workDir, "cover_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(newArtworkUri)?.use { input ->
-                    FileOutputStream(coverTempFile).use { out -> input.copyTo(out) }
-                }
-                if (coverTempFile.exists() && coverTempFile.length() > 0L) {
-                    coverTempFile.copyTo(persistedArtFile, overwrite = true)
+                val rawBytes = context.contentResolver.openInputStream(newArtworkUri)?.use { it.readBytes() }
+                coverJpegBytes = rawBytes?.let { compressCoverArtJpeg(it) } ?: rawBytes
+                if (coverJpegBytes != null && coverJpegBytes.isNotEmpty()) {
+                    coverTempFile = File(workDir, "cover_${System.currentTimeMillis()}.jpg")
+                    coverTempFile.writeBytes(coverJpegBytes)
+                    persistedArtFile.writeBytes(coverJpegBytes)
                     resolvedArtworkUri = Uri.fromFile(persistedArtFile).toString()
                 }
             }
 
-            // Copy source audio file to scratch workspace
             val copied = when (trackUri?.scheme) {
                 "file" -> {
                     val f = File(trackUri.path.orEmpty())
-                    if (f.exists() && f.canRead()) {
-                        f.copyTo(srcFile, overwrite = true)
-                        true
-                    } else false
+                    if (f.exists() && f.canRead()) { f.copyTo(srcFile, overwrite = true); true } else false
                 }
-                "content" -> {
-                    runCatching {
-                        context.contentResolver.openInputStream(trackUri)?.use { input ->
-                            FileOutputStream(srcFile).use { out -> input.copyTo(out) }
-                        }
-                        srcFile.exists() && srcFile.length() > 0L
-                    }.getOrDefault(false)
-                }
+                "content" -> runCatching {
+                    context.contentResolver.openInputStream(trackUri)?.use { input ->
+                        FileOutputStream(srcFile).use { out -> input.copyTo(out) }
+                    }
+                    srcFile.exists() && srcFile.length() > 0L
+                }.getOrDefault(false)
                 else -> false
             }
 
             if (!copied) {
-                // Still succeed updating Room + local artwork even for non-writable streams
-                return@withContext TagSaveResult.Success(
-                    updatedTags = tags,
-                    updatedArtworkUri = resolvedArtworkUri,
-                    writtenToFile = false
-                )
+                return@withContext TagSaveResult.Error("Audio file could not be read for tagging.")
             }
 
-            val args = buildTagWriteArgs(
-                inputPath = srcFile.absolutePath,
-                outputPath = outFile.absolutePath,
-                tags = tags,
-                coverImagePath = coverTempFile?.absolutePath,
-                removeArtwork = removeArtwork,
-                targetExtension = ext
-            )
-            FfmpegKitEngine.attachContext(context)
-            val execResult = FfmpegKitEngine.executeRawArgs(
-                taskId = "tag_${track.id.hashCode()}",
-                args = args,
-                outputFile = outFile
-            )
-            if (execResult.isFailure || !outFile.exists() || outFile.length() == 0L) {
-                return@withContext TagSaveResult.Error(
-                    execResult.exceptionOrNull()?.message ?: "FFmpeg could not write tags to .$ext file."
+            val fileToWrite: File
+            if (ext in JAUDIOTAGGER_EXTENSIONS) {
+                val tagRes = writeTagsWithJaudiotagger(srcFile, tags, coverJpegBytes, removeArtwork)
+                if (tagRes.isFailure) {
+                    return@withContext TagSaveResult.Error(
+                        tagRes.exceptionOrNull()?.message ?: "Jaudiotagger failed to write .$ext metadata."
+                    )
+                }
+                fileToWrite = srcFile
+            } else {
+                val args = buildTagWriteArgs(
+                    inputPath = srcFile.absolutePath,
+                    outputPath = outFile.absolutePath,
+                    tags = tags,
+                    coverImagePath = coverTempFile?.absolutePath,
+                    removeArtwork = removeArtwork,
+                    targetExtension = ext
                 )
+                FfmpegKitEngine.attachContext(context)
+                val execResult = FfmpegKitEngine.executeRawArgs("tag_${track.id.hashCode()}", args, outFile)
+                if (execResult.isFailure || !outFile.exists() || outFile.length() == 0L) {
+                    return@withContext TagSaveResult.Error(
+                        execResult.exceptionOrNull()?.message ?: "Could not write tags to .$ext file."
+                    )
+                }
+                fileToWrite = outFile
             }
 
-            // Write patched audio file back to storage
-            var wroteBack = false
+            var renamedPath: String? = null
             when (trackUri?.scheme) {
                 "file" -> {
                     val target = File(trackUri.path.orEmpty())
-                    outFile.copyTo(target, overwrite = true)
-                    wroteBack = true
+                    fileToWrite.copyTo(target, overwrite = true)
+                    // Write sidecar .lrc if lyrics are present
+                    if (tags.embeddedLyrics.isNotBlank() && target.parentFile?.canWrite() == true) {
+                        runCatching {
+                            File(target.parentFile, "${target.nameWithoutExtension}.lrc").writeText(tags.embeddedLyrics)
+                        }
+                    }
+                    val renamed = renameTrackFile(context, target, tags.artist, tags.title)
+                    renamedPath = renamed?.absolutePath ?: target.absolutePath
                 }
                 "content" -> {
                     try {
                         context.contentResolver.openOutputStream(trackUri, "wt")?.use { out ->
-                            outFile.inputStream().use { input -> input.copyTo(out) }
-                        } ?: error("Output stream unavailable")
-                        // Also sync basic MediaStore index columns so Android reflects updates immediately
+                            fileToWrite.inputStream().use { input -> input.copyTo(out) }
+                        } ?: return@withContext TagSaveResult.Error("Storage denied write stream for this track.")
+
                         runCatching {
                             val cv = ContentValues().apply {
                                 put(MediaStore.Audio.Media.TITLE, tags.title.trim())
                                 if (tags.artist.isNotBlank()) put(MediaStore.Audio.Media.ARTIST, tags.artist.trim())
                                 if (tags.album.isNotBlank()) put(MediaStore.Audio.Media.ALBUM, tags.album.trim())
+                                put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                             }
                             context.contentResolver.update(trackUri, cv, null, null)
                         }
-                        wroteBack = true
                     } catch (sec: SecurityException) {
                         val intentSender = when {
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                                runCatching {
-                                    MediaStore.createWriteRequest(context.contentResolver, listOf(trackUri)).intentSender
-                                }.getOrNull()
-                            }
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException -> {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> runCatching {
+                                MediaStore.createWriteRequest(context.contentResolver, listOf(trackUri)).intentSender
+                            }.getOrNull()
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException ->
                                 sec.userAction.actionIntent.intentSender
-                            }
                             else -> null
                         }
                         if (intentSender != null) {
                             return@withContext TagSaveResult.NeedsWritePermission(intentSender)
                         }
-                        // If OS cannot grant write access, keep Room DB update graceful
-                        wroteBack = false
+                        return@withContext TagSaveResult.Error("Write permission required to modify this audio file.")
                     }
                 }
+                else -> return@withContext TagSaveResult.Error("Unsupported URI scheme for tagging.")
             }
 
             TagSaveResult.Success(
                 updatedTags = tags,
                 updatedArtworkUri = resolvedArtworkUri,
-                writtenToFile = wroteBack
+                writtenToFile = true,
+                renamedFilePath = renamedPath
             )
         } catch (t: Throwable) {
             TagSaveResult.Error(t.message ?: "Failed to save audio tags")
         } finally {
-            srcFile.delete()
-            outFile.delete()
-            coverTempFile?.delete()
+            runCatching { srcFile.delete() }
+            runCatching { outFile.delete() }
+            runCatching { coverTempFile?.delete() }
         }
     }
 

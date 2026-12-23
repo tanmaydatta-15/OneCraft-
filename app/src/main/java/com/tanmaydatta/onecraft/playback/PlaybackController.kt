@@ -436,7 +436,7 @@ class PlaybackController(
     }
 
     private fun buildMediaItem(track: MediaTrack, artworkBytes: ByteArray?): MediaItem {
-        val cleanArtist = sanitizeArtist(track.artist, track.mediaType)
+        val cleanArtist = sanitizeArtist(track.artist, track.title, track.uriString, track.mediaType)
         val metaBuilder = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(cleanArtist)
@@ -455,13 +455,32 @@ class PlaybackController(
             .build()
     }
 
-    private fun sanitizeArtist(artist: String?, mediaType: MediaType): String {
+    private fun sanitizeArtist(artist: String?, title: String?, uriString: String?, mediaType: MediaType): String {
         val trimmed = artist?.trim().orEmpty()
-        return if (trimmed.isEmpty() || trimmed.equals("<unknown>", ignoreCase = true) || trimmed.equals("unknown", ignoreCase = true)) {
-            if (mediaType == MediaType.VIDEO) "OneCraft Video" else "OneCraft Artist"
-        } else {
-            trimmed
+        val isMissing = trimmed.isEmpty() ||
+            trimmed.equals("<unknown>", ignoreCase = true) ||
+            trimmed.equals("unknown", ignoreCase = true) ||
+            trimmed.equals("unknown artist", ignoreCase = true) ||
+            trimmed.equals("onecraft artist", ignoreCase = true)
+        if (!isMissing) return trimmed
+
+        // Try parsing "Artist - Title" from track title or filename
+        val candidates = listOfNotNull(
+            title?.trim()?.takeIf { it.isNotEmpty() },
+            uriString?.substringAfterLast('/')?.substringBeforeLast('.')?.let {
+                runCatching { Uri.decode(it) }.getOrDefault(it)
+            }?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        for (candidate in candidates) {
+            val sep = listOf(" - ", " – ", " — ").firstOrNull { candidate.contains(it) }
+            if (sep != null) {
+                val parsed = candidate.substringBefore(sep).trim()
+                if (parsed.length in 2..60 && !parsed.equals("track", ignoreCase = true)) {
+                    return parsed
+                }
+            }
         }
+        return if (mediaType == MediaType.VIDEO) "OneCraft Video" else "OneCraft"
     }
 
     private fun loadArtworkBytes(track: MediaTrack): ByteArray? {

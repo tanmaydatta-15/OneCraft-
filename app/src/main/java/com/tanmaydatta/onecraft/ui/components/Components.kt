@@ -906,17 +906,23 @@ fun MarqueeText(
                 androidx.compose.foundation.layout.Box(
                     Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
                         .clipToBounds()
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            val edge = (fade / size.width).coerceIn(0f, 0.5f)
-                            drawRect(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    0f to Color.Black.copy(alpha = 1f - leftFade), edge to Color.Black, 1f - edge to Color.Black, 1f to Color.Black.copy(alpha = 1f - rightFade),
-                                ),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                            )
+                            if (leftFade > 0.01f || rightFade > 0.01f) {
+                                val edge = (fade / size.width.coerceAtLeast(1f)).coerceIn(0.01f, 0.45f)
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Color.Black.copy(alpha = 1f - leftFade),
+                                        edge to Color.Black,
+                                        1f - edge to Color.Black,
+                                        1f to Color.Black.copy(alpha = 1f - rightFade),
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                )
+                            }
                         }
                 ) {
                     Text(

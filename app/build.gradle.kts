@@ -162,6 +162,7 @@ dependencies {
   implementation(libs.youtubedl.ffmpeg)
   implementation(libs.newpipe.extractor)
   implementation(libs.okhttp)
+  implementation(libs.jaudiotagger)
   implementation(libs.pdfbox.android)
   implementation(libs.mlkit.document.scanner)
   implementation(libs.mlkit.text.recognition)

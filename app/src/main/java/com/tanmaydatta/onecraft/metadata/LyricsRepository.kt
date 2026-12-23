@@ -342,7 +342,7 @@ class LyricsRepository(private val context: Context) {
                 .url(url)
                 .header(
                     "User-Agent",
-                    "OneCraft/2.0 (Android; Media Player Lyrics Engine)"
+                    "OneCraft/3.0 (https://github.com/tanmaydatta-15/OneCraft-)"
                 )
                 .header("Accept", "application/json, text/html;q=0.9, */*;q=0.8")
                 .build()

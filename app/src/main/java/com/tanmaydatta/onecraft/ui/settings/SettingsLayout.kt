@@ -40,24 +40,21 @@ internal val GROUP_NOTES = mapOf(
 
 internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
-        "audio", "Sound and quality", "Audio quality, lossless, loudness, effects, Codec Radar and bit-perfect output", AppIcons.GraphicEq,
+        "audio", "Sound and quality", "Output precision, loudness, effects, Codec Radar and bit-perfect output", AppIcons.GraphicEq,
         listOf(
-            "Streaming quality" to listOf("On Wi-Fi", "On mobile data"),
-            "Lossless" to listOf("Lossless streaming", "Unmetered networks only", "Not on the phone's speaker"),
             "Loudness" to listOf("Loudness normalization", "Volume level", "Normalize on the phone speaker"),
             "Effects" to listOf("Equalizer", "Clarity", "Spatial audio", "System audio effects"),
             "Output and bit-perfect" to listOf("Bit-perfect output", "Output precision", "Prefer USB DAC", "Codec Radar"),
         ),
     ),
     SettingsCategory(
-        "playback", "Playback", "Automix and crossfade, loading ahead, autoplay, headphones and music videos", AppIcons.PlayCircle,
+        "playback", "Playback", "Automix and crossfade, autoplay, headphones and video mode", AppIcons.PlayCircle,
         listOf(
             "Between songs" to listOf("Automix", "Automix performance", "Automix length", "Tempo match", "Always mix", "Crossfade", "Keep albums gapless", "Fade on pause and skip", "Fade length", "Skip silence"),
             "Loading ahead" to listOf("Data saver", "Preload upcoming songs", "Preload whole lossless songs", "Boost preloading on Wi-Fi"),
             "Autoplay and suggestions" to listOf("Autoplay", "Smart shuffle", "Songs, not music videos", "Don't repeat songs in current session"),
             "Headphones and background" to listOf("Resume when headphones connect", "Resume after other apps", "Pause at zero volume", "Background playback", "Stop music on close from recents"),
-            "Music videos" to listOf("Video mode", "Grow video while playing", "Video takes the screen", "Lyrics line stays", "Video quality on Wi-Fi", "Video quality on mobile data", "SponsorBlock", "SponsorBlock categories"),
-            "What's this song?" to listOf("Listen over other apps"),
+            "Music videos" to listOf("Video mode", "Grow video while playing", "Video takes the screen", "Lyrics line stays", "Video quality on Wi-Fi", "Video quality on mobile data"),
         ),
     ),
     SettingsCategory(
@@ -84,11 +81,10 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "player", "Player", "Layout, background, cover art, Canvas, seek bar and what it shows", AppIcons.Album,
+        "player", "Player", "Layout, background, cover art, seek bar and what it shows", AppIcons.Album,
         listOf(
             "Layout" to listOf("Player layout", "Player background", "Player buttons", "Player beside the page"),
             "Cover art" to listOf("Full-screen cover art", "Match background to cover", "Cover corners", "Glow under the cover", "Song change", "Album covers"),
-            "Animated covers and Canvas" to listOf("Animated covers", "Moving cover art", "Animated covers on Wi-Fi only", "Moving covers on Home"),
             "Seek bar" to listOf("Wavy seek bar", "Seek bar waveform", "Lyric preview while seeking", "Seek bar thickness", "Seek bar handle", "Seek bar colour", "Seek bar time", "Song part marks"),
             "On the player" to listOf("Lyrics preview", "Audio quality label", "Audio details page", "Skip to chorus", "Like button colour", "Double-tap to skip 10 seconds", "Show stats for nerds"),
             "Hide from the player" to listOf("Hide volume bar", "Hide device volume bar", "Hide song status", "Hide output device"),
@@ -107,7 +103,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         "library", "Home, PDF and Browser", "Home, Library, PDF Studio, Browser and what's hidden", AppIcons.LibraryMusic,
         listOf(
             "Productivity & Workspace" to listOf("PDF Studio", "Browser & Search Engine"),
-            "Home and tabs" to listOf("Speed dial", "Streaks on Home", "Daylist on Home", "Wide-screen layout"),
+            "Home and tabs" to listOf("Speed dial", "Wide-screen layout"),
             "Library" to listOf("Playlists in Library", "Swipe songs to queue them"),
             "New releases" to listOf("New-release alerts", "Followed artists"),
             "What's hidden" to listOf("Hide explicit content", "Hidden songs and artists"),
@@ -118,7 +114,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         listOf(
             "Downloads" to listOf(
                 "yt-dlp Pro Engine", "Downloads manager", "Downloaded songs", "Download quality", "Download on Wi-Fi only",
-                "Stream downloaded songs", "Prefer the download when it's as good", "Export compatible downloads",
+                "Prefer the download when it's as good", "Export compatible downloads",
             ),
             "Smart downloads" to listOf("Smart downloads", "Keep today's mixes offline", "Smart download limit", "Smart download battery"),
             "Music on this phone" to listOf("Local music folder", "Filter non-music audio"),
@@ -135,16 +131,15 @@ internal val SETTINGS_CATEGORIES = listOf(
         ),
     ),
     SettingsCategory(
-        "updates", "Updates", "What's new, GitHub releases and crash diagnostics", AppIcons.Update,
+        "updates", "Updates", "GitHub releases, delta patches & what's new", AppIcons.Update,
         listOf(
-            "Updates" to listOf("What's new", "Check for updates", "Check for updates automatically", "Auto-Update & crash log"),
+            "Updates" to listOf("Check for updates", "What's new"),
         ),
     ),
     SettingsCategory(
-        "about", "About", "About OneCraft, source code, credits and diagnostics", AppIcons.Info,
+        "about", "About", "Tanmay Datta, source code, licences & diagnostics", AppIcons.Info,
         listOf(
-            "Project" to listOf("About OneCraft", "Source code", "Star on GitHub", "Open-source credits"),
-            "Help" to listOf("Show the welcome again", "Export diagnostics"),
+            "Project" to listOf("About OneCraft", "Show the welcome again", "Export diagnostics"),
         ),
     ),
 )

@@ -182,10 +182,10 @@ jobs:
           fi
 
       - name: Install xdelta3 for Delta OTA Patching
-        continue-on-error: true
         run: |
-          sudo apt-get update -qq || true
-          sudo apt-get install -y -qq xdelta3 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xdelta3
+          command -v xdelta3
 
       - name: Build OneCraft Per-ABI APKs
         run: gradle :app:assembleDebug --no-daemon --stacktrace
@@ -247,8 +247,11 @@ jobs:
           arm64_size = len(arm64_bytes)
 
           base_version_code = 0
+          base_apk_sha256 = ""
           patch_url = ""
           patch_size = 0
+          patch_sha256 = ""
+          patches = []
 
           headers = {"Accept": "application/vnd.github+json", "User-Agent": "OneCraft-CI"}
           if token:
@@ -268,7 +271,9 @@ jobs:
                   assets = rel.get("assets", [])
                   for a in assets:
                       aname = a.get("name", "").lower()
-                      if aname == "version.json":
+                      if aname == "update_manifest.json":
+                          prev_manifest_url = a.get("browser_download_url")
+                      elif aname == "version.json" and prev_manifest_url is None:
                           prev_manifest_url = a.get("browser_download_url")
                       elif aname.endswith(".apk") and ("arm64" in aname or prev_arm64_url is None):
                           prev_arm64_url = a.get("browser_download_url")
@@ -280,14 +285,17 @@ jobs:
                   with urllib.request.urlopen(mreq, timeout=20) as mresp:
                       prev_manifest = json.loads(mresp.read().decode("utf-8"))
                       base_version_code = int(prev_manifest.get("versionCode", 0))
+                      base_apk_sha256 = str(prev_manifest.get("fullApkSha256") or prev_manifest.get("sha256") or "")
 
               if prev_arm64_url and base_version_code > 0 and shutil.which("xdelta3"):
                   prev_apk_path = pathlib.Path("tmp_prev/previous-arm64.apk")
                   dl_req = urllib.request.Request(prev_arm64_url, headers={"User-Agent": "OneCraft-CI"})
                   with urllib.request.urlopen(dl_req, timeout=90) as dl_resp:
-                      prev_apk_path.write_bytes(dl_resp.read())
+                      prev_bytes = dl_resp.read()
+                      prev_apk_path.write_bytes(prev_bytes)
+                      if not base_apk_sha256:
+                          base_apk_sha256 = hashlib.sha256(prev_bytes).hexdigest()
 
-                  # Generate standard RFC 3284 VCDIFF delta patch (-S none ensures pure-Kotlin on-device compatibility)
                   cmd = [
                       "xdelta3", "-e", "-S", "none", "-f",
                       "-s", str(prev_apk_path),
@@ -295,9 +303,18 @@ jobs:
                       str(patch_path)
                   ]
                   subprocess.run(cmd, check=True)
-                  if patch_path.exists() and patch_path.stat().st_size > 0 and patch_path.stat().st_size < arm64_size:
-                      patch_size = patch_path.stat().st_size
+                  if patch_path.exists() and 0 < patch_path.stat().st_size < int(arm64_size * 0.7):
+                      patch_bytes = patch_path.read_bytes()
+                      patch_size = len(patch_bytes)
+                      patch_sha256 = hashlib.sha256(patch_bytes).hexdigest()
                       patch_url = f"https://github.com/{repo}/releases/download/{tag}/{patch_name}"
+                      patches.append({
+                          "fromVersionCode": base_version_code,
+                          "fromBaseSha256": base_apk_sha256,
+                          "patchUrl": patch_url,
+                          "patchSize": patch_size,
+                          "patchSha256": patch_sha256
+                      })
                       print(f"Generated delta patch {patch_name}: {patch_size / (1024 * 1024):.2f} MB (from versionCode {base_version_code})")
                   else:
                       if patch_path.exists():
@@ -310,9 +327,29 @@ jobs:
               base_version_code = 0
               patch_url = ""
               patch_size = 0
+              patches = []
 
           full_arm64_url = f"https://github.com/{repo}/releases/download/{tag}/{arm64_name}"
           univ_url = f"https://github.com/{repo}/releases/download/{tag}/{univ_name}" if univ_path.exists() else full_arm64_url
+          published_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          notes_text = f"Automated OneCraft OTA build {tag} (versionCode {version_code}) from commit {sha_short}."
+
+          update_manifest = {
+              "versionName": version_name,
+              "versionCode": version_code,
+              "tagName": tag,
+              "publishedAt": published_iso,
+              "releaseNotes": notes_text,
+              "fullApkUrl": full_arm64_url,
+              "fullApkSize": arm64_size,
+              "fullApkSha256": arm64_sha256,
+              "universalApkUrl": univ_url,
+              "prerelease": prerelease,
+              "patches": patches
+          }
+          pathlib.Path("release_assets/update_manifest.json").write_text(
+              json.dumps(update_manifest, indent=2) + "\n", encoding="utf-8"
+          )
 
           manifest = {
               "versionName": version_name,
@@ -327,14 +364,15 @@ jobs:
               "universalApkUrl": univ_url,
               "apkSizeBytes": arm64_size,
               "sha256": arm64_sha256,
-              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "publishedAt": published_iso,
               "prerelease": prerelease,
-              "notes": f"Automated OneCraft OTA build {tag} (versionCode {version_code}) from commit {sha_short}."
+              "notes": notes_text,
+              "patches": patches
           }
           pathlib.Path("release_assets/version.json").write_text(
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
           )
-          print(f"Packaged {arm64_name} ({arm64_size / (1024 * 1024):.2f} MB) + version.json")
+          print(f"Packaged {arm64_name} ({arm64_size / (1024 * 1024):.2f} MB) + update_manifest.json + version.json")
           PY
 
       - name: Publish GitHub Release
@@ -344,14 +382,15 @@ jobs:
           name: OneCraft ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           body: |
-            Automated OneCraft per-ABI & delta-patched OTA release for [`${{ github.repository }}`](https://github.com/${{ github.repository }}).
+            Automated OneCraft delta-patched OTA release for [`${{ github.repository }}`](https://github.com/${{ github.repository }}).
             - **Version:** `${{ steps.meta.outputs.version_name }}` (`versionCode: ${{ steps.meta.outputs.version_code }}`)
             - **Commit:** `${{ github.sha }}`
-            - **OTA Delta:** Includes `arm64-v8a` split APK, universal fallback APK, and `xdelta3` binary delta patch (`update-arm64.patch`) when a prior release exists.
-            - Install directly or update inside **OneCraft → Settings → Auto update**.
+            - **OTA Delta:** Includes `arm64-v8a` APK, `xdelta3` VCDIFF patch (`update-arm64.patch`) when a prior release exists, and `update_manifest.json` (`patches[]` with `fromBaseSha256` & `patchSha256`).
+            - Install directly or update inside **OneCraft → Settings → Updates**.
           prerelease: ${{ inputs.prerelease == true }}
           files: |
             release_assets/*.apk
             release_assets/*.patch
+            release_assets/update_manifest.json
             release_assets/version.json
           fail_on_unmatched_files: false
