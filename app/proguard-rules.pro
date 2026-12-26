@@ -66,3 +66,17 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# PdfCraft / UniFFI Rust bridge & BouncyCastle CMS/X.509 Signature Engine
+-keep class uniffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**
+-keep class com.tanmaydatta.onecraft.docs.PdfSignatureEngine { *; }
+-keep class com.tanmaydatta.onecraft.docs.ReadAloudService { *; }
+-keep class org.bouncycastle.cms.** { *; }
+-keep class org.bouncycastle.cert.** { *; }
+-keep class org.bouncycastle.asn1.** { *; }
+-keep class org.bouncycastle.operator.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class com.google.mlkit.vision.text.** { *; }
+-keep class com.google.mlkit.vision.documentscanner.** { *; }

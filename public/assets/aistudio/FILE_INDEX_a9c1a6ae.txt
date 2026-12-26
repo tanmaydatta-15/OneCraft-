@@ -1,0 +1,37 @@
+FILE INDEX: 4_stirling_pdf_core_tools.zip
+========================================================================
+Total files: 29
+Total lines: 9,173
+Uncompressed source size: 389.5 KB (0.38 MB)
+
+  LINES  PATH
+------------------------------------------------------------------------
+    276  app/common/src/main/java/stirling/software/common/service/PdfMetadataService.java
+    152  app/common/src/main/java/stirling/software/common/util/ImageProcessingUtils.java
+     35  app/common/src/main/java/stirling/software/common/util/PDFService.java
+    774  app/common/src/main/java/stirling/software/common/util/PdfUtils.java
+    273  app/common/src/main/java/stirling/software/common/util/WebResponseUtils.java
+     41  app/common/src/main/java/stirling/software/common/util/XmpUtils.java
+    750  app/core/src/main/java/stirling/software/SPDF/controller/api/MergeController.java
+     78  app/core/src/main/java/stirling/software/SPDF/controller/api/RotationController.java
+    178  app/core/src/main/java/stirling/software/SPDF/controller/api/SplitPDFController.java
+    340  app/core/src/main/java/stirling/software/SPDF/controller/api/SplitPdfByChaptersController.java
+    343  app/core/src/main/java/stirling/software/SPDF/controller/api/SplitPdfBySectionsController.java
+    333  app/core/src/main/java/stirling/software/SPDF/controller/api/SplitPdfBySizeController.java
+    471  app/core/src/main/java/stirling/software/SPDF/controller/api/converters/ConvertImgPDFController.java
+    421  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/AutoRotateController.java
+    390  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/AutoSplitPdfController.java
+    217  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/BlankPageController.java
+    454  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/CompressController.java
+    153  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/DecompressPdfController.java
+    365  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/ExtractImagesController.java
+    167  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/FlattenController.java
+    221  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/MetadataController.java
+    253  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/PageNumbersController.java
+    135  app/core/src/main/java/stirling/software/SPDF/controller/api/misc/RemoveImagesController.java
+   1237  app/core/src/main/java/stirling/software/SPDF/controller/api/security/GetInfoOnPDF.java
+    446  app/core/src/main/java/stirling/software/SPDF/controller/api/security/PasswordController.java
+    365  app/core/src/main/java/stirling/software/SPDF/controller/api/security/WatermarkController.java
+     59  app/core/src/main/java/stirling/software/SPDF/service/PdfPasswordRoles.java
+    116  app/core/src/main/java/stirling/software/SPDF/service/PdfPermissionSecurityHandler.java
+    130  app/core/src/main/java/stirling/software/SPDF/service/PdfSessionPermissions.java

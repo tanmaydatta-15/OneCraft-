@@ -42,4 +42,15 @@
     <string name="widget_now_playing_desc">Quick audio playback status and resume</string>
     <string name="widget_studio_label">OneCraft Quick Docs</string>
     <string name="widget_studio_desc">Launch Downloader, Quick Scan, PdfCraft and NoteCraft</string>
+    <string name="pdf_studio_title">PDF Studio</string>
+    <string name="pdf_search_placeholder">Search PDFs on device…</string>
+    <string name="pdf_sig_valid">Signed and all signatures are valid</string>
+    <string name="pdf_sig_unknown">Validity Unknown — Tap to validate</string>
+    <string name="pdf_sig_invalid">At least one signature is INVALID</string>
+    <string name="pdf_trust_store_title">Local Trust Store</string>
+    <string name="pdf_validate_trust_signer">Validate &amp; Trust Signer</string>
+    <string name="pdf_import_ca_cert">Import CA Certificate (.cer / .pem)</string>
+    <string name="pdf_read_aloud_channel">PDF Read Aloud</string>
+    <string name="pdf_tools_sheet_title">PDF Tools</string>
+    <string name="pdf_tools_offline_note">100% offline PdfCraft &amp; Stirling-PDF toolbox</string>
 </resources>

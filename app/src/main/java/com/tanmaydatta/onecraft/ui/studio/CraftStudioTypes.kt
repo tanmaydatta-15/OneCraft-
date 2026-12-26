@@ -40,13 +40,28 @@ enum class PdfStudioInitialAction {
     MERGE_PDF,
     SPLIT_PDF,
     COMPRESS_PDF,
+    DECOMPRESS_PDF,
     PDF_TO_IMAGE,
+    EXPORT_OFFICE,
     REDACT_PDF,
     SANITIZE_PDF,
     BATES_STAMP,
+    WATERMARK,
+    PAGE_NUMBERS,
+    ROTATE_PAGES,
+    AUTO_ROTATE,
+    REMOVE_BLANK_PAGES,
+    FLATTEN_PDF,
+    REMOVE_IMAGES,
+    EXTRACT_IMAGES,
+    METADATA_EDITOR,
+    BOOKMARKS_EDITOR,
     ODD_EVEN_MERGE,
     CROP_SCALE,
+    PROTECT_PDF,
     UNLOCK_PDF,
+    VERIFY_SIGNATURE,
+    TRUST_STORE,
     SEARCHABLE_OCR,
     COMPARE_PDF,
     STIRLING_TOOLS
@@ -63,7 +78,11 @@ object OneCraftStorageExporter {
         context = context,
         collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
         relativePath = "${Environment.DIRECTORY_PICTURES}/OneCraft",
-        fallbackDir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "OneCraft"),
+        fallbackDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                ?: context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+            "OneCraft"
+        ),
         displayName = displayName,
         mimeType = mimeType
     ) { os -> os.write(bytes) }
@@ -102,22 +121,91 @@ object OneCraftStorageExporter {
         mimeType: String,
         bytes: ByteArray
     ): Result<Uri> = runCatching {
+        require(bytes.isNotEmpty()) { "Refusing to save empty output file: $displayName" }
+        val safeName = displayName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "OneCraft_Output.pdf" }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/OneCraft")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/OneCraft")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
-            if (uri != null) {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                return@runCatching uri
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val inserted = runCatching { resolver.insert(collection, values) }.getOrNull()
+                ?: runCatching {
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/OneCraft")
+                    resolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                }.getOrNull()
+            if (inserted != null) {
+                try {
+                    resolver.openOutputStream(inserted)?.use { os ->
+                        os.write(bytes)
+                        os.flush()
+                    } ?: error("ContentResolver returned null OutputStream for $safeName")
+                    val done = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    resolver.update(inserted, done, null, null)
+                    return@runCatching inserted
+                } catch (t: Throwable) {
+                    runCatching { resolver.delete(inserted, null, null) }
+                    throw t
+                }
             }
         }
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "OneCraft").apply { mkdirs() }
-        val out = File(dir, displayName)
-        out.writeBytes(bytes)
-        Uri.fromFile(out)
+
+        // API 24-28 or MediaStore fallback: write to Downloads/OneCraft or app external Documents/OneCraft
+        val candidates = listOfNotNull(
+            runCatching {
+                val pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                File(pub, "OneCraft")
+            }.getOrNull(),
+            runCatching {
+                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, "OneCraft") }
+            }.getOrNull(),
+            File(context.filesDir, "documents/OneCraft")
+        )
+
+        var lastError: Throwable? = null
+        for (dir in candidates) {
+            val saved = runCatching {
+                if (!dir.exists() && !dir.mkdirs()) {
+                    error("Cannot create directory ${dir.absolutePath}")
+                }
+                val outFile = uniqueFile(dir, safeName)
+                outFile.outputStream().use { os ->
+                    os.write(bytes)
+                    os.flush()
+                }
+                runCatching {
+                    android.media.MediaScannerConnection.scanFile(
+                        context.applicationContext,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf(mimeType),
+                        null
+                    )
+                }
+                Uri.fromFile(outFile)
+            }
+            if (saved.isSuccess) return@runCatching saved.getOrThrow()
+            lastError = saved.exceptionOrNull()
+        }
+        throw IllegalStateException("Failed to save $safeName: ${lastError?.message ?: "No writable storage"}", lastError)
+    }
+
+    private fun uniqueFile(dir: File, displayName: String): File {
+        val candidate = File(dir, displayName)
+        if (!candidate.exists()) return candidate
+        val dot = displayName.lastIndexOf('.')
+        val stem = if (dot > 0) displayName.substring(0, dot) else displayName
+        val ext = if (dot > 0) displayName.substring(dot) else ""
+        for (idx in 1..999) {
+            val next = File(dir, "${stem}_$idx$ext")
+            if (!next.exists()) return next
+        }
+        return File(dir, "${stem}_${System.currentTimeMillis()}$ext")
     }
 
     private fun saveToMediaStore(
@@ -129,25 +217,41 @@ object OneCraftStorageExporter {
         mimeType: String,
         writer: (OutputStream) -> Unit
     ): Result<Uri> = runCatching {
+        val safeName = displayName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "output" }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = context.contentResolver.insert(collection, values)
+            val uri = runCatching { context.contentResolver.insert(collection, values) }.getOrNull()
             if (uri != null) {
-                context.contentResolver.openOutputStream(uri)?.use(writer)
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
-                return@runCatching uri
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use(writer)
+                        ?: error("Cannot open output stream for $safeName")
+                    val done = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    context.contentResolver.update(uri, done, null, null)
+                    return@runCatching uri
+                } catch (t: Throwable) {
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    throw t
+                }
             }
         }
         fallbackDir.mkdirs()
-        val outFile = File(fallbackDir, displayName)
+        val outFile = uniqueFile(fallbackDir, safeName)
         outFile.outputStream().use(writer)
+        runCatching {
+            android.media.MediaScannerConnection.scanFile(
+                context.applicationContext,
+                arrayOf(outFile.absolutePath),
+                arrayOf(mimeType),
+                null
+            )
+        }
         Uri.fromFile(outFile)
     }
 }

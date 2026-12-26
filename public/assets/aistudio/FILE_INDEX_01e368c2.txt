@@ -1,0 +1,45 @@
+FILE INDEX: 3_pdfcraft_compose_ui_and_strings.zip
+========================================================================
+Total files: 37
+Total lines: 12,310
+Uncompressed source size: 648.4 KB (0.63 MB)
+
+  LINES  PATH
+------------------------------------------------------------------------
+     22  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/Strings.kt
+    258  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/AppRoot.kt
+    515  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/Components.kt
+     33  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/Icons.kt
+     28  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/Motion.kt
+    231  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/Theme.kt
+     12  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/ToolScreen.kt
+    869  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/ToolScreens.kt
+    492  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/home/HomeScreen.kt
+    462  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/home/Tabs.kt
+    384  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/CommentList.kt
+    238  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/CommentPanel.kt
+    584  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/DigitalSign.kt
+    715  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/Edit.kt
+     76  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/EditLists.kt
+    377  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/FillSign.kt
+    203  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/Forms.kt
+    332  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/PageCanvas.kt
+    162  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/PageImages.kt
+    116  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/PageMenu.kt
+    338  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/PagesScreen.kt
+    317  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/QuickTools.kt
+    657  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ReadAloud.kt
+    157  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ReadingMode.kt
+    109  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/Search.kt
+    646  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/Tools.kt
+    513  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerBars.kt
+    496  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerOverlays.kt
+    683  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerScreen.kt
+    595  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerSheets.kt
+    260  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/VoiceSheet.kt
+    145  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ZoomButtons.kt
+     21  android/app/src/main/res/drawable/ic_stat_read_aloud.xml
+     11  android/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+     10  android/app/src/main/res/values-night/themes.xml
+   1230  android/app/src/main/res/values/strings.xml
+     13  android/app/src/main/res/values/themes.xml

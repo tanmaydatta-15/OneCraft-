@@ -149,17 +149,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.docs.PdfAcroFormFieldUi
+import com.tanmaydatta.onecraft.docs.PdfBookmarkEntry
+import com.tanmaydatta.onecraft.docs.PdfDetailedReport
 import com.tanmaydatta.onecraft.docs.PdfDigitalSignatureReport
 import com.tanmaydatta.onecraft.docs.PdfDocumentInfo
 import com.tanmaydatta.onecraft.docs.PdfInkStroke
 import com.tanmaydatta.onecraft.docs.PdfOverlayItem
 import com.tanmaydatta.onecraft.docs.PdfRedactionBox
+import com.tanmaydatta.onecraft.docs.PdfSignatureEngine
+import com.tanmaydatta.onecraft.docs.PdfSignatureInspectionResult
+import com.tanmaydatta.onecraft.docs.PdfSignatureTrustStatus
 import com.tanmaydatta.onecraft.docs.PdfTextBlockBox
 import com.tanmaydatta.onecraft.docs.PdfTextEditReplacement
 import com.tanmaydatta.onecraft.docs.PdfToolsEngine
 import com.tanmaydatta.onecraft.docs.SavedSignatureRecord
 import com.tanmaydatta.onecraft.docs.SavedSignatureStore
 import com.tanmaydatta.onecraft.docs.StirlingPdfEngine
+import com.tanmaydatta.onecraft.docs.StirlingPdfExtendedEngine
+import com.tanmaydatta.onecraft.docs.StoredDigitalId
+import com.tanmaydatta.onecraft.docs.TrustedCertEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -237,6 +245,27 @@ fun PdfCraftScreen(
     var showReadingSettingsSheet by remember { mutableStateOf(false) }
     var showDigitalIdDialog by remember { mutableStateOf(false) }
     var lastDigitalIdReport by remember { mutableStateOf<PdfDigitalSignatureReport?>(null) }
+
+    // Real cryptographic PDF signature inspection, Trust Store & Digital IDs
+    var sigInspection by remember { mutableStateOf<PdfSignatureInspectionResult?>(null) }
+    var showSigPropertiesDialog by remember { mutableStateOf(false) }
+    var showTrustStoreDialog by remember { mutableStateOf(false) }
+    var showSignDocumentDialog by remember { mutableStateOf(false) }
+    var trustedEntries by remember { mutableStateOf<List<TrustedCertEntry>>(emptyList()) }
+    var storedDigitalIds by remember { mutableStateOf<List<StoredDigitalId>>(emptyList()) }
+
+    // Extended Stirling-PDF dialogs
+    var showAdvancedSplitDialog by remember { mutableStateOf(false) }
+    var showRotateDialog by remember { mutableStateOf(false) }
+    var showPageNumbersDialog by remember { mutableStateOf(false) }
+    var showRemoveBlankDialog by remember { mutableStateOf(false) }
+    var showWatermarkProDialog by remember { mutableStateOf(false) }
+    var showFlattenDialog by remember { mutableStateOf(false) }
+    var metadataReport by remember { mutableStateOf<PdfDetailedReport?>(null) }
+    var showBookmarksDialog by remember { mutableStateOf(false) }
+    var loadedBookmarks by remember { mutableStateOf<List<PdfBookmarkEntry>>(emptyList()) }
+    var showProtectPdfDialog by remember { mutableStateOf(false) }
+    var showExportFormatDialog by remember { mutableStateOf(false) }
 
     // Window Brightness & Keep Screen On management
     val activityWindow = remember(context) { context.findActivity()?.window }
@@ -520,7 +549,20 @@ fun PdfCraftScreen(
             .onFailure {
                 Toast.makeText(context, "Could not inspect PDF: ${it.message}", Toast.LENGTH_SHORT).show()
             }
+        // Automatically inspect real cryptographic /ByteRange + CMS signatures on every PDF load
+        sigInspection = PdfSignatureEngine.inspectPdfSignatures(context, uri).getOrNull()
+        trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+        storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
         busyMessage = null
+    }
+
+    fun refreshSignatureInspection() {
+        val uri = currentUri ?: return
+        scope.launch {
+            sigInspection = PdfSignatureEngine.inspectPdfSignatures(context, uri).getOrNull()
+            trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+            storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
+        }
     }
 
     // Track visible page smoothly while vertically scrolling the PDF
@@ -669,9 +711,8 @@ fun PdfCraftScreen(
                     subMode = PdfSubMode.FILL_SIGN
                     activeTool = PdfActiveTool.NONE
                 }
-                PdfStudioInitialAction.MANAGE_PAGES, PdfStudioInitialAction.SPLIT_PDF -> {
-                    showManagePages = true
-                }
+                PdfStudioInitialAction.MANAGE_PAGES -> showManagePages = true
+                PdfStudioInitialAction.SPLIT_PDF -> showAdvancedSplitDialog = true
                 PdfStudioInitialAction.MERGE_PDF -> {
                     mergePdfLauncher.launch(arrayOf("application/pdf"))
                 }
@@ -681,6 +722,74 @@ fun PdfCraftScreen(
                 }
                 PdfStudioInitialAction.SANITIZE_PDF -> showSanitizeDialog = true
                 PdfStudioInitialAction.BATES_STAMP -> showBatesWatermarkDialog = true
+                PdfStudioInitialAction.WATERMARK -> showWatermarkProDialog = true
+                PdfStudioInitialAction.PAGE_NUMBERS -> showPageNumbersDialog = true
+                PdfStudioInitialAction.ROTATE_PAGES, PdfStudioInitialAction.AUTO_ROTATE -> showRotateDialog = true
+                PdfStudioInitialAction.REMOVE_BLANK_PAGES -> showRemoveBlankDialog = true
+                PdfStudioInitialAction.FLATTEN_PDF -> showFlattenDialog = true
+                PdfStudioInitialAction.METADATA_EDITOR -> {
+                    scope.launch {
+                        busyMessage = "Inspecting PDF metadata…"
+                        StirlingPdfExtendedEngine.inspectDetailedInfo(context, currentUri!!)
+                            .onSuccess { metadataReport = it }
+                            .onFailure { Toast.makeText(context, "Info failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                        busyMessage = null
+                    }
+                }
+                PdfStudioInitialAction.BOOKMARKS_EDITOR -> {
+                    scope.launch {
+                        loadedBookmarks = StirlingPdfExtendedEngine.readBookmarks(context, currentUri!!).getOrDefault(emptyList())
+                        showBookmarksDialog = true
+                    }
+                }
+                PdfStudioInitialAction.PROTECT_PDF -> showProtectPdfDialog = true
+                PdfStudioInitialAction.EXPORT_OFFICE -> showExportFormatDialog = true
+                PdfStudioInitialAction.VERIFY_SIGNATURE -> showSigPropertiesDialog = true
+                PdfStudioInitialAction.TRUST_STORE -> {
+                    trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                    showTrustStoreDialog = true
+                }
+                PdfStudioInitialAction.COMPRESS_PDF -> showCompressLevelDialog = true
+                PdfStudioInitialAction.DECOMPRESS_PDF -> {
+                    scope.launch {
+                        busyMessage = "Decompressing PDF streams…"
+                        val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val outName = "${stem}_Decompressed.pdf"
+                        StirlingPdfExtendedEngine.decompressPdf(context, currentUri!!, outName)
+                            .onSuccess { (u, sizes) ->
+                                onDocumentSaved(u, outName)
+                                currentUri = u
+                                Toast.makeText(context, "Decompressed: ${sizes.first / 1024}KB → ${sizes.second / 1024}KB", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure { Toast.makeText(context, "Decompress failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                        busyMessage = null
+                    }
+                }
+                PdfStudioInitialAction.EXTRACT_IMAGES -> {
+                    scope.launch {
+                        busyMessage = "Extracting embedded images…"
+                        val stem = (docInfo?.title ?: "Document").substringBeforeLast('.')
+                        PdfToolsEngine.extractEmbeddedImages(context, currentUri!!, stem)
+                            .onSuccess { list -> Toast.makeText(context, "Extracted ${list.size} image(s) to Pictures/OneCraft", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, "Extract failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                        busyMessage = null
+                    }
+                }
+                PdfStudioInitialAction.REMOVE_IMAGES -> {
+                    scope.launch {
+                        busyMessage = "Removing embedded images…"
+                        val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val outName = "${stem}_NoImages.pdf"
+                        StirlingPdfExtendedEngine.removeAllImages(context, currentUri!!, outName)
+                            .onSuccess { (u, cnt) ->
+                                onDocumentSaved(u, outName)
+                                currentUri = u
+                                Toast.makeText(context, "Removed $cnt image(s)", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure { Toast.makeText(context, "Remove images failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                        busyMessage = null
+                    }
+                }
                 PdfStudioInitialAction.ODD_EVEN_MERGE -> showOddEvenMergeDialog = true
                 PdfStudioInitialAction.CROP_SCALE -> showCropScaleDialog = true
                 PdfStudioInitialAction.UNLOCK_PDF -> showUnlockPdfDialog = true
@@ -1551,12 +1660,25 @@ fun PdfCraftScreen(
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(viewerBackdrop)
         ) {
+            sigInspection?.let { insp ->
+                if (currentUri != null && insp.overallStatus != PdfSignatureTrustStatus.UNSIGNED) {
+                    PdfSignatureStatusBanner(
+                        inspection = insp,
+                        onOpenProperties = { showSigPropertiesDialog = true }
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
             if (currentUri == null) {
                 // Empty landing state to pick any local PDF
                 Column(
@@ -1889,6 +2011,7 @@ fun PdfCraftScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -2248,17 +2371,107 @@ fun PdfCraftScreen(
                     }
                     StirlingToolOption.PATTERN_REDACT -> showPatternRedactDialog = true
                     StirlingToolOption.SANITIZE -> showSanitizeDialog = true
+                    StirlingToolOption.PROTECT -> showProtectPdfDialog = true
                     StirlingToolOption.UNLOCK -> showUnlockPdfDialog = true
+                    StirlingToolOption.DIGITAL_SIGN -> {
+                        storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
+                        showSignDocumentDialog = true
+                    }
+                    StirlingToolOption.VERIFY_SIGNATURE -> {
+                        refreshSignatureInspection()
+                        showSigPropertiesDialog = true
+                    }
+                    StirlingToolOption.TRUST_STORE -> {
+                        trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                        showTrustStoreDialog = true
+                    }
                     StirlingToolOption.BATES_WATERMARK -> showBatesWatermarkDialog = true
+                    StirlingToolOption.WATERMARK_PRO -> showWatermarkProDialog = true
+                    StirlingToolOption.PAGE_NUMBERS -> showPageNumbersDialog = true
                     StirlingToolOption.QR_STAMP -> showQrStampDialog = true
                     StirlingToolOption.ACROFORM -> openAcroFormInspector()
+                    StirlingToolOption.FLATTEN -> showFlattenDialog = true
                     StirlingToolOption.SAVED_SIGNATURES -> {
                         savedSignatures = SavedSignatureStore.loadAll(context)
                         showSavedSignaturesSheet = true
                     }
+                    StirlingToolOption.SPLIT_ADVANCED -> showAdvancedSplitDialog = true
+                    StirlingToolOption.ROTATE_PAGES -> showRotateDialog = true
+                    StirlingToolOption.REMOVE_BLANK -> showRemoveBlankDialog = true
+                    StirlingToolOption.REVERSE_PAGES -> {
+                        scope.launch {
+                            busyMessage = "Reversing page order…"
+                            val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            val outName = "${stem}_Reversed.pdf"
+                            StirlingPdfExtendedEngine.reversePdfPages(context, currentUri!!, outName)
+                                .onSuccess { u ->
+                                    onDocumentSaved(u, outName)
+                                    currentUri = u
+                                    Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show()
+                                }
+                                .onFailure { Toast.makeText(context, "Reverse failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                            busyMessage = null
+                        }
+                    }
                     StirlingToolOption.CROP_SCALE -> showCropScaleDialog = true
                     StirlingToolOption.ODD_EVEN_MERGE -> showOddEvenMergeDialog = true
+                    StirlingToolOption.EXTRACT_IMAGES -> {
+                        scope.launch {
+                            busyMessage = "Extracting embedded images…"
+                            val stem = (docInfo?.title ?: "Document").substringBeforeLast('.')
+                            PdfToolsEngine.extractEmbeddedImages(context, currentUri!!, stem)
+                                .onSuccess { list -> Toast.makeText(context, "Extracted ${list.size} image(s) to Pictures/OneCraft", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, "Extract failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                            busyMessage = null
+                        }
+                    }
+                    StirlingToolOption.REMOVE_IMAGES -> {
+                        scope.launch {
+                            busyMessage = "Removing embedded images…"
+                            val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            val outName = "${stem}_NoImages.pdf"
+                            StirlingPdfExtendedEngine.removeAllImages(context, currentUri!!, outName)
+                                .onSuccess { (u, cnt) ->
+                                    onDocumentSaved(u, outName)
+                                    currentUri = u
+                                    Toast.makeText(context, "Removed $cnt image(s)", Toast.LENGTH_LONG).show()
+                                }
+                                .onFailure { Toast.makeText(context, "Remove images failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                            busyMessage = null
+                        }
+                    }
+                    StirlingToolOption.METADATA_INFO -> {
+                        scope.launch {
+                            busyMessage = "Inspecting PDF metadata…"
+                            StirlingPdfExtendedEngine.inspectDetailedInfo(context, currentUri!!)
+                                .onSuccess { metadataReport = it }
+                                .onFailure { Toast.makeText(context, "Info failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                            busyMessage = null
+                        }
+                    }
+                    StirlingToolOption.BOOKMARKS_TOC -> {
+                        scope.launch {
+                            loadedBookmarks = StirlingPdfExtendedEngine.readBookmarks(context, currentUri!!).getOrDefault(emptyList())
+                            showBookmarksDialog = true
+                        }
+                    }
                     StirlingToolOption.COMPRESS_LEVEL -> showCompressLevelDialog = true
+                    StirlingToolOption.DECOMPRESS -> {
+                        scope.launch {
+                            busyMessage = "Decompressing PDF streams…"
+                            val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            val outName = "${stem}_Decompressed.pdf"
+                            StirlingPdfExtendedEngine.decompressPdf(context, currentUri!!, outName)
+                                .onSuccess { (u, sizes) ->
+                                    onDocumentSaved(u, outName)
+                                    currentUri = u
+                                    Toast.makeText(context, "Decompressed: ${sizes.first / 1024}KB → ${sizes.second / 1024}KB", Toast.LENGTH_LONG).show()
+                                }
+                                .onFailure { Toast.makeText(context, "Decompress failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                            busyMessage = null
+                        }
+                    }
+                    StirlingToolOption.EXPORT_FORMAT -> showExportFormatDialog = true
                     StirlingToolOption.SEARCHABLE_OCR -> runSearchableOcrPdf()
                     StirlingToolOption.EXTRACT_TEXT -> runExtractTextFile()
                     StirlingToolOption.COMPARE_PDF -> showCompareScreen = true
@@ -2537,45 +2750,318 @@ fun PdfCraftScreen(
         )
     }
 
-    // Offline PKCS#12 (.p12 / .pfx) Digital ID Certificate Verify & Sign Dialog
-    if (showDigitalIdDialog) {
-        PdfDigitalIdSignDialog(
-            lastReport = lastDigitalIdReport,
-            onDismiss = { showDigitalIdDialog = false },
-            onRunCertificateAction = { certUri, password, applyStamp ->
-                scope.launch {
-                    busyMessage = if (applyStamp) "Signing PDF with PKCS#12 Digital ID…" else "Verifying X.509 certificate…"
-                    val base = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val outName = "${base}_DigitallySigned_${System.currentTimeMillis() % 10000}.pdf"
-                    val origIdx = pageOrder.getOrNull(currentPagePos) ?: 0
-                    StirlingPdfEngine.signOrVerifyPkcs12Certificate(
-                        context = context,
-                        certUri = certUri,
-                        certPassword = password,
-                        sourcePdfUri = currentUri,
-                        targetPageIndex = origIdx,
-                        applySignatureStamp = applyStamp,
-                        outputName = outName
-                    ).onSuccess { report ->
-                        lastDigitalIdReport = report
-                        if (applyStamp && currentUri != null) {
-                            onDocumentSaved(report.outputUri, report.outputName)
-                            currentUri = report.outputUri
-                            Toast.makeText(context, "Signed & saved ${report.outputName}", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(
-                                context,
-                                if (report.isCurrentlyValid) "Certificate verified offline ✓" else "Certificate expired",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }.onFailure { err ->
-                        Toast.makeText(context, "Digital ID error: ${err.message}", Toast.LENGTH_LONG).show()
+    // Real Adobe Acrobat-style Signature Properties Dialog (Yellow ? -> Green ✓ without altering PDF!)
+    if (showSigPropertiesDialog) {
+        val insp = sigInspection ?: PdfSignatureInspectionResult(PdfSignatureTrustStatus.UNSIGNED, emptyList(), false)
+        PdfSignaturePropertiesDialog(
+            inspection = insp,
+            onDismiss = { showSigPropertiesDialog = false },
+            onTrustSigner = { detail ->
+                val certBytes = detail.certDerBytes ?: return@PdfSignaturePropertiesDialog
+                PdfSignatureEngine.trustCertificateBytes(context, certBytes, source = "USER_TRUSTED")
+                    .onSuccess {
+                        Toast.makeText(context, "Trusted ${detail.signerCn} locally", Toast.LENGTH_LONG).show()
+                        refreshSignatureInspection()
                     }
+                    .onFailure { Toast.makeText(context, "Trust error: ${it.message}", Toast.LENGTH_LONG).show() }
+            },
+            onImportCaCert = { uri ->
+                PdfSignatureEngine.importCaCertificateUri(context, uri)
+                    .onSuccess { list ->
+                        Toast.makeText(context, "Imported ${list.size} CA cert(s) into Trust Store", Toast.LENGTH_LONG).show()
+                        refreshSignatureInspection()
+                    }
+                    .onFailure { Toast.makeText(context, "CA import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+            },
+            onOpenTrustStore = {
+                showSigPropertiesDialog = false
+                trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                showTrustStoreDialog = true
+            }
+        )
+    }
+
+    if (showTrustStoreDialog) {
+        PdfTrustStoreDialog(
+            entries = trustedEntries,
+            onDismiss = { showTrustStoreDialog = false },
+            onImportCaCert = { uri ->
+                PdfSignatureEngine.importCaCertificateUri(context, uri)
+                    .onSuccess { list ->
+                        trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                        refreshSignatureInspection()
+                        Toast.makeText(context, "Imported ${list.size} CA cert(s)", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure { Toast.makeText(context, "CA import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+            },
+            onRemoveEntry = { id ->
+                PdfSignatureEngine.removeTrustedEntry(context, id)
+                trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                refreshSignatureInspection()
+            }
+        )
+    }
+
+    if (showSignDocumentDialog && currentUri != null) {
+        PdfSignDocumentDialog(
+            sourceUri = currentUri!!,
+            suggestedBaseName = docInfo?.title ?: "Document",
+            currentPageIndex = pageOrder.getOrNull(currentPagePos) ?: 0,
+            pageCount = pageOrder.size.coerceAtLeast(1),
+            digitalIds = storedDigitalIds,
+            onDismiss = { showSignDocumentDialog = false },
+            onCreateSelfSignedId = { name, org, email, pwd ->
+                scope.launch {
+                    busyMessage = "Generating 2048-bit Digital ID…"
+                    PdfSignatureEngine.createSelfSignedDigitalId(context, name, org, email, pwd)
+                        .onSuccess {
+                            storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
+                            trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                            Toast.makeText(context, "Created & trusted Digital ID for ${it.subjectCn}", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context, "ID creation failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    busyMessage = null
+                }
+            },
+            onImportDigitalId = { uri, pwd ->
+                scope.launch {
+                    busyMessage = "Importing .p12 / .pfx Digital ID…"
+                    PdfSignatureEngine.importDigitalIdUri(context, uri, pwd)
+                        .onSuccess {
+                            storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
+                            trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                            Toast.makeText(context, "Imported Digital ID for ${it.subjectCn}", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    busyMessage = null
+                }
+            },
+            onExecuteSign = { request ->
+                showSignDocumentDialog = false
+                scope.launch {
+                    busyMessage = "Signing PDF incrementally (CMS/PKCS#7)…"
+                    PdfSignatureEngine.signPdfIncrementally(context, request)
+                        .onSuccess { signedUri ->
+                            onDocumentSaved(signedUri, request.outputName)
+                            currentUri = signedUri
+                            Toast.makeText(context, "Signed & saved ${request.outputName}", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context, "Sign failed: ${it.message}", Toast.LENGTH_LONG).show() }
                     busyMessage = null
                 }
             }
         )
+    }
+
+    // Extended Stirling-PDF Dialogs
+    if (showAdvancedSplitDialog && currentUri != null) {
+        StirlingAdvancedSplitDialog(
+            pageCount = pageOrder.size.coerceAtLeast(1),
+            onDismiss = { showAdvancedSplitDialog = false },
+            onRunSplit = { mode, spec, parts, grid, maxKb ->
+                showAdvancedSplitDialog = false
+                scope.launch {
+                    busyMessage = "Splitting PDF…"
+                    val base = docInfo?.title ?: "Document"
+                    StirlingPdfExtendedEngine.splitPdf(context, currentUri!!, base, mode, spec, parts, grid, maxKb)
+                        .onSuccess { list ->
+                            list.forEach { (u, n) -> onDocumentSaved(u, n) }
+                            Toast.makeText(context, "Created ${list.size} split PDF(s) in Downloads/OneCraft", Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context, "Split failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showRotateDialog && currentUri != null) {
+        StirlingRotateDialog(
+            onDismiss = { showRotateDialog = false },
+            onRotate = { angle, spec ->
+                showRotateDialog = false
+                scope.launch {
+                    busyMessage = "Rotating pages…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Rotated.pdf"
+                    StirlingPdfExtendedEngine.rotatePdf(context, currentUri!!, angle, spec, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Rotate failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            },
+            onAutoRotate = {
+                showRotateDialog = false
+                scope.launch {
+                    busyMessage = "Analyzing text direction…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_AutoRotated.pdf"
+                    StirlingPdfExtendedEngine.autoRotatePdfByTextDirection(context, currentUri!!, outName)
+                        .onSuccess { (u, cnt) -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Auto-rotated $cnt page(s)", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Auto-rotate failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showPageNumbersDialog && currentUri != null) {
+        StirlingPageNumbersDialog(
+            onDismiss = { showPageNumbersDialog = false },
+            onApply = { opts ->
+                showPageNumbersDialog = false
+                scope.launch {
+                    busyMessage = "Adding page numbers…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Numbered.pdf"
+                    StirlingPdfExtendedEngine.addPageNumbers(context, currentUri!!, opts, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showRemoveBlankDialog && currentUri != null) {
+        StirlingRemoveBlankPagesDialog(
+            onDismiss = { showRemoveBlankDialog = false },
+            onRun = { thresh ->
+                showRemoveBlankDialog = false
+                scope.launch {
+                    busyMessage = "Scanning for blank pages…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_NoBlank.pdf"
+                    StirlingPdfExtendedEngine.removeBlankPages(context, currentUri!!, thresh, outName)
+                        .onSuccess { (u, cnt) -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Removed $cnt blank page(s)", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showWatermarkProDialog && currentUri != null) {
+        StirlingWatermarkDialog(
+            onDismiss = { showWatermarkProDialog = false },
+            onApply = { opts ->
+                showWatermarkProDialog = false
+                scope.launch {
+                    busyMessage = "Applying watermark…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Watermarked.pdf"
+                    StirlingPdfExtendedEngine.applyWatermark(context, currentUri!!, opts, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Watermark failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showFlattenDialog && currentUri != null) {
+        StirlingFlattenDialog(
+            onDismiss = { showFlattenDialog = false },
+            onFlatten = { rasterize ->
+                showFlattenDialog = false
+                scope.launch {
+                    busyMessage = "Flattening PDF…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Flattened.pdf"
+                    StirlingPdfExtendedEngine.flattenPdf(context, currentUri!!, rasterize, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Flatten failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    metadataReport?.let { rep ->
+        if (currentUri != null) {
+            StirlingMetadataDialog(
+                report = rep,
+                onDismiss = { metadataReport = null },
+                onSaveMetadata = { updated ->
+                    metadataReport = null
+                    scope.launch {
+                        busyMessage = "Saving metadata…"
+                        val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val outName = "${stem}_Meta.pdf"
+                        StirlingPdfExtendedEngine.updateMetadata(context, currentUri!!, updated, outName)
+                            .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved $outName", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, "Metadata save failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                        busyMessage = null
+                    }
+                }
+            )
+        }
+    }
+    if (showBookmarksDialog && currentUri != null) {
+        StirlingBookmarksEditorDialog(
+            initialBookmarks = loadedBookmarks,
+            pageCount = pageOrder.size.coerceAtLeast(1),
+            currentPageIndex = pageOrder.getOrNull(currentPagePos) ?: 0,
+            onDismiss = { showBookmarksDialog = false },
+            onJumpToPage = { idx ->
+                showBookmarksDialog = false
+                currentPagePos = idx.coerceIn(0, (pageOrder.size - 1).coerceAtLeast(0))
+                scope.launch { runCatching { pdfVerticalListState.scrollToItem(currentPagePos) } }
+            },
+            onSaveBookmarks = { list ->
+                showBookmarksDialog = false
+                scope.launch {
+                    busyMessage = "Saving bookmarks…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Bookmarks.pdf"
+                    StirlingPdfExtendedEngine.saveBookmarks(context, currentUri!!, list, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Saved ${list.size} bookmark(s)", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Bookmarks save failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showProtectPdfDialog && currentUri != null) {
+        StirlingProtectPdfDialog(
+            onDismiss = { showProtectPdfDialog = false },
+            onProtect = { opts ->
+                showProtectPdfDialog = false
+                scope.launch {
+                    busyMessage = "Encrypting with AES-256…"
+                    val stem = (docInfo?.title ?: "Document").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${stem}_Protected.pdf"
+                    StirlingPdfExtendedEngine.protectPdfAes256(context, currentUri!!, opts, outName)
+                        .onSuccess { u -> onDocumentSaved(u, outName); currentUri = u; Toast.makeText(context, "Protected & saved $outName", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Protect failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+    if (showExportFormatDialog && currentUri != null) {
+        StirlingExportFormatDialog(
+            onDismiss = { showExportFormatDialog = false },
+            onExport = { fmt ->
+                showExportFormatDialog = false
+                scope.launch {
+                    busyMessage = "Exporting to ${fmt.ext.uppercase()}…"
+                    val stem = docInfo?.title ?: "Document"
+                    StirlingPdfExtendedEngine.exportPdfToFormat(context, currentUri!!, stem, fmt)
+                        .onSuccess { (u, n) -> onDocumentSaved(u, n); Toast.makeText(context, "Exported $n to Downloads/OneCraft", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    busyMessage = null
+                }
+            }
+        )
+    }
+
+    // Redirect legacy Digital ID button directly to the new Acrobat-style Sign Document dialog
+    if (showDigitalIdDialog) {
+        LaunchedEffect(Unit) {
+            showDigitalIdDialog = false
+            if (currentUri != null) {
+                storedDigitalIds = PdfSignatureEngine.listDigitalIds(context)
+                showSignDocumentDialog = true
+            } else {
+                trustedEntries = PdfSignatureEngine.listTrustedEntries(context)
+                showTrustStoreDialog = true
+            }
+        }
     }
     if (showJumpToPageDialog && pageOrder.isNotEmpty()) {
         AlertDialog(

@@ -17,12 +17,14 @@ fun PdfReaderScreen(
     onBack: () -> Unit,
     onDocumentSaved: (Uri, String) -> Unit,
 ) {
-    PdfCraftScreen(
-        initialUri = initialUri,
-        initialPdfAction = initialPdfAction,
-        defaultEInkMode = defaultEInkMode,
-        onBack = onBack,
-        onDocumentSaved = onDocumentSaved,
-        onOpenConvertedTool = { _, _ -> },
-    )
+    PdfCraftTheme {
+        PdfCraftScreen(
+            initialUri = initialUri,
+            initialPdfAction = initialPdfAction,
+            defaultEInkMode = defaultEInkMode,
+            onBack = onBack,
+            onDocumentSaved = onDocumentSaved,
+            onOpenConvertedTool = { _, _ -> },
+        )
+    }
 }

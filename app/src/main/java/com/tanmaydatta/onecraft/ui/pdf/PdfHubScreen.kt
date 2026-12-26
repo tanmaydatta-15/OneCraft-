@@ -121,21 +121,35 @@ private data class PdfToolItem(
 )
 
 private val pdfHubTools = listOf(
+    PdfToolItem("Verify Signature", "Check e-Aadhaar / Gov / PKCS#7 trust", Icons.Rounded.Shield, PdfStudioInitialAction.VERIFY_SIGNATURE),
+    PdfToolItem("Sign Document", "Incremental Digital ID / .p12 signing", Icons.Rounded.Draw, PdfStudioInitialAction.FILL_SIGN),
+    PdfToolItem("Trust Store", "Import CCA / NIC / e-Mudhra / UIDAI CA", Icons.Rounded.Shield, PdfStudioInitialAction.TRUST_STORE),
     PdfToolItem("Edit text", "Edit existing PDF text", Icons.Rounded.Edit, PdfStudioInitialAction.EDIT_TEXT),
     PdfToolItem("Annotate", "Highlight, draw & mark up", Icons.Rounded.Draw, PdfStudioInitialAction.ANNOTATE),
     PdfToolItem("Add text", "Place new text blocks", Icons.Rounded.TextFields, PdfStudioInitialAction.ADD_TEXT),
-    PdfToolItem("Fill & Sign", "Offline forms & signatures", Icons.Rounded.AutoFixHigh, PdfStudioInitialAction.FILL_SIGN),
     PdfToolItem("OCR", "Searchable text recognition", Icons.Rounded.TextSnippet, PdfStudioInitialAction.SEARCHABLE_OCR),
     PdfToolItem("Merge PDF", "Combine multiple PDFs", Icons.Rounded.MergeType, PdfStudioInitialAction.MERGE_PDF),
-    PdfToolItem("Split PDF", "Extract page ranges", Icons.Rounded.CallSplit, PdfStudioInitialAction.SPLIT_PDF),
+    PdfToolItem("Split PDF", "Ranges, parts, chapters, grid, max KB", Icons.Rounded.CallSplit, PdfStudioInitialAction.SPLIT_PDF),
     PdfToolItem("Manage pages", "Reorder, rotate & delete", Icons.Rounded.GridView, PdfStudioInitialAction.MANAGE_PAGES),
+    PdfToolItem("Rotate / Auto", "Rotate pages or detect orientation", Icons.Rounded.Refresh, PdfStudioInitialAction.ROTATE_PAGES),
+    PdfToolItem("Page Numbers", "Custom {n}/{total} footer/header", Icons.Rounded.FormatListNumbered, PdfStudioInitialAction.PAGE_NUMBERS),
+    PdfToolItem("Remove Blank", "Auto-detect & drop empty white pages", Icons.Rounded.DeleteOutline, PdfStudioInitialAction.REMOVE_BLANK_PAGES),
     PdfToolItem("Crop & Scale", "Trim margins & resize", Icons.Rounded.Crop, PdfStudioInitialAction.CROP_SCALE),
     PdfToolItem("Odd-Even", "Interleave double-sided scans", Icons.Rounded.FormatListNumbered, PdfStudioInitialAction.ODD_EVEN_MERGE),
+    PdfToolItem("Watermark", "Text/image tiled opacity watermark", Icons.Rounded.Description, PdfStudioInitialAction.WATERMARK),
+    PdfToolItem("Flatten PDF", "Flatten forms or full rasterize", Icons.Rounded.AutoFixHigh, PdfStudioInitialAction.FLATTEN_PDF),
+    PdfToolItem("Extract Images", "Save embedded images to gallery", Icons.Rounded.FolderOpen, PdfStudioInitialAction.EXTRACT_IMAGES),
+    PdfToolItem("Remove Images", "Strip embedded images cleanly", Icons.Rounded.DeleteOutline, PdfStudioInitialAction.REMOVE_IMAGES),
+    PdfToolItem("PDF Info & Meta", "Inspect fonts/perms & edit metadata", Icons.Rounded.Description, PdfStudioInitialAction.METADATA_EDITOR),
+    PdfToolItem("Bookmarks / TOC", "Edit PDF outline / chapters", Icons.Rounded.FormatListNumbered, PdfStudioInitialAction.BOOKMARKS_EDITOR),
+    PdfToolItem("Compress", "Reduce PDF file size (4 levels)", Icons.Rounded.Compress, PdfStudioInitialAction.COMPRESS_PDF),
+    PdfToolItem("Decompress", "Strip stream compression filters", Icons.Rounded.Compress, PdfStudioInitialAction.DECOMPRESS_PDF),
+    PdfToolItem("Export Format", "DOCX, RTF, HTML, MD, TXT, XLSX, PPTX", Icons.Rounded.TextSnippet, PdfStudioInitialAction.EXPORT_OFFICE),
     PdfToolItem("Compare", "Visual side-by-side diff", Icons.Rounded.Compare, PdfStudioInitialAction.COMPARE_PDF),
-    PdfToolItem("Compress", "Reduce PDF file size", Icons.Rounded.Compress, PdfStudioInitialAction.COMPRESS_PDF),
     PdfToolItem("Redact", "Permanently hide sensitive text", Icons.Rounded.Block, PdfStudioInitialAction.REDACT_PDF),
     PdfToolItem("Sanitize", "Strip hidden metadata & scripts", Icons.Rounded.Shield, PdfStudioInitialAction.SANITIZE_PDF),
     PdfToolItem("Bates Stamp", "Sequential legal numbering", Icons.Rounded.Description, PdfStudioInitialAction.BATES_STAMP),
+    PdfToolItem("Protect PDF", "AES-256 password & permissions", Icons.Rounded.Shield, PdfStudioInitialAction.PROTECT_PDF),
     PdfToolItem("Unlock PDF", "Remove PDF password lock", Icons.Rounded.LockOpen, PdfStudioInitialAction.UNLOCK_PDF),
 )
 
@@ -160,6 +174,7 @@ fun PdfHubScreen(
     onAddSafFolder: (Uri) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    PdfCraftTheme {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var selectedFilter by remember { mutableStateOf(PdfHubFilter.ALL) }
@@ -756,6 +771,7 @@ fun PdfHubScreen(
                 TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
             },
         )
+    }
     }
 }
 

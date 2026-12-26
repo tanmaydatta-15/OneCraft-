@@ -1,0 +1,43 @@
+FILE INDEX: 2_pdfcraft_android_jni_and_logic.zip
+========================================================================
+Total files: 35
+Total lines: 8,178
+Uncompressed source size: 377.0 KB (0.37 MB)
+
+  LINES  PATH
+------------------------------------------------------------------------
+     31  Cargo.toml
+    105  README.md
+    370  android/app/build.gradle.kts
+     74  android/app/src/main/AndroidManifest.xml
+    218  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/MainActivity.kt
+     31  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/PdfcraftApplication.kt
+    149  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ReadAloudService.kt
+    119  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/DigitalIds.kt
+    281  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/DocumentFiles.kt
+    102  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/Engine.kt
+    199  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/LocalFiles.kt
+     96  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/RecentFiles.kt
+     94  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/engine/UserBookmarks.kt
+   3051  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/AppViewModel.kt
+     63  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/FreeTextLayout.kt
+     95  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/OpenDocument.kt
+     67  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/ScanSession.kt
+    130  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/CommentDrag.kt
+    222  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/DocLayout.kt
+    188  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ShapeSnap.kt
+     64  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/SpellCheck.kt
+    111  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/TextSelection.kt
+    156  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ToolPrefs.kt
+    112  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerController.kt
+    353  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerState.kt
+    212  android/app/src/main/java/io/github/artcraftandroid/pdfcraft/ui/viewer/VoiceRecorder.kt
+      7  android/app/src/main/res/xml/file_paths.xml
+      4  android/build.gradle.kts
+     30  android/gradle/libs.versions.toml
+     25  android/settings.gradle.kts
+     18  bindgen/Cargo.toml
+      9  bindgen/src/main.rs
+    943  src/lib.rs
+    444  src/tests.rs
+      5  uniffi.toml

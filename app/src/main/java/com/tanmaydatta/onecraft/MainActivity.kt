@@ -3,6 +3,7 @@ package com.tanmaydatta.onecraft
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -185,6 +186,16 @@ class MainActivity : FragmentActivity() {
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.data?.let { uri ->
                 echoViewModel.openQuickPreview(uri, incoming.type)
+            }
+        } else if (incoming.action == Intent.ACTION_SEND && incoming.type == "application/pdf") {
+            val sharedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                incoming.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+            }
+            sharedUri?.let { uri ->
+                echoViewModel.openQuickPreview(uri, "application/pdf")
             }
         }
     }
